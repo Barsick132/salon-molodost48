@@ -42,7 +42,7 @@ const mapIframeSrc = computed(() => {
   if (!m || m.hidden) return '';
   if (m.provider === 'custom') return m.iframeUrl || '';
   // yandex (default): free map-widget by address query
-  const q = encodeURIComponent(site.settings.contact.address || site.settings.contact.fullAddress || '');
+  const q = encodeURIComponent(site.settings.contact.address || '');
   const z = m.zoom ?? 15;
   return `https://yandex.ru/map-widget/v1/?text=${q}&z=${z}`;
 });
@@ -69,17 +69,6 @@ function goToRoute() {
   window.open(url.toString(), '_blank', 'noopener');
   showRouteModal.value = false;
 }
-
-function dayOrder() {
-  const order = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-  return order;
-}
-
-function isToday(d: { day: string }): boolean {
-  const jsDay = (new Date().getDay() + 6) % 7;
-  return order().includes(d.day) ? d.day === order()[jsDay] : false;
-}
-function order() { return ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']; }
 </script>
 
 <template>
