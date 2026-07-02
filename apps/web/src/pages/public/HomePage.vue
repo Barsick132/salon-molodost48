@@ -426,19 +426,8 @@ const heroImageUrl = computed(() => {
   justify-content: center;
   padding: 3rem 0;
 }
-.hero--center .hero__inner::before,
-.hero--center .hero__inner::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 60px;
-  height: 1px;
-  background: var(--color-accent);
-  opacity: 0.6;
-}
-.hero--center .hero__inner::before { top: 0; }
-.hero--center .hero__inner::after { bottom: 0; }
+/* Center-mode decorative tick marks removed — felt busy and
+   served no real purpose once the headline has its own rhythm. */
 
 .hero--bottom {
   justify-content: flex-end;
@@ -556,32 +545,10 @@ const heroImageUrl = computed(() => {
   margin-bottom: 0.85rem;
   font-weight: 600;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  border: 0;
-  padding: 0;
-  position: relative;
 }
-/* Decorative gradient line under the eyebrow — visually connects it
-   to the headline and adds the same accent palette as the title. */
-.hero__eyebrow::after {
-  content: '';
-  display: block;
-  width: 48px;
-  height: 1px;
-  margin-top: 0.65rem;
-  background: linear-gradient(90deg,
-    var(--color-accent) 0%,
-    rgba(225, 29, 72, 0.4) 60%,
-    transparent 100%);
-}
-/* Left/right editorial: vertical accent line beside the eyebrow. */
-.hero--h-left .hero__eyebrow {
-  border-left: 2px solid var(--color-accent);
-  padding-left: 0.85rem;
-}
-.hero--h-right .hero__eyebrow {
-  border-right: 2px solid var(--color-accent);
-  padding-right: 0.85rem;
-}
+/* No decorative bits around the eyebrow: no border-left/right
+   for editorial modes, no ::after gradient underline. The text
+   alone carries the eyebrow — adding bars next to it felt busy. */
 
 .hero__title {
   font-family: var(--font-display);
@@ -725,10 +692,13 @@ const heroImageUrl = computed(() => {
 .hero--h-left .hero__meta { justify-content: flex-start; }
 .hero--h-right .hero__meta { justify-content: flex-end; }
 .hero__meta-dot {
-  color: var(--color-accent);
-  font-weight: 700;
-  margin-right: 0.45rem;
-  opacity: 0.6;
+  /* Plain middle-dot separator between address and working hours.
+     Same colour as the muted meta text, not accent — keeps the
+     row visually flat, no decorative beat. */
+  color: inherit;
+  opacity: 0.5;
+  margin-right: 0.4rem;
+  font-weight: 400;
 }
 
 .hero__scroll-cue {
@@ -798,8 +768,7 @@ const heroImageUrl = computed(() => {
   }
   .hero--top .hero__inner::before { top: 2rem; }
   .hero--bottom .hero__inner::after { bottom: 2rem; }
-  .hero--center .hero__inner::before,
-  .hero--center .hero__inner::after { width: 40px; opacity: 0.4; }
+  /* Tick marks override removed along with desktop rule */
 
   /* Shrink the half-screen block on mobile — 55vh of a 700px tall
      phone is too much. Cap at a more reasonable 50vh but allow it
