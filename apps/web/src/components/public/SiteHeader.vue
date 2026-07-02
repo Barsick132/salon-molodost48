@@ -127,7 +127,7 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
   display: flex;
   align-items: center;
   gap: 1rem;
-  height: 64px;
+  height: var(--header-height);
 }
 .brand {
   display: inline-flex;

@@ -79,7 +79,10 @@
 
   /* Layout */
   --max-width: 1280px;
-  --header-height: 72px;
+  /* Real height of SiteHeader (`.site-header > .container { height: 64px }`).
+     Single source of truth — referenced from HomePage scroll-margin-top
+     and any future sticky-aware scroll math. Update here only. */
+  --header-height: 64px;
 }
 
 * {

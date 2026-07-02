@@ -129,9 +129,18 @@ function resolveCta(href: string): string {
 
 // Scroll cue handler — find the first non-hero block under .home
 // and smooth-scroll to it. Accounts for the sticky header so the
-// target isn't hidden underneath it on landing.
+// target isn't hidden underneath it on landing. Header offset is
+// resolved at call time from `--header-height` (see main.css) so the
+// scroll math always matches the rendered header.
+function getHeaderOffset(): number {
+  if (typeof window === 'undefined') return 0
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--header-height')
+  const px = parseFloat(raw)
+  return Number.isFinite(px) && px > 0 ? px : 64
+}
+
 function scrollPastHero() {
-  const HEADER_OFFSET = 72 // matches the header height in SiteHeader
+  const headerOffset = getHeaderOffset()
   const root = document.querySelector('.home')
   if (!root) {
     window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' })
@@ -142,7 +151,7 @@ function scrollPastHero() {
   for (const target of Array.from(sections)) {
     if (target.classList.contains('hero')) continue
     const rect = target.getBoundingClientRect()
-    const targetY = window.scrollY + rect.top - HEADER_OFFSET
+    const targetY = window.scrollY + rect.top - headerOffset
     window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' })
     return
   }
@@ -360,9 +369,10 @@ const heroImageUrl = computed(() => {
 
 /* ============ HERO (full-bleed) ============ */
 /* All sections get a scroll offset so scrollIntoView / scrollTo
-   don't tuck the target underneath the sticky header. 72px matches
-   the header height in SiteHeader.vue. */
-.home > section { scroll-margin-top: 72px; }
+   don't tuck the target underneath the sticky header. The value
+   resolves from `--header-height` in main.css so we always match
+   the rendered SiteHeader height. */
+.home > section { scroll-margin-top: var(--header-height); }
 
 .hero {
   position: relative;
