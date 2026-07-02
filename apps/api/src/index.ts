@@ -167,11 +167,3 @@ main().catch((err) => {
   console.error(err);
   process.exit(1);
 });
-
-// Last deployed: 2026-06-30T01:10
-
-// Last updated: 2026-06-30 10:02 MSK (post secret fix)
-// Tue Jun 30 07:08:33 UTC 2026
-// Tue Jun 30 07:48:52 UTC 2026
-// Tue Jun 30 07:53:03 UTC 2026
-// Tue Jun 30 09:40:09 UTC 2026
