@@ -42,8 +42,6 @@ function emptyHero(): HeroPayload {
     titleAccent: '',
     title: '',
     lead: '',
-    primaryCtaLabel: 'Записаться',
-    primaryCtaHref: '',
     secondaryCtaLabel: '',
     secondaryCtaHref: '',
     imageUrl: '',
@@ -54,7 +52,7 @@ function emptyHero(): HeroPayload {
   };
 }
 function emptyCta(): CtaStripPayload {
-  return { eyebrow: '', title: '', lead: '', ctaLabel: 'Записаться', ctaHref: '' };
+  return { eyebrow: '', title: '', lead: '' };
 }
 
 // Hero image uploader (uses /api/admin/media)
@@ -381,16 +379,9 @@ onMounted(store.fetchAdmin);
                   <span class="field__label">Подзаголовок</span>
                   <textarea v-model="heroForm.lead" class="field__input" rows="2" />
                 </label>
-                <div class="row">
-                  <label class="field">
-                    <span class="field__label">Кнопка 1 · текст</span>
-                    <input v-model="heroForm.primaryCtaLabel" class="field__input" />
-                  </label>
-                  <label class="field">
-                    <span class="field__label">Кнопка 1 · ссылка</span>
-                    <input v-model="heroForm.primaryCtaHref" class="field__input" placeholder="/services или https://dikidi.ru/#widget=..." />
-                  </label>
-                </div>
+                <p class="field__hint">
+                  Кнопка «Записаться» настраивается глобально — раздел «Кнопка „Записаться онлайн“» в Настройках.
+                </p>
                 <div class="row">
                   <label class="field">
                     <span class="field__label">Кнопка 2 · текст</span>
@@ -448,16 +439,9 @@ onMounted(store.fetchAdmin);
                   <span class="field__label">Подзаголовок</span>
                   <textarea v-model="ctaForm.lead" class="field__input" rows="2" />
                 </label>
-                <div class="row">
-                  <label class="field">
-                    <span class="field__label">Кнопка · текст</span>
-                    <input v-model="ctaForm.ctaLabel" class="field__input" />
-                  </label>
-                  <label class="field">
-                    <span class="field__label">Кнопка · ссылка</span>
-                    <input v-model="ctaForm.ctaHref" class="field__input" />
-                  </label>
-                </div>
+                <!-- CTA strip button (label + URL) is configured globally in
+                     Settings → CTA card, not per block. The block only owns
+                     the strip copy. -->
               </template>
 
               <footer class="drawer__foot">

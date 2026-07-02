@@ -23,7 +23,6 @@ import { zodToJsonSchema } from 'zod-to-json-schema';
 import {
   BlockPayloadByType,
   CreateBlock,
-  DEFAULT_DIKIDI_URL,
   ReorderBlocks,
   UpdateBlock,
   type BlockType,
@@ -63,11 +62,9 @@ export const DEFAULT_BLOCKS: Array<{
       titleBefore: 'Молодость — это не возраст.',
       titleAccent: 'Это состояние.',
       title: '',
-      // Lead: НЕ дублирует primary CTA («Записаться онлайн» уже в кнопке).
+      // Lead: НЕ дублирует primary CTA (он рендерится из SiteSettings.cta).
       // Вместо этого — категории услуг и контекст «где»: тихий двор, центр.
       lead: 'Стрижки, уход, маникюр, косметология. В самом центре Липецка — тихий двор, без спешки.',
-      primaryCtaLabel: 'Записаться онлайн',
-      primaryCtaHref: DEFAULT_DIKIDI_URL,
       // Secondary CTA: ведёт на контакты (где нас найти), а не на услуги —
       // «Узнать цены» звучит как «где-то спрятано», а нам нужно действие.
       secondaryCtaLabel: 'Как нас найти',
@@ -107,8 +104,6 @@ export const DEFAULT_BLOCKS: Array<{
       eyebrow: 'Запись',
       title: 'Готовы записаться?',
       lead: 'Выберите услугу, мастера и удобное время — займёт меньше минуты.',
-      ctaLabel: 'Записаться онлайн',
-      ctaHref: DEFAULT_DIKIDI_URL,
     },
   },
 ];

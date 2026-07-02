@@ -9,8 +9,10 @@
  */
 import { onMounted, onUnmounted, ref, computed } from 'vue';
 import { api } from '@/api/client';
-import { DEFAULT_DIKIDI_URL } from '@molodost/shared';
 import type { Service } from '@molodost/shared';
+import { useSiteStore } from '@/stores/site';
+
+const site = useSiteStore();
 
 interface CategoryWithServices {
   id: string;
@@ -259,8 +261,8 @@ function registerReveal(el: unknown) {
         <p>Позвоните или напишите — подберём решение для вашей задачи.</p>
         <div class="cta-bottom__buttons">
           <a href="tel:+74742719380" class="bottom-link">8 (474) 271-93-80</a>
-          <a :href="DEFAULT_DIKIDI_URL" class="bottom-link bottom-link--accent">
-            Записаться онлайн
+          <a :href="site.settings.cta.url" class="bottom-link bottom-link--accent">
+            {{ site.settings.cta.label }}
           </a>
         </div>
       </div>

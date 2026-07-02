@@ -29,6 +29,11 @@ const ItemValueLabel = z.object({
  * style the second half differently (italic, accent gradient, etc.).
  * Legacy single-string `title` is still accepted and merged with
  * `titleBefore` if `titleBefore` is empty.
+ *
+ * The primary CTA (label + URL) is NOT carried here — it reads from
+ * the centralised SiteSettings.cta (single source of truth). The hero
+ * block only owns the secondary "Как нас найти" link, which is
+ * page-specific and not part of the global CTA config.
  */
 export const HeroBlock = z.object({
   eyebrow: z.string().max(80).default(''),
@@ -36,8 +41,8 @@ export const HeroBlock = z.object({
   titleAccent: z.string().max(120).default(''),
   title: z.string().max(300).default(''),
   lead: z.string().max(500).default(''),
-  primaryCtaLabel: z.string().max(40).default('Записаться'),
-  primaryCtaHref: z.string().max(500).default(''),
+  /** Secondary CTA — points to /contacts by default. Not part of the
+   *  global booking CTA, which lives in SiteSettings.cta. */
   secondaryCtaLabel: z.string().max(40).default(''),
   secondaryCtaHref: z.string().max(500).default(''),
   imageUrl: z.string().max(1000).default(''),
@@ -62,12 +67,17 @@ export const AdvantagesBlock = z.object({
 });
 export type AdvantagesBlock = z.infer<typeof AdvantagesBlock>;
 
+/**
+ * CTA strip block.
+ *
+ * Owns the *strip copy* (eyebrow / title / lead). The actual button
+ * label + URL are read from SiteSettings.cta at render time so the
+ * booking destination stays a single source of truth.
+ */
 export const CtaStripBlock = z.object({
   eyebrow: z.string().max(80).default(''),
   title: z.string().max(200),
   lead: z.string().max(400).default(''),
-  ctaLabel: z.string().max(40).default('Записаться онлайн'),
-  ctaHref: z.string().max(500).default(''),
 });
 export type CtaStripBlock = z.infer<typeof CtaStripBlock>;
 

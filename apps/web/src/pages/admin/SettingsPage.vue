@@ -552,7 +552,7 @@ onMounted(loadAll);
 
       <div class="grid">
         <Field label="Текст кнопки">
-          <input v-model="cta.ctaLabel" class="field__input" placeholder="Записаться онлайн" />
+          <input v-model="cta.ctaLabel" class="field__input" :placeholder="DEFAULT_BOOKING_LABEL" />
         </Field>
         <Field label="Ссылка (URL)" class="field--full" hint="Куда ведёт кнопка: запись через Dikidi, WhatsApp, прямой телефон — что угодно.">
           <input v-model="cta.ctaUrl" class="field__input" placeholder="https://dikidi.ru/#widget=..." />

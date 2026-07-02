@@ -84,14 +84,14 @@ const advItems = (b: BlockBase): AdvantageItem[] => (isAdvantages(b) ? b.payload
 
 const EMPTY_HERO: HeroPayload = {
   eyebrow: '', titleBefore: '', titleAccent: '', title: '',
-  lead: '', primaryCtaLabel: '', primaryCtaHref: '',
+  lead: '',
   secondaryCtaLabel: '', secondaryCtaHref: '',
   imageUrl: '', textAlign: 'center', showScrollCue: true,
   showOverlay: true, textAlignHorizontal: 'center',
 };
 const heroPayload = (b: BlockBase): HeroPayload => (isHero(b) ? b.payload : EMPTY_HERO);
 
-const EMPTY_CTA: CtaStripPayload = { eyebrow: '', title: '', lead: '', ctaLabel: '', ctaHref: '' };
+const EMPTY_CTA: CtaStripPayload = { eyebrow: '', title: '', lead: '' };
 const ctaPayload = (b: BlockBase): CtaStripPayload => (isCtaStrip(b) ? b.payload : EMPTY_CTA);
 
 // Map semantic icon names → inline SVG path fragments.
@@ -202,8 +202,8 @@ const heroImageUrl = computed(() => {
           </h1>
           <p v-if="heroPayload(b).lead" class="hero__lead">{{ heroPayload(b).lead }}</p>
           <div class="hero__cta">
-            <a v-if="heroPayload(b).primaryCtaLabel" :href="resolveCta(heroPayload(b).primaryCtaHref)" class="hero__cta-primary">
-              {{ heroPayload(b).primaryCtaLabel }}
+            <a v-if="site.settings.cta.label" :href="site.settings.cta.url" class="hero__cta-primary">
+              {{ site.settings.cta.label }}
             </a>
             <a v-if="heroPayload(b).secondaryCtaLabel" :href="resolveCta(heroPayload(b).secondaryCtaHref)" class="hero__cta-secondary">
               {{ heroPayload(b).secondaryCtaLabel }} →
@@ -276,8 +276,8 @@ const heroImageUrl = computed(() => {
               <h2>{{ ctaPayload(b).title }}</h2>
               <p v-if="ctaPayload(b).lead">{{ ctaPayload(b).lead }}</p>
             </div>
-            <a v-if="ctaPayload(b).ctaLabel" :href="resolveCta(ctaPayload(b).ctaHref)" class="cta-strip__btn">
-              {{ ctaPayload(b).ctaLabel }} →
+            <a v-if="site.settings.cta.label" :href="site.settings.cta.url" class="cta-strip__btn">
+              {{ site.settings.cta.label }} →
             </a>
           </div>
         </div>
