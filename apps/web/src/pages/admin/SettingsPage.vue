@@ -157,8 +157,14 @@ async function loadAll() {
   brand.value.logoUrl = pub.logoUrl || '';
   brand.value.faviconUrl = pub.faviconUrl || '';
 
+  // API exposes a single `address` field (see settings.public.ts → safe()).
+  // The form renders two inputs (short + full) so the admin can keep a
+  // briefer label for the map/header vs. a longer one for the contacts card,
+  // but on load both fields start from the same DB value. `fullAddress` is
+  // only ever populated by the UI; if the API ever adds a separate field
+  // we'll prefer that.
   contact.value.shortAddress = pub.contact.address;
-  contact.value.fullAddress = pub.contact.fullAddress || '';
+  contact.value.fullAddress = pub.contact.fullAddress ?? pub.contact.address;
   contact.value.phones = pub.contact.phones?.length ? pub.contact.phones : [''];
   contact.value.email = pub.contact.email || '';
   contact.value.workingHours = pub.contact.workingHours || PLACEHOLDER_HOURS;
@@ -201,9 +207,12 @@ async function saveBrand() {
 async function saveContact() {
   saving.value.contact = true;
   try {
+    // The schema only stores a single `address` field. We prefer the long
+    // form (fullAddress) when present, falling back to shortAddress. Extra
+    // inputs are kept for UX but are not persisted separately.
+    const address = contact.value.fullAddress?.trim() || contact.value.shortAddress?.trim() || '';
     const body: Record<string, unknown> = {
-      shortAddress: contact.value.shortAddress,
-      fullAddress: contact.value.fullAddress,
+      address,
       phones: contact.value.phones.map((p) => p.trim()).filter(Boolean),
       email: contact.value.email,
       workingHoursText: contact.value.workingHours,
