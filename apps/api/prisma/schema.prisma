@@ -199,22 +199,8 @@ model EmailChangeRequest {
 }
 
 // ============================================================
-// Integrations (kept for future use, not surfaced in admin UI)
+// Audit log
 // ============================================================
-
-model IntegrationConfig {
-  id             String    @id
-  type           String
-  enabled        Boolean   @default(false)
-  config         Json      @default("{}")
-  credentials    Json?
-  lastSyncAt     DateTime?
-  lastSyncStatus String?
-  updatedAt      DateTime  @updatedAt
-  updatedBy      String?
-
-  @@index([type])
-}
 
 model AuditLog {
   id        String   @id @default(cuid())

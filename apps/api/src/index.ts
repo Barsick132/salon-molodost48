@@ -14,12 +14,9 @@ import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
 import { prismaPlugin } from './plugins/prisma.js';
-import integrationsPlugin from './plugins/integrations.js';
 import authPlugin from './plugins/auth.js';
 import emailPlugin from './plugins/email.js';
-import publicIntegrationsRoutes from './routes/integrations.public.js';
 import publicServicesRoutes from './routes/services.public.js';
-import adminIntegrationsRoutes from './routes/integrations.admin.js';
 import adminServicesRoutes from './routes/admin.services.js';
 import mediaAdminRoutes from './routes/media.admin.js';
 import blocksAdminRoutes from './routes/blocks.admin.js';
@@ -97,18 +94,15 @@ async function buildApp(): Promise<FastifyInstance> {
 
   // Plugins
   await app.register(prismaPlugin);
-  await app.register(integrationsPlugin);
   await app.register(emailPlugin);
   await app.register(authPlugin);
 
   // Routes
-  await app.register(publicIntegrationsRoutes, { prefix: '/api' });
   await app.register(blocksPublicRoutes, { prefix: '/api' });
   await app.register(publicServicesRoutes, { prefix: '/api' });
   await app.register(settingsPublicRoutes, { prefix: '/api' });
   await app.register(adminAuthRoutes, { prefix: '/api/admin' });
   await app.register(adminPasswordResetRoutes, { prefix: '/api/admin' });
-  await app.register(adminIntegrationsRoutes, { prefix: '/api/admin' });
   await app.register(adminServicesRoutes, { prefix: '/api/admin' });
   await app.register(mediaAdminRoutes, { prefix: '/api/admin' });
   await app.register(blocksAdminRoutes, { prefix: '/api/admin' });
