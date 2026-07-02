@@ -27,7 +27,6 @@ import {
 
 export interface SiteContact {
   address: string;
-  fullAddress: string;
   phones: string[];
   email: string;
   /** Free-form working-hours text, e.g. "пн-пт 10:00–20:00, сб-вс выходной". */
@@ -69,7 +68,6 @@ const DEFAULTS: SiteSettings = {
   brand: { name: DEFAULT_BRAND_NAME, tagline: DEFAULT_BRAND_TAGLINE },
   contact: {
     address: DEFAULT_ADDRESS,
-    fullAddress: '',
     phones: [],
     email: '',
     workingHours: DEFAULT_WORKING_HOURS_TEXT,
