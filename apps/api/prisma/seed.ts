@@ -19,7 +19,7 @@ import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { DEFAULT_DIKIDI_URL } from '@molodost/shared';
+import { DEFAULT_BOOKING_LABEL, DEFAULT_DIKIDI_URL } from '@molodost/shared';
 
 const prisma = new PrismaClient();
 
@@ -41,7 +41,15 @@ loadEnv();
 async function seedSiteSettings() {
   await prisma.siteSettings.upsert({
     where: { id: 'singleton' },
-    update: {},
+    update: {
+      // Realign any drift on each fresh seed run — pick up the
+      // canonical booking label / URL from shared constants. This
+      // matters because the live DB had been written by a previous
+      // version of the code that used the deleted
+      // DEFAULT_DIKIDI_BUTTON_LABEL ('Записаться').
+      ctaLabel: DEFAULT_BOOKING_LABEL,
+      ctaUrl: DEFAULT_DIKIDI_URL,
+    },
     create: {
       id: 'singleton',
       address: 'г. Липецк, ул. Пушкина 4',
@@ -49,35 +57,23 @@ async function seedSiteSettings() {
       email: 'support@molodost48.ru',
       workingHoursText: 'пн-пт 10:00–20:00, сб-вс выходной',
       socials: {},
+      ctaLabel: DEFAULT_BOOKING_LABEL,
+      ctaUrl: DEFAULT_DIKIDI_URL,
+      ctaShowInToolbar: true,
+      ctaShowInCtaStrip: true,
     },
   });
   console.log('  ✓ Site settings');
 }
 
-async function seedIntegrations() {
-  await prisma.integrationConfig.upsert({
-    where: { id: 'dikidi' },
-    update: {},
-    create: {
-      id: 'dikidi',
-      type: 'booking',
-      enabled: true,
-      config: {
-        enabled: true,
-        widgetUrl: DEFAULT_DIKIDI_URL,
-        buttonLabel: 'Записаться',
-        lastSyncAt: null,
-      },
-      credentials: {},
-      lastSyncAt: null,
-      lastSyncStatus: null,
-    },
-  });
-}
-
 async function seedBlocks() {
+  // The seed is a fallback for fresh installs; on existing prod
+  // data, ensureDefaultBlocks() in apps/api/src/index.ts owns the
+  // real defaults. We keep this list minimal (just to satisfy a
+  // `db:seed` run on a brand-new database) and let ensureDefaultBlocks
+  // rewrite it on first start.
   const defaults = [
-    { type: 'banner', enabled: true, order: 0, payload: {} },
+    { type: 'hero', enabled: true, order: 0, payload: {} },
     { type: 'stats', enabled: true, order: 1, payload: {} },
     { type: 'advantages', enabled: true, order: 2, payload: {} },
     { type: 'cta-strip', enabled: true, order: 3, payload: {} },
@@ -86,7 +82,7 @@ async function seedBlocks() {
   for (const b of defaults) {
     await prisma.block.create({ data: b });
   }
-  console.log('  ✓ Blocks');
+  console.log('  ✓ Blocks (skeleton — ensureDefaultBlocks overwrites on first start)');
 }
 
 async function seedBootstrapAdmin() {
@@ -118,8 +114,6 @@ async function main() {
   console.log('  ✓ SiteSettings');
   await seedBlocks();
   console.log('  ✓ Blocks (default set)');
-  await seedIntegrations();
-  console.log('  ✓ Integrations (dikidi)');
   await seedBootstrapAdmin();
   console.log('Done.');
   console.log('');
