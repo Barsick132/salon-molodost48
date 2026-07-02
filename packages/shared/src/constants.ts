@@ -17,23 +17,24 @@
  *
  * Dikidi's inline booking widget — appending `#widget=212727` opens
  * their modal directly instead of the public company page. This URL
- * is referenced by the schema default, the seed, the integrations
- * plugin fallback, the admin CTA editor and the public Pinia store.
+ * is the SINGLE SOURCE OF TRUTH for the booking destination across
+ * the site: SiteSettings.ctaUrl, the public Pinia store default, and
+ * the admin CTA editor all read from here.
  *
  * Update in ONE place to retarget all booking CTAs across the site.
+ * (The Prisma schema @default carries an inlined SQL literal that
+ *  must match this value — keep them in sync.)
  */
 export const DEFAULT_DIKIDI_URL = 'https://dikidi.ru/#widget=212727';
 
 /**
- * Default label for the booking CTA button.
- */
-export const DEFAULT_DIKIDI_BUTTON_LABEL = 'Записаться';
-
-/**
- * Default label for the "Записаться онлайн" CTA in the SiteSettings
- * (the centralised CTA that can be shown in toolbar / banner / footer).
- * Lives separately from Dikidi because this label is part of brand
- * copy rather than the integration itself.
+ * Default label for the centralised "Записаться онлайн" CTA.
+ *
+ * This is the SINGLE SOURCE OF TRUTH for the booking button label —
+ * SiteSettings.ctaLabel, the public Pinia store default, and the
+ * admin CTA editor all read from here. The hero/cта-strip landing
+ * blocks used to have their own copies; those were removed because
+ * the CTA is now configured globally in SiteSettings.
  */
 export const DEFAULT_BOOKING_LABEL = 'Записаться онлайн';
 

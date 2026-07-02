@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import {
   DEFAULT_ADDRESS,
+  DEFAULT_BOOKING_LABEL,
   DEFAULT_BRAND_NAME,
   DEFAULT_BRAND_TAGLINE,
+  DEFAULT_DIKIDI_URL,
   DEFAULT_EMAIL,
   DEFAULT_PHONES,
   DEFAULT_SEO_TITLE,
@@ -92,8 +94,8 @@ export const DEFAULT_SITE_SETTINGS = {
   mapIframeUrl: '',
   mapZoom: 15,
   mapHidden: false,
-  ctaLabel: 'Записаться онлайн',
-  ctaUrl: 'https://dikidi.ru/#widget=212727', // mirrors DEFAULT_DIKIDI_URL
+  ctaLabel: DEFAULT_BOOKING_LABEL,
+  ctaUrl: DEFAULT_DIKIDI_URL,
   ctaShowInToolbar: true,
   ctaShowInCtaStrip: true,
   servicesPageEnabled: true,
