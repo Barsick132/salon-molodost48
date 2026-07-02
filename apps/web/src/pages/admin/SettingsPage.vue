@@ -18,13 +18,15 @@ import {
   DEFAULT_BRAND_NAME,
   DEFAULT_BRAND_TAGLINE,
   DEFAULT_ACCENT_COLOR,
+  DEFAULT_ADDRESS,
+  DEFAULT_WORKING_HOURS_TEXT,
 } from '@molodost/shared';
 
 // Working hours are a single free-form text field. Examples:
 //   "пн-пт 10:00–20:00, сб-вс выходной"
 //   "Ежедневно 10:00–20:00"
 //   "пн-сб 09:00–21:00, вс — выходной"
-const PLACEHOLDER_HOURS = 'пн-пт 10:00–20:00, сб-вс выходной'
+const PLACEHOLDER_HOURS = DEFAULT_WORKING_HOURS_TEXT
 
 // Accent colour presets for the picker UI. Each one is balanced for
 // the dark theme (saturation + lightness picked together) so nothing
@@ -104,7 +106,11 @@ async function clearImage(field: 'logo' | 'favicon') {
   else brand.value.faviconUrl = '';
 }
 
-// Contact
+// Contact — shortAddress + fullAddress both render in the template but the
+// DB stores a single `address` (see settings.public.ts → safe()). The
+// loadAll mapping pulls one value into both; saveContact collapses them
+// back to one. Empty initialisers are filled by loadAll; if the request
+// fails the user sees the field as blank rather than a stale default.
 const contact = ref({
   shortAddress: '',
   fullAddress: '',
@@ -434,11 +440,16 @@ onMounted(loadAll);
       <div class="grid">
         <label class="field">
           <span class="field__label">Короткий адрес (для карты и шапки)</span>
-          <input v-model="contact.shortAddress" class="field__input" placeholder="г. Липецк, ул. Пушкина, 4" />
+          <input v-model="contact.shortAddress" class="field__input" :placeholder="DEFAULT_ADDRESS" />
         </label>
         <label class="field">
           <span class="field__label">Полный адрес (для карточки)</span>
-          <input v-model="contact.fullAddress" class="field__input" placeholder="г. Липецк, ул. Пушкина, 4, пом. 6" />
+          <input v-model="contact.fullAddress" class="field__input" :placeholder="DEFAULT_ADDRESS" />
+          <span class="field__hint">
+            В базе хранится один адрес — длинная форма перезаписывает
+            короткую при сохранении. Оставьте одно поле пустым, если
+            вариант совпадает.
+          </span>
         </label>
         <label class="field">
           <span class="field__label">Email</span>
