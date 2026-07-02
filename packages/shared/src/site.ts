@@ -11,87 +11,92 @@ import {
   DEFAULT_WORKING_HOURS_TEXT,
 } from './constants.js';
 
-/**
- * Singleton site-wide settings — one row, edited via admin.
- */
-export const SiteSettings = z.object({
-  id: z.literal('singleton'),
-  brandName: z.string().min(1).max(80).default(DEFAULT_BRAND_NAME),
-  brandTagline: z.string().max(160).default(DEFAULT_BRAND_TAGLINE),
-  logoMediaId: z.string().nullable().default(null),
-  faviconMediaId: z.string().nullable().default(null),
+// ─────────────────────────────────────────────────────────────
+// Site settings — five grouped DTOs edited from admin.
+// Validated at the API boundary; types re-exported for web forms.
+// ─────────────────────────────────────────────────────────────
 
-  // Contacts
-  address: z.string().max(280).default(DEFAULT_ADDRESS),
-  mapEmbedUrl: z.string().max(800).default(''),
-  phones: z.array(z.string().max(40)).default([...DEFAULT_PHONES]),
-  email: z.string().email().max(120).default(DEFAULT_EMAIL),
-  workingHours: z
-    .array(
-      z.object({
-        day: z.string().max(20),
-        from: z.string().max(10),
-        to: z.string().max(10),
-        closed: z.boolean().default(false),
-      }),
-    )
-    .length(7)
-    .default([
-      { day: 'Пн', from: '10:00', to: '20:00', closed: false },
-      { day: 'Вт', from: '10:00', to: '20:00', closed: false },
-      { day: 'Ср', from: '10:00', to: '20:00', closed: false },
-      { day: 'Чт', from: '10:00', to: '20:00', closed: false },
-      { day: 'Пт', from: '10:00', to: '20:00', closed: false },
-      { day: 'Сб', from: '10:00', to: '20:00', closed: false },
-      { day: 'Вс', from: '10:00', to: '20:00', closed: false },
-    ]),
-
-  // Social
-  socials: z
-    .object({
-      vk: z.string().max(280).default('https://vk.com/salon_molodost48'),
-      telegram: z.string().max(280).default(''),
-      whatsapp: z.string().max(280).default(''),
-      instagram: z.string().max(280).default(''),
-      youtube: z.string().max(280).default(''),
-    })
-    .default({}),
-
-  // Booking integration — separate from DEFAULT_DIKIDI_URL because the
-  // legacy schema uses a different target (public company page rather
-  // than the modal widget). Kept as a literal here intentionally; if
-  // the project consolidates onto the modal, replace with the constant.
-  bookingUrl: z.string().max(500).default('https://dikidi.ru/1475188'),
-
-  // SEO defaults
-  seoTitle: z.string().max(160).default(DEFAULT_SEO_TITLE),
-  seoDescription: z.string().max(400).default(DEFAULT_SEO_DESCRIPTION),
-  seoOgImageId: z.string().nullable().default(null),
-  robotsTxt: z.string().max(2000).default('User-agent: *\nAllow: /\nSitemap: /sitemap.xml'),
-
-  // Theme
-  accentColor: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .default(DEFAULT_ACCENT_COLOR),
-  fontFamily: z.enum(['Inter', 'Manrope', 'Geist', 'System']).default('Inter'),
-
-  // Schema.org LocalBusiness JSON-LD toggle
-  enableStructuredData: z.boolean().default(true),
+/** Address + phones + email + free-form working-hours text + socials. */
+export const ContactDto = z.object({
+  address: z.string().min(1).max(300).optional(),
+  phones: z.array(z.string().max(40)).max(10).optional(),
+  email: z.string().email().max(160).optional(),
+  /**
+   * Single-line, free-form working-hours text. Examples:
+   *   "пн-пт 10:00–20:00, сб-вс выходной"
+   *   "Ежедневно 10:00–20:00"
+   */
+  workingHoursText: z.string().max(500).optional(),
+  socials: z.record(z.string(), z.string().url().or(z.literal(''))).optional(),
 });
+export type ContactDto = z.infer<typeof ContactDto>;
 
-export type SiteSettings = z.infer<typeof SiteSettings>;
-
-/**
- * Navigation menu items.
- */
-export const NavItem = z.object({
-  id: z.string(),
-  label: z.string().min(1).max(60),
-  href: z.string().max(280),
-  order: z.number().int().min(0),
-  isExternal: z.boolean().default(false),
-  parentId: z.string().nullable().default(null),
+/** Map / location configuration. */
+export const MapDto = z.object({
+  /** yandex (auto iframe by address) | custom (use iframeUrl) | hidden. */
+  provider: z.enum(['yandex', 'custom', 'hidden']).optional(),
+  /** Required when provider = "custom", ignored otherwise. */
+  iframeUrl: z.string().max(2000).optional(),
+  /** Yandex iframe zoom 1..21. */
+  zoom: z.number().int().min(1).max(21).optional(),
+  /** When true, no map is rendered on the public page. */
+  hidden: z.boolean().optional(),
 });
+export type MapDto = z.infer<typeof MapDto>;
 
-export type NavItem = z.infer<typeof NavItem>;
+/** Page / section visibility flags. */
+export const VisibilityDto = z.object({
+  servicesPageEnabled: z.boolean().optional(),
+  homeServicesSectionEnabled: z.boolean().optional(),
+  servicesInNavEnabled: z.boolean().optional(),
+});
+export type VisibilityDto = z.infer<typeof VisibilityDto>;
+
+/** Brand identity + SEO defaults + accent colour. */
+export const BrandDto = z.object({
+  brandName: z.string().max(120).optional(),
+  brandTagline: z.string().max(300).optional(),
+  seoTitle: z.string().max(300).optional(),
+  seoDescription: z.string().max(1000).optional(),
+  accentColor: z.string().regex(/^#[0-9A-Fa-f]{3,8}$/).optional(),
+  logoUrl: z.string().max(500).optional(),
+  faviconUrl: z.string().max(500).optional(),
+});
+export type BrandDto = z.infer<typeof BrandDto>;
+
+/** Centralised "Записаться онлайн" CTA. */
+export const CtaDto = z.object({
+  ctaLabel: z.string().max(60).optional(),
+  ctaUrl: z.string().max(500).optional(),
+  ctaShowInToolbar: z.boolean().optional(),
+  ctaShowInCtaStrip: z.boolean().optional(),
+});
+export type CtaDto = z.infer<typeof CtaDto>;
+
+// ─────────────────────────────────────────────────────────────
+// Defaults (single source for re-seeding the singleton row and
+// for the web store's initial state before /api/settings resolves).
+// ─────────────────────────────────────────────────────────────
+
+export const DEFAULT_SITE_SETTINGS = {
+  brandName: DEFAULT_BRAND_NAME,
+  brandTagline: DEFAULT_BRAND_TAGLINE,
+  address: DEFAULT_ADDRESS,
+  phones: [...DEFAULT_PHONES],
+  email: DEFAULT_EMAIL,
+  workingHoursText: DEFAULT_WORKING_HOURS_TEXT,
+  seoTitle: DEFAULT_SEO_TITLE,
+  seoDescription: DEFAULT_SEO_DESCRIPTION,
+  accentColor: DEFAULT_ACCENT_COLOR,
+  mapProvider: 'yandex',
+  mapIframeUrl: '',
+  mapZoom: 15,
+  mapHidden: false,
+  ctaLabel: 'Записаться онлайн',
+  ctaUrl: 'https://dikidi.ru/#widget=212727', // mirrors DEFAULT_DIKIDI_URL
+  ctaShowInToolbar: true,
+  ctaShowInCtaStrip: true,
+  servicesPageEnabled: true,
+  homeServicesSectionEnabled: true,
+  servicesInNavEnabled: true,
+} as const;

@@ -14,61 +14,24 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
+import {
+  BrandDto,
+  ContactDto,
+  CtaDto,
+  MapDto,
+  VisibilityDto,
+} from '@molodost/shared';
 
 function js(s: z.ZodType): unknown {
   return zodToJsonSchema(s, { target: 'jsonSchema7' });
 }
 
-const Contact = z.object({
-  // Primary short address shown everywhere (banner, footer, contacts
-  // page, Yandex map). Replaces the old shortAddress/fullAddress pair.
-  address:    z.string().min(1).max(300).optional(),
-  phones:     z.array(z.string().max(40)).max(10).optional(),
-  email:      z.string().email().max(160).optional(),
-  // Free-form working-hours text. Examples shown as placeholders in
-  // the admin form:
-  //   "пн-пт 10:00–20:00, сб-вс выходной"
-  //   "Ежедневно 10:00–20:00"
-  workingHoursText: z.string().max(500).optional(),
-  socials:    z.record(z.string(), z.string().url().or(z.literal(''))).optional(),
-});
-
-// Map config: only three things matter.
-//   - provider: "yandex" (auto iframe by address) | "custom" (use iframeUrl) | "hidden"
-//   - iframeUrl: required for "custom", ignored otherwise
-//   - zoom: Yandex iframe zoom 1..21
-//   - hidden: when true, no map is rendered on the public page at all
-const Map_ = z.object({
-  provider:  z.enum(['yandex', 'custom', 'hidden']).optional(),
-  iframeUrl: z.string().max(2000).optional(),
-  zoom:      z.number().int().min(1).max(21).optional(),
-  hidden:    z.boolean().optional(),
-});
-
-// Only flags we still need: services module on/off, services nav link,
-// services preview block on home.
-const Visibility = z.object({
-  servicesPageEnabled:        z.boolean().optional(),
-  homeServicesSectionEnabled: z.boolean().optional(),
-  servicesInNavEnabled:       z.boolean().optional(),
-});
-
-const Brand = z.object({
-  brandName:    z.string().max(120).optional(),
-  brandTagline: z.string().max(300).optional(),
-  seoTitle:     z.string().max(300).optional(),
-  seoDescription: z.string().max(1000).optional(),
-  accentColor:  z.string().regex(/^#[0-9A-Fa-f]{3,8}$/).optional(),
-  logoUrl:      z.string().max(500).optional(),
-  faviconUrl:   z.string().max(500).optional(),
-});
-
-const Cta = z.object({
-  ctaLabel:          z.string().max(60).optional(),
-  ctaUrl:            z.string().max(500).optional(),
-  ctaShowInToolbar:  z.boolean().optional(),
-  ctaShowInCtaStrip: z.boolean().optional(),
-});
+// Re-export DTO schemas from shared for use inside this module.
+const Contact    = ContactDto;
+const Map_       = MapDto;
+const Visibility = VisibilityDto;
+const Brand      = BrandDto;
+const Cta        = CtaDto;
 
 async function getOrCreate(app: any) {
   return app.prisma.siteSettings.upsert({
