@@ -202,7 +202,7 @@ const heroImageUrl = computed(() => {
           </h1>
           <p v-if="heroPayload(b).lead" class="hero__lead">{{ heroPayload(b).lead }}</p>
           <div class="hero__cta">
-            <a v-if="site.settings.cta.label" :href="site.settings.cta.url" class="hero__cta-primary">
+            <a v-if="site.settings.cta.label && site.settings.cta.showInHero" :href="site.settings.cta.url" class="hero__cta-primary">
               {{ site.settings.cta.label }}
             </a>
             <a v-if="heroPayload(b).secondaryCtaLabel" :href="resolveCta(heroPayload(b).secondaryCtaHref)" class="hero__cta-secondary">
@@ -276,7 +276,7 @@ const heroImageUrl = computed(() => {
               <h2>{{ ctaPayload(b).title }}</h2>
               <p v-if="ctaPayload(b).lead">{{ ctaPayload(b).lead }}</p>
             </div>
-            <a v-if="site.settings.cta.label" :href="site.settings.cta.url" class="cta-strip__btn">
+            <a v-if="site.settings.cta.label && site.settings.cta.showInCtaStripBlock" :href="site.settings.cta.url" class="cta-strip__btn">
               {{ site.settings.cta.label }} →
             </a>
           </div>

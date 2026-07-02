@@ -70,8 +70,14 @@ export type BrandDto = z.infer<typeof BrandDto>;
 export const CtaDto = z.object({
   ctaLabel: z.string().max(60).optional(),
   ctaUrl: z.string().max(500).optional(),
+  /** Show the CTA button in the site header (top). */
   ctaShowInToolbar: z.boolean().optional(),
-  ctaShowInCtaStrip: z.boolean().optional(),
+  /** Show the CTA button in the home-page hero banner. */
+  ctaShowInHero: z.boolean().optional(),
+  /** Show the CTA button in the home-page "Готовы записаться" block. */
+  ctaShowInCtaStripBlock: z.boolean().optional(),
+  /** Show the CTA button in the site footer. */
+  ctaShowInFooter: z.boolean().optional(),
 });
 export type CtaDto = z.infer<typeof CtaDto>;
 
@@ -97,7 +103,9 @@ export const DEFAULT_SITE_SETTINGS = {
   ctaLabel: DEFAULT_BOOKING_LABEL,
   ctaUrl: DEFAULT_DIKIDI_URL,
   ctaShowInToolbar: true,
-  ctaShowInCtaStrip: true,
+  ctaShowInHero: true,
+  ctaShowInCtaStripBlock: true,
+  ctaShowInFooter: true,
   servicesPageEnabled: true,
   homeServicesSectionEnabled: true,
   servicesInNavEnabled: true,

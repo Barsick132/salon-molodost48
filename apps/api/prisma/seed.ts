@@ -60,7 +60,9 @@ async function seedSiteSettings() {
       ctaLabel: DEFAULT_BOOKING_LABEL,
       ctaUrl: DEFAULT_DIKIDI_URL,
       ctaShowInToolbar: true,
-      ctaShowInCtaStrip: true,
+      ctaShowInHero: true,
+      ctaShowInCtaStripBlock: true,
+      ctaShowInFooter: true,
     },
   });
   console.log('  ✓ Site settings');

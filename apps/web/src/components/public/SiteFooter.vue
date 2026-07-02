@@ -6,7 +6,7 @@
  * Note: we keep phone numbers + email as a clean column without bullet
  * markers (the <ul>/<li> list-style:none hack) — feels much less "busy"
  * for a beauty-salon aesthetic. The CTA only renders when admin enabled
- * the toolbar slot for it (showInCtaStrip / showInToolbar as decided in
+ * the toolbar slot for it (showInFooter / showInToolbar as decided in
  * the design: footer uses the same primary CTA as the toolbar).
  */
 import { computed } from 'vue';
@@ -64,7 +64,7 @@ const socials = computed(() => {
           <p class="footer-hours">{{ hours }}</p>
         </div>
 
-        <div v-if="site.settings.cta.showInCtaStrip" class="footer-col footer-col--cta">
+        <div v-if="site.settings.cta.showInFooter" class="footer-col footer-col--cta">
           <a
             :href="site.settings.cta.url"
             target="_blank"

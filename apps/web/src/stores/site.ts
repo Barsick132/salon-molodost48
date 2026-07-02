@@ -43,7 +43,9 @@ export interface SiteCta {
   label: string;
   url: string;
   showInToolbar: boolean;
-  showInCtaStrip: boolean;
+  showInHero: boolean;
+  showInCtaStripBlock: boolean;
+  showInFooter: boolean;
 }
 export interface SiteVisibility {
   servicesEnabled: boolean;
@@ -83,7 +85,9 @@ const DEFAULTS: SiteSettings = {
     label: DEFAULT_BOOKING_LABEL,
     url: DEFAULT_DIKIDI_URL,
     showInToolbar: true,
-    showInCtaStrip: true,
+    showInHero: true,
+    showInCtaStripBlock: true,
+    showInFooter: true,
   },
   pages: {
     servicesEnabled: true,

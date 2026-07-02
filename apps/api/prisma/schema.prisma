@@ -57,8 +57,17 @@ model SiteSettings {
   // so the constant isn't referenced at runtime, but the values must
   // match. Update both together.
   ctaUrl            String  @default("https://dikidi.ru/#widget=212727")
-  ctaShowInToolbar  Boolean @default(true)
-  ctaShowInCtaStrip Boolean @default(true)
+  // Per-surface visibility flags for the booking CTA. The admin
+  // toggles each independently — the button is rendered from
+  // site.settings.cta in:
+  //   1. Toolbar    — site header
+  //   2. Hero       — banner block on the home page
+  //   3. CtaStrip   — "Готовы записаться" block on the home page
+  //   4. Footer     — site footer
+  ctaShowInToolbar      Boolean @default(true)
+  ctaShowInHero         Boolean @default(true)
+  ctaShowInCtaStripBlock Boolean @default(true)
+  ctaShowInFooter       Boolean @default(true)
 
   // ----- Page / section visibility -----
   // The only pages/sections we currently render. Future pages

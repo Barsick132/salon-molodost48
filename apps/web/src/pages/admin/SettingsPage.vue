@@ -138,13 +138,16 @@ const visibility = ref({
 });
 
 // CTA — single source of truth for the "Записаться онлайн" button.
-// (ctaShowInBanner removed in Phase 1 / task 1.5 — no frontend surface
-// ever consulted it; Hero always uses site.settings.cta.url directly.)
+// Visibility toggles one per surface that renders the button:
+// toolbar (site header), hero (home banner), cta-strip block
+// ("Готовы записаться" on the home page), footer (site footer).
 const cta = ref({
   ctaLabel: DEFAULT_BOOKING_LABEL,
   ctaUrl: DEFAULT_DIKIDI_URL,
   ctaShowInToolbar: true,
-  ctaShowInCtaStrip: true,
+  ctaShowInHero: true,
+  ctaShowInCtaStripBlock: true,
+  ctaShowInFooter: true,
 });
 
 const accentPresets = ACCENT_PRESETS
@@ -197,7 +200,9 @@ async function loadAll() {
     cta.value.ctaLabel = pub.cta.label || DEFAULT_BOOKING_LABEL;
     cta.value.ctaUrl = pub.cta.url || DEFAULT_DIKIDI_URL;
     cta.value.ctaShowInToolbar = pub.cta.showInToolbar !== false;
-    cta.value.ctaShowInCtaStrip = pub.cta.showInCtaStrip !== false;
+    cta.value.ctaShowInHero = pub.cta.showInHero !== false;
+    cta.value.ctaShowInCtaStripBlock = pub.cta.showInCtaStripBlock !== false;
+    cta.value.ctaShowInFooter = pub.cta.showInFooter !== false;
   }
 }
 
@@ -565,8 +570,16 @@ onMounted(loadAll);
             <span>Тулбар (вверху страницы)</span>
           </label>
           <label class="check">
-            <input type="checkbox" v-model="cta.ctaShowInCtaStrip" />
-            <span>Блок «Готовы записаться» (если включён)</span>
+            <input type="checkbox" v-model="cta.ctaShowInHero" />
+            <span>Баннерный блок (главная)</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" v-model="cta.ctaShowInCtaStripBlock" />
+            <span>Блок «Готовы записаться» (главная)</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" v-model="cta.ctaShowInFooter" />
+            <span>Футер (внизу страницы)</span>
           </label>
         </div>
       </div>
