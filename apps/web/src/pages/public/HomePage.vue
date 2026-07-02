@@ -11,6 +11,8 @@ import { useSiteStore } from '@/stores/site';
 import { useBlocksStore, type BlockBase } from '@/stores/blocks';
 import type { BlockPayloadByType } from '@molodost/shared';
 import { api } from '@/api/client';
+import { isKnownAdvantageIcon, renderAdvantageIcon as _renderAdvantageIcon } from '@/utils/advantage-icons';
+import type { ServiceCategorySummary } from '@/types/services';
 
 type HeroPayload       = BlockPayloadByType['hero'];
 type StatsPayload      = BlockPayloadByType['stats'];
@@ -25,21 +27,6 @@ const blocksStore = useBlocksStore();
 const blocks = computed(() => blocksStore.blocks);
 
 // ----- services preview -----
-interface ServiceSummary {
-  id: string;
-  name: string;
-  priceFrom: number | null;
-  priceTo: number | null;
-  durationMinutes: number | null;
-  isPopular: boolean;
-}
-interface ServiceCategorySummary {
-  id: string;
-  name: string;
-  slug: string;
-  icon: string;
-  services: ServiceSummary[];
-}
 const servicesLive = ref<ServiceCategorySummary[]>([]);
 const servicesLoading = ref(true);
 
@@ -109,29 +96,10 @@ const ctaPayload = (b: BlockBase): CtaStripPayload => (isCtaStrip(b) ? b.payload
 
 // Map semantic icon names → inline SVG path fragments.
 // Admins edit the icon by typing a short keyword: tag / shield / clock / coffee / star / etc.
-function renderAdvantageIcon(key: string, size = 22) {
-  switch (key) {
-    case 'tag':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.18 7.17a2 2 0 0 1-2.82 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`;
-    case 'shield':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>`;
-    case 'clock':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
-    case 'coffee':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>`;
-    case 'star':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15 8.5 22 9.3 17 14.2 18.2 21 12 17.8 5.8 21 7 14.2 2 9.3 9 8.5 12 2"/></svg>`;
-    case 'scissors':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>`;
-    case 'sparkles':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M5 12H1M23 12h-4M6.34 6.34l2.83 2.83M14.83 14.83l2.83 2.83M6.34 17.66l2.83-2.83M14.83 9.17l2.83-2.83"/></svg>`;
-    default:
-      return ''; // fall back to raw text in template
-  }
-}
-
+// Implementation lives in @/utils/advantage-icons.
+const renderAdvantageIcon = _renderAdvantageIcon;
 function isKnownIcon(key: string): boolean {
-  return ['tag', 'shield', 'clock', 'coffee', 'star', 'scissors', 'sparkles'].includes(key);
+  return isKnownAdvantageIcon(key);
 }
 
 // Map a hero block's CTA href → the actual link.
