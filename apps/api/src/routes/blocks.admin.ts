@@ -19,85 +19,30 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
-import { DEFAULT_DIKIDI_URL } from '@molodost/shared';
+import {
+  BlockPayloadByType,
+  CreateBlock,
+  DEFAULT_DIKIDI_URL,
+  ReorderBlocks,
+  UpdateBlock,
+  type BlockType,
+} from '@molodost/shared';
 
 function js(s: z.ZodType): unknown {
   return zodToJsonSchema(s, { target: 'jsonSchema7' });
 }
 
-const Item3 = z.object({
-  icon: z.string().max(20).default(''),
-  title: z.string().max(120),
-  description: z.string().max(400),
-});
-const ItemValue = z.object({
-  value: z.string().max(20),
-  label: z.string().max(120),
-});
-
-const Hero = z.object({
-  eyebrow: z.string().max(80).default(''),
-  // Headline is split into two pieces so the editor can style the second
-  // one as an accent (different color, italic, gradient, etc.). For
-  // simple cases, leave accent empty and just fill titleBefore.
-  // Legacy single-string 'title' is still accepted and merged with
-  // titleBefore if titleBefore is empty.
-  titleBefore: z.string().max(120).default(''),
-  titleAccent:  z.string().max(120).default(''),
-  title: z.string().max(300).default(''),
-  lead: z.string().max(500).default(''),
-  primaryCtaLabel: z.string().max(40).default('Записаться'),
-  primaryCtaHref: z.string().max(500).default(''),
-  secondaryCtaLabel: z.string().max(40).default(''),
-  secondaryCtaHref: z.string().max(500).default(''),
-  imageUrl: z.string().max(1000).default(''),
-  // Optional vertical anchor for the foreground block:
-  //   'top' / 'center' / 'bottom'
-  textAlign: z.enum(['top', 'center', 'bottom']).default('center'),
-  // Optional horizontal anchor:
-  //   'left' / 'center' / 'right'
-  textAlignHorizontal: z.enum(['left', 'center', 'right']).default('center'),
-  // Optional sticky-bottom scroll cue (the "↓" chevron)
-  showScrollCue: z.boolean().default(true),
-  // Show the colour-tinted gradient overlay over the hero photo.
-  // Default true - most photos need a scrim to keep the foreground
-  // text legible. Set false for high-contrast photos where the
-  // overlay would be redundant.
-  showOverlay: z.boolean().default(true),
-});
-const Stats = z.object({
-  items: z.array(ItemValue).min(1).max(8),
-});
-const Advantages = z.object({
-  items: z.array(Item3).min(1).max(8),
-});
-const CtaStrip = z.object({
-  eyebrow: z.string().max(80).default(''),
-  title: z.string().max(200),
-  lead: z.string().max(400).default(''),
-  ctaLabel: z.string().max(40).default('Записаться онлайн'),
-  ctaHref: z.string().max(500).default(''),
-});
-
-const BaseBlock = z.object({
-  type: z.enum(['hero', 'stats', 'advantages', 'cta-strip']),
-  enabled: z.boolean().default(true),
-  order: z.number().int().min(0).default(0),
-});
-
-// Payload is intentionally typed as `z.unknown()` at the boundary; we validate
-// inside the route by type to keep this schema lightweight.
-const Create = BaseBlock.extend({
-  payload: z.unknown(),
-});
-
-const Update = BaseBlock.partial().extend({
-  payload: z.unknown().optional(),
-});
-
-const Reorder = z.object({
-  orderedIds: z.array(z.string()).min(1),
-});
+// ─────────────────────────────────────────────────────────────
+// Re-export from shared for backward compatibility within this
+// module (validatePayload + handler bodies still reference them).
+// ─────────────────────────────────────────────────────────────
+const Hero       = BlockPayloadByType.hero;
+const Stats      = BlockPayloadByType.stats;
+const Advantages = BlockPayloadByType.advantages;
+const CtaStrip   = BlockPayloadByType['cta-strip'];
+const Create     = CreateBlock;
+const Update     = UpdateBlock;
+const Reorder    = ReorderBlocks;
 
 // ----- Defaults -----
 
@@ -283,13 +228,10 @@ const plugin: FastifyPluginAsync = async (app) => {
 };
 
 function validatePayload(
-  type: 'hero' | 'stats' | 'advantages' | 'cta-strip',
+  type: BlockType,
   raw: unknown,
 ): { ok: true; payload: unknown } | { ok: false; error: string } {
-  const schema =
-    type === 'hero' ? Hero :
-    type === 'stats' ? Stats :
-    type === 'advantages' ? Advantages : CtaStrip;
+  const schema = BlockPayloadByType[type];
   const r = schema.safeParse(raw);
   if (!r.success) return { ok: false, error: r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') };
   return { ok: true, payload: r.data };

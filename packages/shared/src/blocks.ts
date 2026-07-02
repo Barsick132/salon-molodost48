@@ -1,15 +1,113 @@
 import { z } from 'zod';
 
 /**
- * Landing-page block type enum.
- *
- * The actual `payload` shape per type lives in apps/api/src/routes/blocks.admin.ts
- * (it's where validation happens). This package only needs the type discriminator.
+ * Landing-page block type discriminator.
  */
-export const BlockType = z.enum([
-  'hero',
-  'stats',
-  'advantages',
-  'cta-strip',
-]);
+export const BlockType = z.enum(['hero', 'stats', 'advantages', 'cta-strip']);
 export type BlockType = z.infer<typeof BlockType>;
+
+// ─────────────────────────────────────────────────────────────
+// Payload shapes (validated per type at the API boundary;
+// reused on the web side for typed forms / default seeding).
+// ─────────────────────────────────────────────────────────────
+
+const ItemIconTitleDesc = z.object({
+  icon: z.string().max(20).default(''),
+  title: z.string().max(120),
+  description: z.string().max(400),
+});
+
+const ItemValueLabel = z.object({
+  value: z.string().max(20),
+  label: z.string().max(120),
+});
+
+/**
+ * Hero / banner block.
+ *
+ * Headline is split into `titleBefore` + `titleAccent` so the editor can
+ * style the second half differently (italic, accent gradient, etc.).
+ * Legacy single-string `title` is still accepted and merged with
+ * `titleBefore` if `titleBefore` is empty.
+ */
+export const HeroBlock = z.object({
+  eyebrow: z.string().max(80).default(''),
+  titleBefore: z.string().max(120).default(''),
+  titleAccent: z.string().max(120).default(''),
+  title: z.string().max(300).default(''),
+  lead: z.string().max(500).default(''),
+  primaryCtaLabel: z.string().max(40).default('Записаться'),
+  primaryCtaHref: z.string().max(500).default(''),
+  secondaryCtaLabel: z.string().max(40).default(''),
+  secondaryCtaHref: z.string().max(500).default(''),
+  imageUrl: z.string().max(1000).default(''),
+  /** Vertical anchor for the foreground block. */
+  textAlign: z.enum(['top', 'center', 'bottom']).default('center'),
+  /** Horizontal anchor for the foreground block. */
+  textAlignHorizontal: z.enum(['left', 'center', 'right']).default('center'),
+  /** Show the sticky-bottom "↓" scroll cue. */
+  showScrollCue: z.boolean().default(true),
+  /** Show the colour-tinted gradient overlay over the hero photo. */
+  showOverlay: z.boolean().default(true),
+});
+export type HeroBlock = z.infer<typeof HeroBlock>;
+
+export const StatsBlock = z.object({
+  items: z.array(ItemValueLabel).min(1).max(8),
+});
+export type StatsBlock = z.infer<typeof StatsBlock>;
+
+export const AdvantagesBlock = z.object({
+  items: z.array(ItemIconTitleDesc).min(1).max(8),
+});
+export type AdvantagesBlock = z.infer<typeof AdvantagesBlock>;
+
+export const CtaStripBlock = z.object({
+  eyebrow: z.string().max(80).default(''),
+  title: z.string().max(200),
+  lead: z.string().max(400).default(''),
+  ctaLabel: z.string().max(40).default('Записаться онлайн'),
+  ctaHref: z.string().max(500).default(''),
+});
+export type CtaStripBlock = z.infer<typeof CtaStripBlock>;
+
+/**
+ * Per-type payload map. Use `BlockPayloadUnion` to validate a payload whose
+ * shape depends on `BlockType`.
+ */
+export const BlockPayloadByType = {
+  hero: HeroBlock,
+  stats: StatsBlock,
+  advantages: AdvantagesBlock,
+  'cta-strip': CtaStripBlock,
+} as const;
+
+export type BlockPayloadByType = {
+  [K in BlockType]: z.infer<(typeof BlockPayloadByType)[K]>;
+};
+
+// ─────────────────────────────────────────────────────────────
+// Block envelope (admin CRUD: type + enabled + order + payload).
+// ─────────────────────────────────────────────────────────────
+
+export const BlockMeta = z.object({
+  type: BlockType,
+  enabled: z.boolean().default(true),
+  order: z.number().int().min(0).default(0),
+});
+
+/** Payload is validated per `type` at the route layer (see `validatePayload`). */
+export const CreateBlock = BlockMeta.extend({
+  payload: z.unknown(),
+});
+export type CreateBlock = z.infer<typeof CreateBlock>;
+
+export const UpdateBlock = BlockMeta.partial().extend({
+  payload: z.unknown().optional(),
+});
+export type UpdateBlock = z.infer<typeof UpdateBlock>;
+
+export const ReorderBlocks = z.object({
+  orderedIds: z.array(z.string()).min(1),
+});
+export type ReorderBlocks = z.infer<typeof ReorderBlocks>;
