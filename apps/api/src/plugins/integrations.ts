@@ -5,6 +5,7 @@
 
 import fp from 'fastify-plugin';
 import type { FastifyPluginAsync } from 'fastify';
+import { DEFAULT_DIKIDI_URL, DEFAULT_DIKIDI_BUTTON_LABEL } from '@molodost/shared';
 import type { DikidiConfig } from '@molodost/shared';
 
 declare module 'fastify' {
@@ -25,15 +26,15 @@ const plugin: FastifyPluginAsync = async (app) => {
         // Safe defaults when nothing is configured yet
         return {
           enabled: false,
-          widgetUrl: 'https://dikidi.ru/#widget=212727',
-          buttonLabel: 'Записаться',
+          widgetUrl: DEFAULT_DIKIDI_URL,
+          buttonLabel: DEFAULT_DIKIDI_BUTTON_LABEL,
         };
       }
       const cfg = (row.config as Partial<DikidiConfig>) ?? {};
       return {
         enabled: row.enabled,
-        widgetUrl: cfg.widgetUrl ?? 'https://dikidi.ru/#widget=212727',
-        buttonLabel: cfg.buttonLabel ?? 'Записаться',
+        widgetUrl: cfg.widgetUrl ?? DEFAULT_DIKIDI_URL,
+        buttonLabel: cfg.buttonLabel ?? DEFAULT_DIKIDI_BUTTON_LABEL,
       };
     },
   });

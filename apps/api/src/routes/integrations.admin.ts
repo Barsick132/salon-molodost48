@@ -9,6 +9,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
+import { DEFAULT_DIKIDI_URL } from '@molodost/shared';
 
 const UpdateDikidi = z.object({
   enabled: z.boolean().optional(),
@@ -42,7 +43,7 @@ const plugin: FastifyPluginAsync = async (app) => {
     const current = await app.prisma.integrationConfig.findUnique({ where: { id: 'dikidi' } });
     const currentConfig = (current?.config as Record<string, unknown>) ?? {};
     const mergedConfig = {
-      widgetUrl: data.widgetUrl ?? currentConfig.widgetUrl ?? 'https://dikidi.ru/#widget=212727',
+      widgetUrl: data.widgetUrl ?? currentConfig.widgetUrl ?? DEFAULT_DIKIDI_URL,
       buttonLabel: data.buttonLabel ?? currentConfig.buttonLabel ?? 'Записаться',
     };
     const enabled = data.enabled ?? current?.enabled ?? true;

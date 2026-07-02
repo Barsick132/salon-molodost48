@@ -15,6 +15,15 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { api } from '@/api/client';
+import {
+  DEFAULT_DIKIDI_URL,
+  DEFAULT_BOOKING_LABEL,
+  DEFAULT_BRAND_NAME,
+  DEFAULT_BRAND_TAGLINE,
+  DEFAULT_ACCENT_COLOR,
+  DEFAULT_ADDRESS,
+  DEFAULT_WORKING_HOURS_TEXT,
+} from '@molodost/shared';
 
 export interface SiteContact {
   address: string;
@@ -58,13 +67,13 @@ export interface SiteSettings {
 }
 
 const DEFAULTS: SiteSettings = {
-  brand: { name: 'Молодость', tagline: 'Салон красоты бизнес-класса' },
+  brand: { name: DEFAULT_BRAND_NAME, tagline: DEFAULT_BRAND_TAGLINE },
   contact: {
-    address: 'г. Липецк, ул. Пушкина, 4',
+    address: DEFAULT_ADDRESS,
     fullAddress: '',
     phones: [],
     email: '',
-    workingHours: 'пн-пт 10:00–20:00, сб-вс выходной',
+    workingHours: DEFAULT_WORKING_HOURS_TEXT,
     socials: {},
   },
   map: {
@@ -74,8 +83,8 @@ const DEFAULTS: SiteSettings = {
     hidden: false,
   },
   cta: {
-    label: 'Записаться онлайн',
-    url: 'https://dikidi.ru/#widget=212727',
+    label: DEFAULT_BOOKING_LABEL,
+    url: DEFAULT_DIKIDI_URL,
     showInToolbar: true,
     showInBanner: true,
     showInCtaStrip: true,
@@ -86,7 +95,7 @@ const DEFAULTS: SiteSettings = {
     servicesInNavEnabled: true,
   },
   seo: { title: '', description: '' },
-  accentColor: '#E11D48',
+  accentColor: DEFAULT_ACCENT_COLOR,
   logoUrl: null,
   faviconUrl: null,
   loaded: false,

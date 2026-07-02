@@ -53,6 +53,10 @@ model SiteSettings {
   // edits these. Public surfaces (toolbar, banner, cta-strip) opt
   // in via the showIn* flags below.
   ctaLabel          String  @default("Записаться онлайн")
+  // Default booking URL — kept in sync with DEFAULT_DIKIDI_URL in
+  // packages/shared/src/constants.ts. Prisma @default is inlined SQL
+  // so the constant isn't referenced at runtime, but the values must
+  // match. Update both together.
   ctaUrl            String  @default("https://dikidi.ru/#widget=212727")
   ctaShowInToolbar  Boolean @default(true)
   ctaShowInBanner   Boolean @default(true)

@@ -19,6 +19,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
+import { DEFAULT_DIKIDI_URL } from '@molodost/shared';
 
 function js(s: z.ZodType): unknown {
   return zodToJsonSchema(s, { target: 'jsonSchema7' });
@@ -120,7 +121,7 @@ export const DEFAULT_BLOCKS: Array<{
       // Вместо этого — категории услуг и контекст «где»: тихий двор, центр.
       lead: 'Стрижки, уход, маникюр, косметология. В самом центре Липецка — тихий двор, без спешки.',
       primaryCtaLabel: 'Записаться онлайн',
-      primaryCtaHref: 'https://dikidi.ru/#widget=212727',
+      primaryCtaHref: DEFAULT_DIKIDI_URL,
       // Secondary CTA: ведёт на контакты (где нас найти), а не на услуги —
       // «Узнать цены» звучит как «где-то спрятано», а нам нужно действие.
       secondaryCtaLabel: 'Как нас найти',
@@ -161,7 +162,7 @@ export const DEFAULT_BLOCKS: Array<{
       title: 'Готовы записаться?',
       lead: 'Выберите услугу, мастера и удобное время — займёт меньше минуты.',
       ctaLabel: 'Записаться онлайн',
-      ctaHref: 'https://dikidi.ru/#widget=212727',
+      ctaHref: DEFAULT_DIKIDI_URL,
     },
   },
 ];

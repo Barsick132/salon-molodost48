@@ -1,20 +1,31 @@
 import { z } from 'zod';
+import {
+  DEFAULT_ADDRESS,
+  DEFAULT_BRAND_NAME,
+  DEFAULT_BRAND_TAGLINE,
+  DEFAULT_EMAIL,
+  DEFAULT_PHONES,
+  DEFAULT_SEO_TITLE,
+  DEFAULT_SEO_DESCRIPTION,
+  DEFAULT_ACCENT_COLOR,
+  DEFAULT_WORKING_HOURS_TEXT,
+} from './constants.js';
 
 /**
  * Singleton site-wide settings — one row, edited via admin.
  */
 export const SiteSettings = z.object({
   id: z.literal('singleton'),
-  brandName: z.string().min(1).max(80).default('Молодость'),
-  brandTagline: z.string().max(160).default('Салон красоты бизнес-класса'),
+  brandName: z.string().min(1).max(80).default(DEFAULT_BRAND_NAME),
+  brandTagline: z.string().max(160).default(DEFAULT_BRAND_TAGLINE),
   logoMediaId: z.string().nullable().default(null),
   faviconMediaId: z.string().nullable().default(null),
 
   // Contacts
-  address: z.string().max(280).default('г. Липецк, ул. Пушкина 4, пом. 6'),
+  address: z.string().max(280).default(DEFAULT_ADDRESS),
   mapEmbedUrl: z.string().max(800).default(''),
-  phones: z.array(z.string().max(40)).default(['8 (904) 219-19-99', '8 (474) 271-93-80']),
-  email: z.string().email().max(120).default('support@molodost48.ru'),
+  phones: z.array(z.string().max(40)).default([...DEFAULT_PHONES]),
+  email: z.string().email().max(120).default(DEFAULT_EMAIL),
   workingHours: z
     .array(
       z.object({
@@ -46,12 +57,15 @@ export const SiteSettings = z.object({
     })
     .default({}),
 
-  // Booking integration
+  // Booking integration — separate from DEFAULT_DIKIDI_URL because the
+  // legacy schema uses a different target (public company page rather
+  // than the modal widget). Kept as a literal here intentionally; if
+  // the project consolidates onto the modal, replace with the constant.
   bookingUrl: z.string().max(500).default('https://dikidi.ru/1475188'),
 
   // SEO defaults
-  seoTitle: z.string().max(160).default('Молодость — салон красоты в Липецке'),
-  seoDescription: z.string().max(400).default('Салон красоты бизнес-класса в Липецке. Парикмахерский зал, ногтевой сервис, брови и ресницы, косметология.'),
+  seoTitle: z.string().max(160).default(DEFAULT_SEO_TITLE),
+  seoDescription: z.string().max(400).default(DEFAULT_SEO_DESCRIPTION),
   seoOgImageId: z.string().nullable().default(null),
   robotsTxt: z.string().max(2000).default('User-agent: *\nAllow: /\nSitemap: /sitemap.xml'),
 
@@ -59,7 +73,7 @@ export const SiteSettings = z.object({
   accentColor: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
-    .default('#E11D48'),
+    .default(DEFAULT_ACCENT_COLOR),
   fontFamily: z.enum(['Inter', 'Manrope', 'Geist', 'System']).default('Inter'),
 
   // Schema.org LocalBusiness JSON-LD toggle

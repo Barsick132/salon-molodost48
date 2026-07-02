@@ -6,6 +6,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { api } from '@/api/client';
+import { DEFAULT_DIKIDI_URL, DEFAULT_DIKIDI_BUTTON_LABEL } from '@molodost/shared';
 
 export interface PublicDikidiConfig {
   enabled: boolean;
@@ -16,8 +17,8 @@ export interface PublicDikidiConfig {
 export const useIntegrationsStore = defineStore('integrations', () => {
   const dikidi = ref<PublicDikidiConfig>({
     enabled: false,
-    widgetUrl: 'https://dikidi.ru/#widget=212727',
-    buttonLabel: 'Записаться',
+    widgetUrl: DEFAULT_DIKIDI_URL,
+    buttonLabel: DEFAULT_DIKIDI_BUTTON_LABEL,
   });
 
   async function fetch() {
@@ -29,8 +30,8 @@ export const useIntegrationsStore = defineStore('integrations', () => {
       // (assume enabled=true) so visitors can still book during outages.
       dikidi.value = {
         enabled: true,
-        widgetUrl: 'https://dikidi.ru/#widget=212727',
-        buttonLabel: 'Записаться',
+        widgetUrl: DEFAULT_DIKIDI_URL,
+        buttonLabel: DEFAULT_DIKIDI_BUTTON_LABEL,
       };
     }
   }

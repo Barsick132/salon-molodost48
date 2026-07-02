@@ -19,6 +19,7 @@ import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { DEFAULT_DIKIDI_URL } from '@molodost/shared';
 
 const prisma = new PrismaClient();
 
@@ -53,6 +54,27 @@ async function seedSiteSettings() {
   console.log('  ✓ Site settings');
 }
 
+async function seedIntegrations() {
+  await prisma.integrationConfig.upsert({
+    where: { id: 'dikidi' },
+    update: {},
+    create: {
+      id: 'dikidi',
+      type: 'booking',
+      enabled: true,
+      config: {
+        enabled: true,
+        widgetUrl: DEFAULT_DIKIDI_URL,
+        buttonLabel: 'Записаться',
+        lastSyncAt: null,
+      },
+      credentials: {},
+      lastSyncAt: null,
+      lastSyncStatus: null,
+    },
+  });
+}
+
 async function seedBlocks() {
   const defaults = [
     { type: 'banner', enabled: true, order: 0, payload: {} },
@@ -65,27 +87,6 @@ async function seedBlocks() {
     await prisma.block.create({ data: b });
   }
   console.log('  ✓ Blocks');
-}
-
-async function seedIntegrations() {
-  await prisma.integrationConfig.upsert({
-    where: { id: 'dikidi' },
-    update: {},
-    create: {
-      id: 'dikidi',
-      type: 'booking',
-      enabled: true,
-      config: {
-        enabled: true,
-        widgetUrl: 'https://dikidi.ru/#widget=212727',
-        buttonLabel: 'Записаться',
-        lastSyncAt: null,
-      },
-      credentials: {},
-      lastSyncAt: null,
-      lastSyncStatus: null,
-    },
-  });
 }
 
 async function seedBootstrapAdmin() {

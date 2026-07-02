@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_DIKIDI_URL } from './constants.js';
 
 /**
  * Integrations — third-party services we connect to.
@@ -23,7 +24,7 @@ export const DikidiConfig = z.object({
   widgetUrl: z
     .string()
     .url()
-    .default('https://dikidi.ru/#widget=212727'),
+    .default(DEFAULT_DIKIDI_URL),
   /** Booking button text. */
   buttonLabel: z.string().max(40).default('Записаться'),
 });

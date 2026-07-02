@@ -12,6 +12,13 @@
  */
 import { ref, computed, onMounted } from 'vue';
 import { api, ApiError } from '@/api/client';
+import {
+  DEFAULT_DIKIDI_URL,
+  DEFAULT_BOOKING_LABEL,
+  DEFAULT_BRAND_NAME,
+  DEFAULT_BRAND_TAGLINE,
+  DEFAULT_ACCENT_COLOR,
+} from '@molodost/shared';
 
 // Working hours are a single free-form text field. Examples:
 //   "пн-пт 10:00–20:00, сб-вс выходной"
@@ -43,11 +50,11 @@ const uploadError = ref<string | null>(null);
 
 // Brand
 const brand = ref({
-  brandName: 'Молодость',
-  brandTagline: 'Салон красоты бизнес-класса',
+  brandName: DEFAULT_BRAND_NAME,
+  brandTagline: DEFAULT_BRAND_TAGLINE,
   seoTitle: '',
   seoDescription: '',
-  accentColor: '#E11D48',
+  accentColor: DEFAULT_ACCENT_COLOR,
   logoUrl: '',
   faviconUrl: '',
 });
@@ -125,8 +132,8 @@ const visibility = ref({
 
 // CTA — single source of truth for the "Записаться онлайн" button.
 const cta = ref({
-  ctaLabel: 'Записаться онлайн',
-  ctaUrl: 'https://dikidi.ru/#widget=212727',
+  ctaLabel: DEFAULT_BOOKING_LABEL,
+  ctaUrl: DEFAULT_DIKIDI_URL,
   ctaShowInToolbar: true,
   ctaShowInBanner: true,
   ctaShowInCtaStrip: true,
@@ -153,7 +160,7 @@ async function loadAll() {
   brand.value.brandTagline = pub.brand.tagline;
   brand.value.seoTitle = pub.seo.title || '';
   brand.value.seoDescription = pub.seo.description || '';
-  brand.value.accentColor = pub.accentColor || '#E11D48';
+  brand.value.accentColor = pub.accentColor || DEFAULT_ACCENT_COLOR;
   brand.value.logoUrl = pub.logoUrl || '';
   brand.value.faviconUrl = pub.faviconUrl || '';
 
@@ -179,8 +186,8 @@ async function loadAll() {
   Object.assign(visibility.value, pub.pages);
 
   if (pub.cta) {
-    cta.value.ctaLabel = pub.cta.label || 'Записаться онлайн';
-    cta.value.ctaUrl = pub.cta.url || 'https://dikidi.ru/#widget=212727';
+    cta.value.ctaLabel = pub.cta.label || DEFAULT_BOOKING_LABEL;
+    cta.value.ctaUrl = pub.cta.url || DEFAULT_DIKIDI_URL;
     cta.value.ctaShowInToolbar = pub.cta.showInToolbar !== false;
     cta.value.ctaShowInBanner = pub.cta.showInBanner !== false;
     cta.value.ctaShowInCtaStrip = pub.cta.showInCtaStrip !== false;
