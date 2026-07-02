@@ -59,7 +59,6 @@ model SiteSettings {
   // match. Update both together.
   ctaUrl            String  @default("https://dikidi.ru/#widget=212727")
   ctaShowInToolbar  Boolean @default(true)
-  ctaShowInBanner   Boolean @default(true)
   ctaShowInCtaStrip Boolean @default(true)
 
   // ----- Page / section visibility -----

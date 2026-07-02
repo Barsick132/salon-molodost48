@@ -67,7 +67,6 @@ const Cta = z.object({
   ctaLabel:          z.string().max(60).optional(),
   ctaUrl:            z.string().max(500).optional(),
   ctaShowInToolbar:  z.boolean().optional(),
-  ctaShowInBanner:   z.boolean().optional(),
   ctaShowInCtaStrip: z.boolean().optional(),
 });
 

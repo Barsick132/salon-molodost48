@@ -34,7 +34,6 @@ function safe(d: SiteSettings) {
       label: d.ctaLabel,
       url: d.ctaUrl,
       showInToolbar: d.ctaShowInToolbar,
-      showInBanner: d.ctaShowInBanner,
       showInCtaStrip: d.ctaShowInCtaStrip,
     },
     pages: {

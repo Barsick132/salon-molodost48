@@ -131,11 +131,12 @@ const visibility = ref({
 });
 
 // CTA — single source of truth for the "Записаться онлайн" button.
+// (ctaShowInBanner removed in Phase 1 / task 1.5 — no frontend surface
+// ever consulted it; Hero always uses site.settings.cta.url directly.)
 const cta = ref({
   ctaLabel: DEFAULT_BOOKING_LABEL,
   ctaUrl: DEFAULT_DIKIDI_URL,
   ctaShowInToolbar: true,
-  ctaShowInBanner: true,
   ctaShowInCtaStrip: true,
 });
 
@@ -189,7 +190,6 @@ async function loadAll() {
     cta.value.ctaLabel = pub.cta.label || DEFAULT_BOOKING_LABEL;
     cta.value.ctaUrl = pub.cta.url || DEFAULT_DIKIDI_URL;
     cta.value.ctaShowInToolbar = pub.cta.showInToolbar !== false;
-    cta.value.ctaShowInBanner = pub.cta.showInBanner !== false;
     cta.value.ctaShowInCtaStrip = pub.cta.showInCtaStrip !== false;
   }
 }
@@ -556,7 +556,7 @@ onMounted(loadAll);
       <header class="card__head">
         <div>
           <h2>Кнопка «Записаться онлайн»</h2>
-          <p>Один источник для тулбара, баннера и блока «Готовы записаться». Везде одинаковый текст и ссылка.</p>
+          <p>Один источник для тулбара и блока «Готовы записаться». Везде одинаковый текст и ссылка.</p>
         </div>
         <button class="btn btn--primary" :disabled="saving.cta" @click="saveCta">
           {{ saving.cta ? 'Сохраняем…' : 'Сохранить' }}
@@ -580,10 +580,6 @@ onMounted(loadAll);
           <label class="check">
             <input type="checkbox" v-model="cta.ctaShowInToolbar" />
             <span>Тулбар (вверху страницы)</span>
-          </label>
-          <label class="check">
-            <input type="checkbox" v-model="cta.ctaShowInBanner" />
-            <span>Баннерный блок (главная)</span>
           </label>
           <label class="check">
             <input type="checkbox" v-model="cta.ctaShowInCtaStrip" />
