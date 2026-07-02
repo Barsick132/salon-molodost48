@@ -12,6 +12,7 @@
  */
 import { ref, computed, onMounted } from 'vue';
 import { api, ApiError } from '@/api/client';
+import { Btn, Field, Flash, IconBtn, ImageUploader } from '@/components/ui';
 import {
   DEFAULT_DIKIDI_URL,
   DEFAULT_BOOKING_LABEL,
@@ -314,11 +315,11 @@ onMounted(loadAll);
           <h2>Дизайн</h2>
           <p>Акцентный цвет — определяет кнопки, ссылки, hover-состояния и hero accent.</p>
         </div>
-        <button class="btn btn--primary" :disabled="saving.brand" @click="saveBrand">
+        <Btn variant="primary" :loading="saving.brand" @click="saveBrand">
           {{ saving.brand ? 'Сохраняем…' : 'Сохранить' }}
-        </button>
+        </Btn>
       </header>
-      <div v-if="message.brand" :class="['flash', `flash--${message.brand.type}`]">{{ message.brand.text }}</div>
+      <Flash v-if="message.brand" :type="message.brand.type">{{ message.brand.text }}</Flash>
 
       <div class="accent-picker">
         <label class="accent-picker__swatch-wrap">
@@ -331,15 +332,14 @@ onMounted(loadAll);
           <span class="accent-picker__swatch" :style="{ background: brand.accentColor }" />
         </label>
         <div class="accent-picker__controls">
-          <label class="field">
-            <span class="field__label">HEX</span>
+          <Field label="HEX">
             <input
               v-model="brand.accentColor"
               class="field__input field__input--mono"
               spellcheck="false"
               maxlength="7"
             />
-          </label>
+          </Field>
           <div class="accent-picker__presets">
             <button
               v-for="preset in accentPresets"
@@ -375,52 +375,39 @@ onMounted(loadAll);
 
       <!-- Logo + Favicon uploaders -->
       <div class="grid grid--two">
-        <div class="image-uploader">
-          <div class="image-uploader__label">Логотип</div>
-          <div class="image-uploader__preview">
-            <img v-if="brand.logoUrl" :src="brand.logoUrl" alt="Логотип" />
-            <span v-else class="image-uploader__placeholder">Логотип не загружен</span>
-          </div>
-          <div class="image-uploader__actions">
-            <button class="btn" :disabled="logoUploading" @click="pickFile('logo')">
-              {{ logoUploading ? 'Загружаем…' : 'Загрузить' }}
-            </button>
-            <button v-if="brand.logoUrl" class="btn btn--ghost" @click="clearImage('logo')">Удалить</button>
-          </div>
-        </div>
-        <div class="image-uploader">
-          <div class="image-uploader__label">Иконка вкладки (favicon)</div>
-          <div class="image-uploader__preview image-uploader__preview--sq">
-            <img v-if="brand.faviconUrl" :src="brand.faviconUrl" alt="Favicon" />
-            <span v-else class="image-uploader__placeholder">—</span>
-          </div>
-          <div class="image-uploader__actions">
-            <button class="btn" :disabled="faviconUploading" @click="pickFile('favicon')">
-              {{ faviconUploading ? 'Загружаем…' : 'Загрузить' }}
-            </button>
-            <button v-if="brand.faviconUrl" class="btn btn--ghost" @click="clearImage('favicon')">Удалить</button>
-          </div>
-        </div>
+        <ImageUploader
+          label="Логотип"
+          :model-value="brand.logoUrl"
+          :uploading="logoUploading"
+          empty-text="Логотип не загружен"
+          @pick="pickFile('logo')"
+          @clear="clearImage('logo')"
+        />
+        <ImageUploader
+          label="Иконка вкладки (favicon)"
+          :model-value="brand.faviconUrl"
+          :uploading="faviconUploading"
+          square
+          empty-text="—"
+          @pick="pickFile('favicon')"
+          @clear="clearImage('favicon')"
+        />
       </div>
-      <div v-if="uploadError" class="flash flash--error">{{ uploadError }}</div>
+      <Flash v-if="uploadError" type="error">{{ uploadError }}</Flash>
 
       <div class="grid">
-        <label class="field">
-          <span class="field__label">Название</span>
+        <Field label="Название">
           <input v-model="brand.brandName" class="field__input" />
-        </label>
-        <label class="field">
-          <span class="field__label">Слоган</span>
+        </Field>
+        <Field label="Слоган">
           <input v-model="brand.brandTagline" class="field__input" />
-        </label>
-        <label class="field">
-          <span class="field__label">SEO title</span>
+        </Field>
+        <Field label="SEO title">
           <input v-model="brand.seoTitle" class="field__input" />
-        </label>
-        <label class="field" style="grid-column: 1 / -1;">
-          <span class="field__label">SEO description</span>
+        </Field>
+        <Field label="SEO description" class="field--full">
           <textarea v-model="brand.seoDescription" class="field__input" rows="2" />
-        </label>
+        </Field>
       </div>
     </section>
 
@@ -431,43 +418,35 @@ onMounted(loadAll);
           <h2>Контакты</h2>
           <p>Адрес, телефоны, email, часы работы, соцсети</p>
         </div>
-        <button class="btn btn--primary" :disabled="saving.contact" @click="saveContact">
+        <Btn variant="primary" :loading="saving.contact" @click="saveContact">
           {{ saving.contact ? 'Сохраняем…' : 'Сохранить' }}
-        </button>
+        </Btn>
       </header>
-      <div v-if="message.contact" :class="['flash', `flash--${message.contact.type}`]">{{ message.contact.text }}</div>
+      <Flash v-if="message.contact" :type="message.contact.type">{{ message.contact.text }}</Flash>
 
       <div class="grid">
-        <label class="field">
-          <span class="field__label">Короткий адрес (для карты и шапки)</span>
+        <Field label="Короткий адрес (для карты и шапки)">
           <input v-model="contact.shortAddress" class="field__input" :placeholder="DEFAULT_ADDRESS" />
-        </label>
-        <label class="field">
-          <span class="field__label">Полный адрес (для карточки)</span>
+        </Field>
+        <Field label="Полный адрес (для карточки)" hint="В базе хранится один адрес — длинная форма перезаписывает короткую при сохранении. Оставьте одно поле пустым, если вариант совпадает.">
           <input v-model="contact.fullAddress" class="field__input" :placeholder="DEFAULT_ADDRESS" />
-          <span class="field__hint">
-            В базе хранится один адрес — длинная форма перезаписывает
-            короткую при сохранении. Оставьте одно поле пустым, если
-            вариант совпадает.
-          </span>
-        </label>
-        <label class="field">
-          <span class="field__label">Email</span>
+        </Field>
+        <Field label="Email">
           <input v-model="contact.email" type="email" class="field__input" />
-        </label>
+        </Field>
 
         <div class="field">
           <span class="field__label">Телефоны</span>
           <div class="phones">
             <div v-for="(p, i) in contact.phones" :key="i" class="phones__row">
               <input v-model="contact.phones[i]" class="field__input" placeholder="8 (4742) ..." />
-              <button type="button" class="icon-btn icon-btn--danger" @click="removePhone(i)">✕</button>
+              <IconBtn danger aria-label="Удалить телефон" @click="removePhone(i)">✕</IconBtn>
             </div>
             <button type="button" class="link-btn" @click="addPhone">+ телефон</button>
           </div>
         </div>
 
-        <div class="field" style="grid-column: 1 / -1;">
+        <div class="field field--full">
           <span class="field__label">Часы работы</span>
           <input
             v-model="contact.workingHours"
@@ -479,13 +458,13 @@ onMounted(loadAll);
           </span>
         </div>
 
-        <div class="field" style="grid-column: 1 / -1;">
+        <div class="field field--full">
           <span class="field__label">Соцсети</span>
           <div class="socials-list">
             <div v-for="(url, key) in contact.socials" :key="key" class="socials-list__row">
               <span class="socials-list__label">{{ key }}</span>
               <input v-model="contact.socials[key]" class="field__input" :placeholder="`https://${key}.com/...`" />
-              <button type="button" class="icon-btn icon-btn--danger" @click="removeSocial(String(key))">✕</button>
+              <IconBtn danger :aria-label="`Удалить ${key}`" @click="removeSocial(String(key))">✕</IconBtn>
             </div>
             <button type="button" class="link-btn" @click="addSocial">+ сеть</button>
           </div>
@@ -500,31 +479,27 @@ onMounted(loadAll);
           <h2>Карта</h2>
           <p>Яндекс.Карты бесплатно, генерируются по адресу автоматически. Можно скрыть или вставить свой iframe.</p>
         </div>
-        <button class="btn btn--primary" :disabled="saving.map" @click="saveMap">
+        <Btn variant="primary" :loading="saving.map" @click="saveMap">
           {{ saving.map ? 'Сохраняем…' : 'Сохранить' }}
-        </button>
+        </Btn>
       </header>
-      <div v-if="message.map" :class="['flash', `flash--${message.map.type}`]">{{ message.map.text }}</div>
+      <Flash v-if="message.map" :type="message.map.type">{{ message.map.text }}</Flash>
 
       <div class="grid">
-        <label class="field">
-          <span class="field__label">Провайдер</span>
+        <Field label="Провайдер">
           <select v-model="map_.provider" class="field__input">
             <option value="yandex">Яндекс.Карты (по адресу, бесплатно)</option>
             <option value="custom">Кастомный iframe</option>
             <option value="hidden">Скрыть карту</option>
           </select>
-        </label>
-        <label class="field" v-if="map_.provider !== 'hidden'">
-          <span class="field__label">Масштаб</span>
+        </Field>
+        <Field v-if="map_.provider !== 'hidden'" label="Масштаб">
           <input v-model.number="map_.zoom" type="number" min="1" max="21" class="field__input" />
-        </label>
+        </Field>
 
-        <label class="field" v-if="map_.provider === 'custom'" style="grid-column: 1 / -1;">
-          <span class="field__label">URL iframe (любой провайдер)</span>
+        <Field v-if="map_.provider === 'custom'" label="URL iframe (любой провайдер)" class="field--full" hint="Вставьте полный src из встраивания любого картографического сервиса.">
           <input v-model="map_.iframeUrl" class="field__input" placeholder="https://yandex.ru/map-widget/v1/?text=г.%20Липецк&z=15" />
-          <span class="field__hint">Вставьте полный src из встраивания любого картографического сервиса.</span>
-        </label>
+        </Field>
 
         <div v-if="mapPreviewSrc" class="map-preview" style="grid-column: 1 / -1;">
           <p class="map-preview__caption">Предпросмотр</p>
@@ -540,11 +515,11 @@ onMounted(loadAll);
           <h2>Видимость разделов</h2>
           <p>Спрятать страницу или секцию без удаления</p>
         </div>
-        <button class="btn btn--primary" :disabled="saving.visibility" @click="saveVisibility">
+        <Btn variant="primary" :loading="saving.visibility" @click="saveVisibility">
           {{ saving.visibility ? 'Сохраняем…' : 'Сохранить' }}
-        </button>
+        </Btn>
       </header>
-      <div v-if="message.visibility" :class="['flash', `flash--${message.visibility.type}`]">{{ message.visibility.text }}</div>
+      <Flash v-if="message.visibility" :type="message.visibility.type">{{ message.visibility.text }}</Flash>
 
       <div class="vis-grid">
         <label class="toggle-row">
@@ -569,25 +544,22 @@ onMounted(loadAll);
           <h2>Кнопка «Записаться онлайн»</h2>
           <p>Один источник для тулбара и блока «Готовы записаться». Везде одинаковый текст и ссылка.</p>
         </div>
-        <button class="btn btn--primary" :disabled="saving.cta" @click="saveCta">
+        <Btn variant="primary" :loading="saving.cta" @click="saveCta">
           {{ saving.cta ? 'Сохраняем…' : 'Сохранить' }}
-        </button>
+        </Btn>
       </header>
-      <div v-if="message.cta" :class="['flash', `flash--${message.cta.type}`]">{{ message.cta.text }}</div>
+      <Flash v-if="message.cta" :type="message.cta.type">{{ message.cta.text }}</Flash>
 
       <div class="grid">
-        <label class="field">
-          <span class="field__label">Текст кнопки</span>
+        <Field label="Текст кнопки">
           <input v-model="cta.ctaLabel" class="field__input" placeholder="Записаться онлайн" />
-        </label>
-        <label class="field" style="grid-column: 1 / -1;">
-          <span class="field__label">Ссылка (URL)</span>
+        </Field>
+        <Field label="Ссылка (URL)" class="field--full" hint="Куда ведёт кнопка: запись через Dikidi, WhatsApp, прямой телефон — что угодно.">
           <input v-model="cta.ctaUrl" class="field__input" placeholder="https://dikidi.ru/#widget=..." />
-          <span class="field__hint">Куда ведёт кнопка: запись через Dikidi, WhatsApp, прямой телефон — что угодно.</span>
-        </label>
+        </Field>
 
-        <div style="grid-column: 1 / -1; display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: center; padding: 0.5rem 0;">
-          <strong style="font-size: 0.8rem; color: var(--color-text-secondary); width: 100%;">Показывать на:</strong>
+        <div class="cta-toggles">
+          <strong class="cta-toggles__heading">Показывать на:</strong>
           <label class="check">
             <input type="checkbox" v-model="cta.ctaShowInToolbar" />
             <span>Тулбар (вверху страницы)</span>
@@ -614,6 +586,24 @@ onMounted(loadAll);
  */
 
 .admin-settings { display: flex; flex-direction: column; gap: 1.25rem; max-width: 880px; }
+
+/* Field wrapper modifiers: spans the full grid row. */
+.field--full { grid-column: 1 / -1; }
+
+/* CTA toggles row (replaces an inline style block). */
+.cta-toggles {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0.5rem 0;
+}
+.cta-toggles__heading {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  width: 100%;
+}
 
 /* ===== Accent colour picker (Дизайн card) =====
    The native <input type="color"> is visually tiny and ugly on every
