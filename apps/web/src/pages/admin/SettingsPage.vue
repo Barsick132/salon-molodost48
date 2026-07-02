@@ -603,30 +603,17 @@ onMounted(loadAll);
 </template>
 
 <style scoped>
+/*
+ * Reusable primitives (.field, .btn, .icon-btn, .image-uploader,
+ * .flash, .link-btn, .page-head, .card, .spinner) live in
+ * apps/web/src/styles/admin.css and are loaded once globally.
+ *
+ * This <style> block keeps only what's page-specific to
+ * SettingsPage: accent picker, grids, phones/socials rows,
+ * map preview, visibility toggles, and hours table.
+ */
+
 .admin-settings { display: flex; flex-direction: column; gap: 1.25rem; max-width: 880px; }
-
-.page-head { margin-bottom: 0.5rem; }
-.page-head h1 { font-family: var(--font-display); font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 0.25rem; }
-.page-sub { color: var(--color-text-muted); font-size: 0.875rem; }
-
-.card {
-  background: var(--color-surface-1);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-.card__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1.1rem 1.5rem;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface-2);
-  flex-wrap: wrap;
-}
-.card__head h2 { font-size: 1.05rem; font-weight: 600; }
-.card__head p { font-size: 0.8rem; color: var(--color-text-muted); margin-top: 0.15rem; }
 
 /* ===== Accent colour picker (Дизайн card) =====
    The native <input type="color"> is visually tiny and ugly on every
@@ -674,7 +661,6 @@ onMounted(loadAll);
 }
 
 .accent-picker__controls { display: flex; flex-direction: column; gap: 0.85rem; }
-.field__input--mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.04em; text-transform: uppercase; }
 
 .accent-picker__presets {
   display: grid;
@@ -746,94 +732,9 @@ onMounted(loadAll);
   padding-bottom: 0.5rem;
 }
 
-.image-uploader {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.image-uploader__label {
-  font-size: 0.85rem;
-  color: var(--color-text-secondary);
-  font-weight: 500;
-}
-.image-uploader__preview {
-  height: 80px;
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.5rem;
-}
 .image-uploader__preview--sq {
   width: 80px;
 }
-.image-uploader__preview img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
-.image-uploader__placeholder {
-  font-size: 0.85rem;
-  color: var(--color-text-muted);
-}
-.image-uploader__actions { display: flex; gap: 0.4rem; }
-
-.field { display: flex; flex-direction: column; gap: 0.35rem; }
-.field__label { font-size: 0.8rem; color: var(--color-text-secondary); font-weight: 500; }
-.field__input {
-  background: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: 0.55rem 0.8rem;
-  color: var(--color-text-primary);
-  font-family: inherit;
-  font-size: 0.9rem;
-}
-.field__input:focus { outline: none; border-color: var(--color-accent); }
-.field__hint { font-size: 0.75rem; color: var(--color-text-muted); }
-
-.btn {
-  padding: 0.5rem 1rem;
-  border-radius: var(--radius-md);
-  font-size: 0.875rem;
-  font-weight: 600;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-1);
-  color: var(--color-text-primary);
-  cursor: pointer;
-}
-.btn--primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: white;
-}
-.btn--primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
-.btn--ghost { background: transparent; }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.link-btn {
-  background: transparent;
-  border: 1px dashed var(--color-border);
-  padding: 0.45rem 0.8rem;
-  border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
-  font-size: 0.825rem;
-  cursor: pointer;
-  width: fit-content;
-}
-.link-btn:hover { color: var(--color-accent); border-color: var(--color-accent); }
-
-.icon-btn {
-  width: 28px; height: 28px;
-  border-radius: var(--radius-sm);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--color-text-secondary);
-}
-.icon-btn:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
-.icon-btn--danger:hover { color: var(--color-danger); background: rgba(239, 68, 68, 0.1); }
 
 .phones, .socials-list { display: flex; flex-direction: column; gap: 0.5rem; }
 .phones__row, .socials-list__row {
@@ -906,15 +807,6 @@ onMounted(loadAll);
 }
 .toggle-row:hover { border-color: var(--color-accent); }
 .toggle-row input { accent-color: var(--color-accent); width: 18px; height: 18px; }
-
-.flash {
-  margin: 0 1.5rem;
-  padding: 0.5rem 0.85rem;
-  border-radius: var(--radius-md);
-  font-size: 0.85rem;
-}
-.flash--ok { background: rgba(34, 197, 94, 0.12); color: var(--color-success); border: 1px solid rgba(34, 197, 94, 0.3); }
-.flash--error { background: rgba(239, 68, 68, 0.12); color: var(--color-danger); border: 1px solid rgba(239, 68, 68, 0.3); }
 
 @media (max-width: 700px) {
   .grid { grid-template-columns: 1fr; }

@@ -1,0 +1,98 @@
+/**
+ * Design tokens — single source of truth for the dark theme.
+ *
+ * Anything visual that other stylesheets (or runtime JS) reference
+ * lives here. Overridable per-site via JS by writing
+ *   document.documentElement.style.setProperty('--color-accent', value)
+ * — see stores/site.ts.
+ *
+ * Layout constants (e.g. --header-height) live here too so the
+ * "real height of the sticky header" only needs to be updated in
+ * one place.
+ */
+
+:root {
+  /* ── Surfaces ── */
+  --color-bg: #0a0a0a;
+  --color-surface-1: #111111;
+  --color-surface-2: #1a1a1a;
+  --color-surface-3: #242424;
+
+  /* ── Text ── */
+  --color-text-primary: #f5f5f5;
+  --color-text-secondary: #a1a1aa;
+  --color-text-muted: #52525b;
+
+  /* ── Borders ── */
+  --color-border: #2a2a2a;
+  --color-border-strong: #3f3f46;
+
+  /* ── Accent (overridable via site settings) ── */
+  --color-accent: #e11d48;
+  --color-accent-hover: #f43f5e;
+  --color-accent-glow: rgba(225, 29, 72, 0.4);
+
+  /* ── States ── */
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+
+  /* ── Typography ── */
+  --font-base: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Fraunces', 'Inter', Georgia, serif;
+  --font-brand: 'Cormorant Garamond', 'Fraunces', Georgia, serif;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.25rem;
+  --font-size-2xl: 1.5rem;
+  --font-size-3xl: 1.875rem;
+  --font-size-4xl: 2.5rem;
+  --font-size-5xl: 3.5rem;
+  --font-size-6xl: 4.5rem;
+
+  /* ── Spacing ── */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-24: 6rem;
+
+  /* ── Radii ── */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-full: 9999px;
+
+  /* ── Shadows ── */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 12px 24px rgba(0, 0, 0, 0.5);
+  --shadow-glow: 0 0 24px var(--color-accent-glow);
+
+  /* ── Motion ── */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-base: 250ms;
+  --duration-slow: 400ms;
+
+  /* ── Layout ── */
+  --max-width: 1280px;
+  /* Real height of SiteHeader (`.site-header > .container { height: 64px }`).
+     Single source of truth — referenced from HomePage scroll-margin-top
+     and any future sticky-aware scroll math. Update here only. */
+  --header-height: 64px;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --font-size-5xl: 2.5rem;
+    --font-size-6xl: 3rem;
+  }
+}
