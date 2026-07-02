@@ -633,15 +633,12 @@ const heroImageUrl = computed(() => {
   display: inline;
   font-style: italic;
   font-weight: 500;
-  /* Fixed rose gradient — predictable and matches brand accent. */
-  background: linear-gradient(135deg, #ff4d6d 0%, #e11d48 50%, #b91040 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  text-shadow: none;
-  /* Faint dark stroke keeps the gradient readable when the photo's
-     red tones sit behind it. */
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
+  /* Solid accent colour — no background-clip:text, no gradient.
+     Earlier gradient filled glyphs unevenly (especially on
+     italic glyphs with thin strokes), producing visible clipping
+     artifacts at the edges of letters. Plain colour paints every
+     pixel of every glyph correctly. */
+  color: var(--color-accent);
 }
 .hero__title-after { display: inline; }
 
