@@ -11,7 +11,7 @@
  * Every mutation logs an AuditLog entry.
  */
 
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import {
@@ -33,7 +33,7 @@ const Visibility = VisibilityDto;
 const Brand      = BrandDto;
 const Cta        = CtaDto;
 
-async function getOrCreate(app: any) {
+async function getOrCreate(app: FastifyInstance) {
   return app.prisma.siteSettings.upsert({
     where: { id: 'singleton' },
     create: { id: 'singleton' },
@@ -41,7 +41,7 @@ async function getOrCreate(app: any) {
   });
 }
 
-async function audit(app: any, req: any, action: string, diff: unknown) {
+async function audit(app: FastifyInstance, req: FastifyRequest, action: string, diff: unknown) {
   await app.prisma.auditLog.create({
     data: {
       userId: req.adminUser!.id,

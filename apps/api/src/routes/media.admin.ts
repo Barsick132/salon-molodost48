@@ -88,8 +88,8 @@ const plugin: FastifyPluginAsync = async (app) => {
     try {
       await fs.unlink(dest);
       return { ok: true };
-    } catch (err: any) {
-      if (err && err.code === 'ENOENT') {
+    } catch (err: unknown) {
+      if (err && typeof err === 'object' && 'code' in err && (err as { code?: string }).code === 'ENOENT') {
         reply.code(404).send({ error: { code: 'not_found', message: 'File not found' } });
         return;
       }

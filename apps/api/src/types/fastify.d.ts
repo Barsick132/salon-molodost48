@@ -16,13 +16,6 @@ declare module 'fastify' {
     prisma: PrismaClient;
 
     /**
-     * Integrations helpers — registered by `apps/api/src/plugins/integrations.ts`.
-     */
-    integrations: {
-      getDikidi(): Promise<import('@molodost/shared').DikidiConfig>;
-    };
-
-    /**
      * Auth helpers — registered by `apps/api/src/plugins/auth.ts`.
      */
     auth: {

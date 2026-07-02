@@ -161,11 +161,16 @@ function closeEdit() {
   formError.value = '';
 }
 function populateForm(b: BlockBase) {
-  const p = b.payload as any;
-  if (b.type === 'hero') heroForm.value = { ...emptyHero(), ...p };
-  else if (b.type === 'stats') statsForm.value = Array.isArray(p.items) ? p.items.map((x: any) => ({ ...x })) : [];
-  else if (b.type === 'advantages') advForm.value = Array.isArray(p.items) ? p.items.map((x: any) => ({ ...x })) : [];
-  else if (b.type === 'cta-strip') ctaForm.value = { ...emptyCta(), ...p };
+  if (b.type === 'hero') heroForm.value = { ...emptyHero(), ...b.payload };
+  else if (b.type === 'stats') {
+    const items = b.payload.items;
+    statsForm.value = Array.isArray(items) ? items.map((x) => ({ ...x })) : [];
+  }
+  else if (b.type === 'advantages') {
+    const items = b.payload.items;
+    advForm.value = Array.isArray(items) ? items.map((x) => ({ ...x })) : [];
+  }
+  else if (b.type === 'cta-strip') ctaForm.value = { ...emptyCta(), ...b.payload };
 }
 
 function buildPayload(type: BlockType) {
@@ -223,11 +228,11 @@ function addAdvRow() { advForm.value.push({ icon: '', title: '', description: ''
 function removeAdvRow(i: number) { advForm.value.splice(i, 1); }
 
 const summary = (b: BlockBase): string => {
-  const p = b.payload as any;
-  if (b.type === 'hero') return (p.title as string) || '— без заголовка —';
-  if (b.type === 'stats') return `${(p.items as any[])?.length ?? 0} цифр`;
-  if (b.type === 'advantages') return `${(p.items as any[])?.length ?? 0} преимуществ`;
-  return (p.title as string) || '— без заголовка —';
+  if (b.type === 'hero') return b.payload.title || '— без заголовка —';
+  if (b.type === 'stats') return `${b.payload.items.length} цифр`;
+  if (b.type === 'advantages') return `${b.payload.items.length} преимуществ`;
+  if (b.type === 'cta-strip') return b.payload.title || '— без заголовка —';
+  return '';
 };
 
 onMounted(store.fetchAdmin);

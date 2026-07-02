@@ -16,7 +16,8 @@
  *   POST   /api/admin/blocks/reset-defaults — wipe + reseed
  */
 
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import {
@@ -112,7 +113,7 @@ export const DEFAULT_BLOCKS: Array<{
   },
 ];
 
-export async function ensureDefaultBlocks(prisma: any) {
+export async function ensureDefaultBlocks(prisma: PrismaClient) {
   const count = await prisma.block.count();
   if (count > 0) return;
   let order = 0;
@@ -122,7 +123,7 @@ export async function ensureDefaultBlocks(prisma: any) {
         type: b.type,
         enabled: true,
         order: order++,
-        payload: b.payload,
+        payload: b.payload as object,
       },
     });
   }
@@ -130,7 +131,7 @@ export async function ensureDefaultBlocks(prisma: any) {
 
 // ----- Routes -----
 
-const plugin: FastifyPluginAsync = async (app) => {
+const plugin: FastifyPluginAsync = async (app: FastifyInstance) => {
   app.addHook('preHandler', app.auth.requireAdmin);
 
   app.get('/blocks', async () => {
@@ -169,19 +170,21 @@ const plugin: FastifyPluginAsync = async (app) => {
       reply.code(404).send({ error: { code: 'not_found', message: 'Блок не найден' } });
       return;
     }
-    let payload = existing.payload as unknown;
+    let payload: object = existing.payload as object;
     if (body.payload !== undefined) {
       // Merge the patch over the existing payload BEFORE validating.
       // Without this merge, every Zod default (`.default('')`) would
       // blank out fields the editor didn't bother to re-send (e.g.
       // imageUrl) on every save — a classic footgun.
       const merged = { ...((existing.payload as object) ?? {}), ...(body.payload as object) };
-      const validated = validatePayload(existing.type as any, merged);
+      // The DB stores `type` as a plain string; we narrow to BlockType
+      // here because the UI can only send one of the four valid types.
+      const validated = validatePayload(existing.type as BlockType, merged);
       if (!validated.ok) {
         reply.code(400).send({ error: { code: 'invalid_payload', message: validated.error } });
         return;
       }
-      payload = validated.payload;
+      payload = validated.payload as object;
     }
     const updated = await app.prisma.block.update({
       where: { id: req.params.id },

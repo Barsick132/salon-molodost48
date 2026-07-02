@@ -8,8 +8,16 @@
  */
 import { onMounted, ref, computed, useTemplateRef } from 'vue';
 import { useSiteStore } from '@/stores/site';
-import { useBlocksStore, type BlockBase, type HeroPayload, type StatItem, type AdvantageItem, type CtaStripPayload } from '@/stores/blocks';
+import { useBlocksStore, type BlockBase } from '@/stores/blocks';
+import type { BlockPayloadByType } from '@molodost/shared';
 import { api } from '@/api/client';
+
+type HeroPayload       = BlockPayloadByType['hero'];
+type StatsPayload      = BlockPayloadByType['stats'];
+type AdvantagesPayload = BlockPayloadByType['advantages'];
+type CtaStripPayload   = BlockPayloadByType['cta-strip'];
+type StatItem          = StatsPayload['items'][number];
+type AdvantageItem     = AdvantagesPayload['items'][number];
 
 const site = useSiteStore();
 const blocksStore = useBlocksStore();
@@ -69,28 +77,35 @@ const servicesInsertAfter = computed(() => {
   return idx;
 });
 
-function isHero(b: BlockBase): b is BlockBase & { payload: HeroPayload } { return b.type === 'hero'; }
-function isStats(b: BlockBase): b is BlockBase & { payload: { items: StatItem[] } } { return b.type === 'stats'; }
-function isAdvantages(b: BlockBase): b is BlockBase & { payload: { items: AdvantageItem[] } } { return b.type === 'advantages'; }
-function isCtaStrip(b: BlockBase): b is BlockBase & { payload: CtaStripPayload } { return b.type === 'cta-strip'; }
+function isHero(b: BlockBase): b is BlockBase & { payload: HeroPayload } {
+  return b.type === 'hero';
+}
+function isStats(b: BlockBase): b is BlockBase & { payload: StatsPayload } {
+  return b.type === 'stats';
+}
+function isAdvantages(b: BlockBase): b is BlockBase & { payload: AdvantagesPayload } {
+  return b.type === 'advantages';
+}
+function isCtaStrip(b: BlockBase): b is BlockBase & { payload: CtaStripPayload } {
+  return b.type === 'cta-strip';
+}
 
-// Helpers to safely pull items from a block's payload in templates (vue-tsc-friendly)
-const statsItems = (b: BlockBase): StatItem[] => (b.type === 'stats' && Array.isArray((b.payload as any).items)) ? (b.payload as any).items : [];
-const advItems = (b: BlockBase): AdvantageItem[] => (b.type === 'advantages' && Array.isArray((b.payload as any).items)) ? (b.payload as any).items : [];
-const heroPayload = (b: BlockBase): HeroPayload => {
-  if (b.type !== 'hero') {
-    return {
-      eyebrow: '', titleBefore: '', titleAccent: '', title: '',
-      lead: '', primaryCtaLabel: '', primaryCtaHref: '',
-      secondaryCtaLabel: '', secondaryCtaHref: '',
-      imageUrl: '', textAlign: 'center', showScrollCue: true,
-      showOverlay: true,
-      textAlignHorizontal: 'center',
-    };
-  }
-  return b.payload as unknown as HeroPayload;
+// Helpers to safely pull items from a block's payload in templates (vue-tsc-friendly).
+// All casts are gone — the type guards narrow `payload` to the right shape.
+const statsItems = (b: BlockBase): StatItem[] => (isStats(b) ? b.payload.items : []);
+const advItems = (b: BlockBase): AdvantageItem[] => (isAdvantages(b) ? b.payload.items : []);
+
+const EMPTY_HERO: HeroPayload = {
+  eyebrow: '', titleBefore: '', titleAccent: '', title: '',
+  lead: '', primaryCtaLabel: '', primaryCtaHref: '',
+  secondaryCtaLabel: '', secondaryCtaHref: '',
+  imageUrl: '', textAlign: 'center', showScrollCue: true,
+  showOverlay: true, textAlignHorizontal: 'center',
 };
-const ctaPayload = (b: BlockBase): CtaStripPayload => (b.type === 'cta-strip' ? (b.payload as unknown as CtaStripPayload) : { eyebrow: '', title: '', lead: '', ctaLabel: '', ctaHref: '' });
+const heroPayload = (b: BlockBase): HeroPayload => (isHero(b) ? b.payload : EMPTY_HERO);
+
+const EMPTY_CTA: CtaStripPayload = { eyebrow: '', title: '', lead: '', ctaLabel: '', ctaHref: '' };
+const ctaPayload = (b: BlockBase): CtaStripPayload => (isCtaStrip(b) ? b.payload : EMPTY_CTA);
 
 // Map semantic icon names → inline SVG path fragments.
 // Admins edit the icon by typing a short keyword: tag / shield / clock / coffee / star / etc.
