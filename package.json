@@ -40,18 +40,6 @@
   "lint-staged": {
     "*.{ts,tsx,vue,js,mjs,json,md}": [
       "prettier --write"
-    ],
-    "packages/shared/src/**/*.ts": [
-      "pnpm --filter @molodost/shared typecheck",
-      "pnpm --filter @molodost/shared test --run --reporter=basic"
-    ],
-    "apps/api/src/**/*.ts": [
-      "cd apps/api && pnpm typecheck",
-      "MOLODOST_TEST_MODE=1 pnpm --filter @molodost/api test --run --reporter=basic"
-    ],
-    "apps/web/src/**/*.{ts,vue}": [
-      "pnpm --filter @molodost/web typecheck",
-      "pnpm --filter @molodost/web test --run --reporter=basic"
     ]
   }
 }

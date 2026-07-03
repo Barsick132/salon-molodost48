@@ -45,10 +45,7 @@ export const DEFAULT_BRAND_TAGLINE = 'Салон красоты бизнес-к�
 // ----- Contact -----
 export const DEFAULT_ADDRESS = 'г. Липецк, ул. Пушкина 4';
 export const DEFAULT_WORKING_HOURS_TEXT = 'пн-пт 10:00–20:00, сб-вс выходной';
-export const DEFAULT_PHONES: readonly string[] = [
-  '8 (904) 219-19-99',
-  '8 (474) 271-93-80',
-];
+export const DEFAULT_PHONES: readonly string[] = ['8 (904) 219-19-99', '8 (474) 271-93-80'];
 export const DEFAULT_EMAIL = 'support@molodost48.ru';
 
 // ----- SEO -----
@@ -57,4 +54,4 @@ export const DEFAULT_SEO_DESCRIPTION =
   'Салон красоты бизнес-класса в Липецке. Парикмахерский зал, ногтевой сервис, брови и ресницы, косметология.';
 
 // ----- Theme -----
-export const DEFAULT_ACCENT_COLOR = '#E11D48';
+export const DEFAULT_ACCENT_COLOR = '#E11D48'; // touched Fri Jul  3 00:21:58 UTC 2026

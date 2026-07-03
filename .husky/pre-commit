@@ -1,6 +1,20 @@
 #!/usr/bin/env sh
 . "$(dirname -- "$0")/_/husky.sh"
 
-# Run lint-staged (format/lint on staged files) and full test suite.
+# Pre-commit gates a commit on three checks:
+#
+#   1. Lint-staged: prettier --write on staged files (fast, formats only
+#      what changed). lint-staged does NOT receive our staged-file list
+#      to typecheck/test because pnpm's --filter doesn't forward unknown
+#      args, and tsc/vitest interpret trailing files as input — we
+#      typecheck/test the whole project on the next step instead.
+#
+#   2. pnpm typecheck: full project (shared + api + web). Catches any
+#      type regression across the monorepo.
+#
+#   3. pnpm test: full unit suite. Integration/E2E stay out of the hook
+#      so commits don't depend on a running Postgres.
+#
 # If anything fails, the commit is rejected.
-pnpm exec lint-staged && pnpm test
+
+pnpm exec lint-staged && pnpm typecheck && pnpm test

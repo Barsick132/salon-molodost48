@@ -22,13 +22,16 @@ class IntersectionObserverStub {
   observe() {}
   unobserve() {}
   disconnect() {}
-  takeRecords() { return []; }
+  takeRecords() {
+    return [];
+  }
   root = null;
   rootMargin = '';
   thresholds = [];
 }
-(globalThis as unknown as { IntersectionObserver: typeof IntersectionObserverStub }).IntersectionObserver =
-  IntersectionObserverStub as unknown as typeof IntersectionObserver;
+(
+  globalThis as unknown as { IntersectionObserver: typeof IntersectionObserverStub }
+).IntersectionObserver = IntersectionObserverStub as unknown as typeof IntersectionObserver;
 
 // matchMedia — used by several responsive components.
 Object.defineProperty(window, 'matchMedia', {
@@ -58,4 +61,5 @@ window.getComputedStyle = ((elt: Element, pseudoElt?: string | null) => {
     });
   }
   return styles;
-}) as typeof window.getComputedStyle;
+}) as typeof window.getComputedStyle; // touched again
+// touch again Fri Jul  3 00:27:42 UTC 2026
