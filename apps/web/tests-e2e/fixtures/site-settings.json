@@ -1,0 +1,28 @@
+{
+  "brand": { "name": "Молодость", "tagline": "Салон красоты бизнес-класса в Липецке" },
+  "contact": {
+    "address": "г. Липецк, ул. Пушкина, 4",
+    "phones": ["+7 (904) 219-19-99"],
+    "email": "support@molodost48.ru",
+    "workingHours": "пн-пт 10:00–20:00, сб-вс выходной",
+    "socials": {}
+  },
+  "map": { "provider": "yandex", "iframeUrl": null, "zoom": 15, "hidden": false },
+  "cta": {
+    "label": "Записаться онлайн",
+    "url": "https://dikidi.ru/#widget=212727",
+    "showInToolbar": true,
+    "showInHero": true,
+    "showInCtaStripBlock": true,
+    "showInFooter": true
+  },
+  "pages": {
+    "servicesEnabled": true,
+    "homeServicesSectionEnabled": true,
+    "servicesInNavEnabled": true
+  },
+  "seo": { "title": "Молодость", "description": "Салон красоты бизнес-класса в Липецке" },
+  "accentColor": "#E11D48",
+  "logoUrl": null,
+  "faviconUrl": null
+}

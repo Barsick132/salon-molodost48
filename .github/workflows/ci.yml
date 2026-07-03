@@ -93,3 +93,44 @@ jobs:
             apps/api/coverage/index.html
             apps/web/coverage/index.html
           if-no-files-found: warn
+  e2e:
+    name: Playwright E2E (public pages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.9
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - run: pnpm install --frozen-lockfile
+
+      # We don't need a real Postgres / API — Playwright runs against a
+      # static Vite dist + a tiny in-process mock REST (see
+      # apps/web/tests-e2e/fixtures/static-response.js).
+      - name: Install Chromium for Playwright
+        run: pnpm --filter @molodost/web exec playwright install --with-deps chromium
+
+      - name: Build web (e2e mode) + run Playwright
+        run: pnpm --filter @molodost/web run test:e2e
+
+      - name: Upload Playwright HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          if-no-files-found: warn
+
+      - name: Upload screenshot baselines
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: apps/web/tests-e2e/output/screens
+          if-no-files-found: warn

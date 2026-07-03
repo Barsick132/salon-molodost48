@@ -1,0 +1,60 @@
+[
+  {
+    "id": "c-strizhki",
+    "name": "Стрижки и окрашивание",
+    "slug": "strizhki",
+    "icon": "scissors",
+    "description": "Авторские стрижки, окрашивание, уход за волосами",
+    "order": 0,
+    "isActive": true,
+    "services": [
+      {
+        "id": "s-1",
+        "categoryId": "c-strizhki",
+        "name": "Стрижка женская",
+        "priceFrom": 1500,
+        "durationMinutes": 60,
+        "isPopular": true,
+        "isActive": true
+      },
+      {
+        "id": "s-2",
+        "categoryId": "c-strizhki",
+        "name": "Стрижка мужская",
+        "priceFrom": 1000,
+        "durationMinutes": 45,
+        "isPopular": false,
+        "isActive": true
+      }
+    ]
+  },
+  {
+    "id": "c-manikyur",
+    "name": "Маникюр и педикюр",
+    "slug": "manikyur",
+    "icon": "sparkles",
+    "description": "Аппаратный, комбинированный, гель-лак",
+    "order": 1,
+    "isActive": true,
+    "services": [
+      {
+        "id": "s-3",
+        "categoryId": "c-manikyur",
+        "name": "Маникюр классический",
+        "priceFrom": 800,
+        "durationMinutes": 45,
+        "isPopular": true,
+        "isActive": true
+      },
+      {
+        "id": "s-4",
+        "categoryId": "c-manikyur",
+        "name": "Педикюр аппаратный",
+        "priceFrom": 1500,
+        "durationMinutes": 60,
+        "isPopular": false,
+        "isActive": true
+      }
+    ]
+  }
+]

@@ -12,7 +12,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:ui": "vitest --ui"
+    "test:ui": "vitest --ui",
+    "test:e2e": "bash tests-e2e/build.sh && playwright test tests-e2e/ --reporter=list",
+    "test:e2e:update-snapshots": "UPDATE_SCREENSHOTS=1 playwright test tests-e2e/screenshots.spec.ts --reporter=list"
   },
   "dependencies": {
     "@molodost/shared": "workspace:*",
@@ -22,6 +24,7 @@
     "vue-router": "^4.4.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.61.1",
     "@testing-library/vue": "^8.1.0",
     "@types/node": "^20.14.10",
     "@vitejs/plugin-vue": "^5.2.4",

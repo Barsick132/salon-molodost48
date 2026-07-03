@@ -1,0 +1,80 @@
+[
+  {
+    "id": "b-hero",
+    "type": "hero",
+    "enabled": true,
+    "order": 0,
+    "payload": {
+      "eyebrow": "Липецк · центр",
+      "titleBefore": "Салон красоты",
+      "titleAccent": "Молодость",
+      "lead": "Премиальный уход за волосами, лицом и телом в самом центре Липецка.",
+      "secondaryCtaLabel": "Услуги и цены",
+      "secondaryCtaHref": "/services",
+      "imageUrl": "",
+      "textAlign": "center",
+      "showScrollCue": true,
+      "showOverlay": true,
+      "textAlignHorizontal": "center"
+    }
+  },
+  {
+    "id": "b-stats",
+    "type": "stats",
+    "enabled": true,
+    "order": 1,
+    "payload": {
+      "eyebrow": "",
+      "title": "10 лет в городе",
+      "items": [
+        { "value": "12", "label": "мастеров" },
+        { "value": "9000", "label": "клиентов в год" },
+        { "value": "4.9", "label": "рейтинг на Яндексе" },
+        { "value": "10", "label": "лет опыта" }
+      ]
+    }
+  },
+  {
+    "id": "b-advantages",
+    "type": "advantages",
+    "enabled": true,
+    "order": 2,
+    "payload": {
+      "eyebrow": "",
+      "title": "Почему нас выбирают",
+      "items": [
+        {
+          "icon": "star",
+          "title": "Премиум-класс",
+          "description": "Только сертифицированная косметика и материалы."
+        },
+        {
+          "icon": "shield",
+          "title": "Гарантия на услугу",
+          "description": "Если что-то не так — вернём деньги или переделаем."
+        },
+        {
+          "icon": "clock",
+          "title": "Точно в срок",
+          "description": "Начинаем с минуты, задержек не бывает."
+        },
+        {
+          "icon": "coffee",
+          "title": "Уютная атмосфера",
+          "description": "Чай, кофе, спокойный интерьер — мы заботимся о вас."
+        }
+      ]
+    }
+  },
+  {
+    "id": "b-cta-strip",
+    "type": "cta-strip",
+    "enabled": true,
+    "order": 3,
+    "payload": {
+      "eyebrow": "",
+      "title": "Готовы записаться?",
+      "lead": "Свободные окна на ближайшие дни открыты онлайн."
+    }
+  }
+]

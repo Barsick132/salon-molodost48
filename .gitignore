@@ -73,3 +73,8 @@ coverage/
 playwright-report/
 test-results/
 .husky/_/
+
+# Playwright E2E (screenshots are gitignored, configs are committed)
+apps/web/tests-e2e/output/
+apps/web/playwright-report/
+apps/web/test-results/
