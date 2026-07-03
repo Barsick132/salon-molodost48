@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+# Run lint-staged (format/lint on staged files) and full test suite.
+# If anything fails, the commit is rejected.
+pnpm exec lint-staged && pnpm test

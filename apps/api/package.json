@@ -10,7 +10,12 @@
     "start": "node --import tsx/esm src/index.ts",
     "typecheck": "tsc --noEmit",
     "lint": "echo 'lint: tsc --noEmit' && tsc --noEmit",
-    "test": "echo 'no tests yet'",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:unit": "vitest run src/unit",
+    "test:integration": "MOLODOST_TEST_MODE=1 vitest run src/integration",
+    "test:e2e": "MOLODOST_TEST_MODE=1 vitest run src/e2e",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
@@ -45,6 +50,8 @@
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20.14.10",
     "@types/nodemailer": "^8.0.1",
-    "typescript": "^5.5.4"
+    "typescript": "^5.5.4",
+    "vitest": "^2.1.9",
+    "@vitest/coverage-v8": "^2.1.9"
   }
 }

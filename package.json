@@ -14,14 +14,44 @@
     "lint": "pnpm -r run lint",
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
+    "test:watch": "pnpm -r --parallel run test:watch",
+    "test:coverage": "pnpm -r run test:coverage",
+    "test:unit": "pnpm --filter @molodost/shared test && pnpm --filter @molodost/api test:unit",
+    "test:integration": "MOLODOST_TEST_MODE=1 pnpm --filter @molodost/api test:integration",
+    "test:e2e": "playwright test",
     "clean": "pnpm -r exec rm -rf dist node_modules/.cache && rm -rf node_modules",
     "db:migrate": "pnpm --filter @molodost/api run db:migrate",
     "db:seed": "pnpm --filter @molodost/api run db:seed",
-    "db:reset": "pnpm --filter @molodost/api run db:reset"
+    "db:reset": "pnpm --filter @molodost/api run db:reset",
+    "prepare": "husky"
   },
   "devDependencies": {
-    "typescript": "^5.5.4",
+    "@types/node": "^20.14.10",
+    "@vitest/coverage-v8": "^2.1.9",
+    "@vitest/ui": "^2.1.9",
+    "@vue/test-utils": "^2.4.6",
+    "happy-dom": "^15.11.7",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.2.10",
     "prettier": "^3.3.3",
-    "@types/node": "^20.14.10"
+    "typescript": "^5.5.4",
+    "vitest": "^2.1.9"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,vue,js,mjs,json,md}": [
+      "prettier --write"
+    ],
+    "packages/shared/src/**/*.ts": [
+      "pnpm --filter @molodost/shared typecheck",
+      "pnpm --filter @molodost/shared test --run --reporter=basic"
+    ],
+    "apps/api/src/**/*.ts": [
+      "cd apps/api && pnpm typecheck",
+      "MOLODOST_TEST_MODE=1 pnpm --filter @molodost/api test --run --reporter=basic"
+    ],
+    "apps/web/src/**/*.{ts,vue}": [
+      "pnpm --filter @molodost/web typecheck",
+      "pnpm --filter @molodost/web test --run --reporter=basic"
+    ]
   }
 }

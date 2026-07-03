@@ -20,5 +20,11 @@
     "types": ["node"]
   },
   "include": ["src/**/*", "prisma/**/*"],
-  "exclude": ["dist", "node_modules"]
+  "exclude": [
+    "dist",
+    "node_modules",
+    "src/__tests__/**",
+    "src/**/*.{test,spec}.ts",
+    "src/test/**"
+  ]
 }

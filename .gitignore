@@ -65,3 +65,11 @@ packages/shared/src/*.js
 packages/shared/src/*.js.map
 packages/shared/src/*.d.ts
 **/*.tsbuildinfo
+
+# Test artifacts
+coverage/
+*.lcov
+.nyc_output/
+playwright-report/
+test-results/
+.husky/_/

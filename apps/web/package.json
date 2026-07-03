@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
     "lint": "echo 'lint: vue-tsc --noEmit' && vue-tsc --noEmit",
-    "test": "echo 'no tests yet'"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:ui": "vitest --ui"
   },
   "dependencies": {
     "@molodost/shared": "workspace:*",
@@ -19,11 +22,17 @@
     "vue-router": "^4.4.0"
   },
   "devDependencies": {
+    "@testing-library/vue": "^8.1.0",
     "@types/node": "^20.14.10",
-    "@vitejs/plugin-vue": "^5.1.0",
+    "@vitejs/plugin-vue": "^5.2.4",
+    "@vitest/coverage-v8": "^2.1.9",
+    "@vitest/ui": "^2.1.9",
+    "@vue/test-utils": "^2.4.6",
+    "happy-dom": "^15.11.7",
     "typescript": "^5.5.4",
     "unplugin-vue-router": "^0.7.0",
     "vite": "^5.3.4",
+    "vitest": "^2.1.9",
     "vue-tsc": "^2.0.29"
   }
 }

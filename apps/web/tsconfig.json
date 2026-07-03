@@ -27,5 +27,10 @@
     "src/**/*.vue",
     "auto-imports.d.ts",
     "typed-router.d.ts"
+  ],
+  "exclude": [
+    "src/__tests__/**",
+    "src/**/*.{test,spec}.{ts,vue}",
+    "src/test/**"
   ]
 }

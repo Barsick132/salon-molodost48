@@ -34,3 +34,62 @@ jobs:
       - run: pnpm --filter @molodost/shared run typecheck
       - run: pnpm --filter @molodost/api run typecheck
       - run: pnpm --filter @molodost/web run typecheck
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @molodost/shared test --run --reporter=basic
+
+      - name: API unit tests (no DB)
+        run: MOLODOST_TEST_MODE=1 pnpm --filter @molodost/api test --run --reporter=basic
+
+      - name: Web unit tests
+        run: pnpm --filter @molodost/web test --run --reporter=basic
+
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: unit-tests
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Shared coverage
+        run: pnpm --filter @molodost/shared test:coverage
+
+      - name: API coverage (unit only)
+        run: MOLODOST_TEST_MODE=1 pnpm --filter @molodost/api test:coverage
+
+      - name: Web coverage
+        run: pnpm --filter @molodost/web test:coverage
+
+      - name: Upload coverage to artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: |
+            packages/shared/coverage/lcov.info
+            apps/api/coverage/lcov.info
+            apps/web/coverage/lcov.info
+            packages/shared/coverage/index.html
+            apps/api/coverage/index.html
+            apps/web/coverage/index.html
+          if-no-files-found: warn
