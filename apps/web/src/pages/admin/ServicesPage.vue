@@ -10,8 +10,9 @@
  *
  * Использует /api/admin/services/* (auth required).
  */
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, computed } from 'vue';
 import { api, ApiError } from '@/api/client';
+import { useSiteStore } from '@/stores/site';
 
 interface Category {
   id: string;
@@ -39,6 +40,75 @@ interface Service {
 
 type Tab = 'services' | 'categories';
 const tab = ref<Tab>('services');
+
+const site = useSiteStore();
+
+// Visibility sub-form: edits the SiteSettings.pages object via
+// PUT /api/admin/site/visibility. Three flags:
+//   - servicesPageEnabled          master toggle; when off, the page +
+//                                  nav link + home section are all hidden
+//                                  and the per-surface flags become inert
+//   - servicesInNavEnabled         show /services link in the site nav
+//   - homeServicesSectionEnabled   show the services preview block on /
+//
+// When the master toggle is off, the per-surface checkboxes become
+// informational only and can't be edited — we force them visually
+// disabled and the server treats the master switch as the source of truth.
+const visibility = ref({
+  servicesPageEnabled: true,
+  servicesInNavEnabled: true,
+  homeServicesSectionEnabled: true,
+});
+const visibilityInitial = ref({
+  servicesPageEnabled: true,
+  servicesInNavEnabled: true,
+  homeServicesSectionEnabled: true,
+});
+const visibilitySaving = ref(false);
+const visibilityMessage = ref<{ type: 'ok' | 'error'; text: string } | null>(null);
+
+const visibilityDirty = computed(
+  () =>
+    visibility.value.servicesPageEnabled !== visibilityInitial.value.servicesPageEnabled ||
+    visibility.value.servicesInNavEnabled !== visibilityInitial.value.servicesInNavEnabled ||
+    visibility.value.homeServicesSectionEnabled !==
+      visibilityInitial.value.homeServicesSectionEnabled,
+);
+
+async function saveVisibility() {
+  if (visibilitySaving.value) return;
+  visibilitySaving.value = true;
+  visibilityMessage.value = null;
+  try {
+    await api('/admin/site/visibility', {
+      method: 'PUT',
+      body: {
+        servicesPageEnabled: visibility.value.servicesPageEnabled,
+        servicesInNavEnabled: visibility.value.servicesInNavEnabled,
+        homeServicesSectionEnabled: visibility.value.homeServicesSectionEnabled,
+      },
+    });
+    // Mirror back into the shared Pinia store so the public site picks
+    // up the change without waiting for /api/settings to re-fetch.
+    site.settings.pages.servicesEnabled = visibility.value.servicesPageEnabled;
+    site.settings.pages.servicesInNavEnabled = visibility.value.servicesInNavEnabled;
+    site.settings.pages.homeServicesSectionEnabled = visibility.value.homeServicesSectionEnabled;
+    Object.assign(visibilityInitial.value, visibility.value);
+    visibilityMessage.value = { type: 'ok', text: 'Отображение обновлено' };
+  } catch (e) {
+    visibilityMessage.value = {
+      type: 'error',
+      text: e instanceof ApiError ? e.message : 'Не удалось сохранить',
+    };
+  } finally {
+    visibilitySaving.value = false;
+    setTimeout(() => {
+      if (visibilityMessage.value?.text === 'Отображение обновлено') {
+        visibilityMessage.value = null;
+      }
+    }, 5000);
+  }
+}
 
 const categories = ref<Category[]>([]);
 const services = ref<Service[]>([]);
@@ -203,9 +273,10 @@ async function toggleCategoryActive(cat: Category) {
 }
 
 async function deleteCategory(cat: Category) {
-  const msg = cat.serviceCount > 0
-    ? `Удалить категорию «${cat.name}» и ${cat.serviceCount} услуг в ней?`
-    : `Удалить категорию «${cat.name}»?`;
+  const msg =
+    cat.serviceCount > 0
+      ? `Удалить категорию «${cat.name}» и ${cat.serviceCount} услуг в ней?`
+      : `Удалить категорию «${cat.name}»?`;
   if (!confirm(msg)) return;
   try {
     await api(`/admin/services/categories/${cat.id}`, { method: 'DELETE' });
@@ -233,7 +304,12 @@ async function moveCategoryDown(cat: Category) {
   if (idx === -1 || idx === categories.value.length - 1) return;
   const next = categories.value[idx + 1];
   if (!next) return;
-  const reordered = [...categories.value.slice(0, idx), next, cat, ...categories.value.slice(idx + 2)];
+  const reordered = [
+    ...categories.value.slice(0, idx),
+    next,
+    cat,
+    ...categories.value.slice(idx + 2),
+  ];
   categories.value = reordered;
   await api('/admin/services/categories/reorder', {
     method: 'POST',
@@ -266,6 +342,21 @@ async function loadServices() {
 
 onMounted(async () => {
   loading.value = true;
+  // Seed the visibility card from the public settings store (the same
+  // payload the site header reads). If the store is still loading the
+  // block fetches /api/settings first.
+  if (!site.settings.loaded) {
+    try {
+      await site.fetch();
+    } catch {
+      /* keep defaults */
+    }
+  }
+  visibility.value.servicesPageEnabled = site.settings.pages.servicesEnabled;
+  visibility.value.servicesInNavEnabled = site.settings.pages.servicesInNavEnabled;
+  visibility.value.homeServicesSectionEnabled = site.settings.pages.homeServicesSectionEnabled;
+  Object.assign(visibilityInitial.value, visibility.value);
+
   await Promise.all([loadCategories(), loadServices()]);
   loading.value = false;
 });
@@ -300,14 +391,105 @@ function formatDuration(s: Service): string {
         <p class="page-sub">{{ categories.length }} категорий, {{ services.length }} услуг</p>
       </div>
       <div class="tab-switch">
-        <button :class="['tab-btn', { 'tab-btn--active': tab === 'services' }]" @click="tab = 'services'">
+        <button
+          :class="['tab-btn', { 'tab-btn--active': tab === 'services' }]"
+          @click="tab = 'services'"
+        >
           Услуги
         </button>
-        <button :class="['tab-btn', { 'tab-btn--active': tab === 'categories' }]" @click="tab = 'categories'">
+        <button
+          :class="['tab-btn', { 'tab-btn--active': tab === 'categories' }]"
+          @click="tab = 'categories'"
+        >
           Категории
         </button>
       </div>
     </header>
+
+    <!-- ===== ОТОБРАЖЕНИЕ МОДУЛЯ =====
+         Lives next to the data it controls. Master toggle (servicesPageEnabled)
+         fully disables the module: nav link, /services page, hero CTA,
+         home services section — all hidden. The two per-surface flags
+         only matter when the master is on. -->
+    <section class="card visibility-card" data-test="visibility-card">
+      <header class="card__head">
+        <div>
+          <h2>Отображение модуля</h2>
+          <p>Показывать ли раздел «Услуги и цены» на сайте и где именно</p>
+        </div>
+        <button
+          class="btn btn--primary"
+          :disabled="!visibilityDirty || visibilitySaving"
+          @click="saveVisibility"
+        >
+          {{ visibilitySaving ? 'Сохраняем…' : 'Сохранить' }}
+        </button>
+      </header>
+      <p
+        v-if="visibilityMessage"
+        :class="['alert', `alert--${visibilityMessage.type}`]"
+        role="status"
+      >
+        {{ visibilityMessage.text }}
+      </p>
+
+      <div class="vis-grid">
+        <label class="toggle-row toggle-row--master">
+          <span class="toggle-row__label">
+            Страница «Услуги»
+            <small>Главный переключатель модуля</small>
+          </span>
+          <input
+            type="checkbox"
+            v-model="visibility.servicesPageEnabled"
+            data-test="toggle-services-enabled"
+          />
+        </label>
+
+        <label
+          class="toggle-row"
+          :class="{ 'toggle-row--disabled': !visibility.servicesPageEnabled }"
+        >
+          <span class="toggle-row__label">
+            «Услуги» в навигации
+            <small v-if="!visibility.servicesPageEnabled"
+              >Доступно только при включённом модуле</small
+            >
+            <small v-else>Ссылка «Услуги» в шапке сайта</small>
+          </span>
+          <input
+            type="checkbox"
+            v-model="visibility.servicesInNavEnabled"
+            :disabled="!visibility.servicesPageEnabled"
+            data-test="toggle-services-in-nav"
+          />
+        </label>
+
+        <label
+          class="toggle-row"
+          :class="{ 'toggle-row--disabled': !visibility.servicesPageEnabled }"
+        >
+          <span class="toggle-row__label">
+            Секция «Услуги» на главной
+            <small v-if="!visibility.servicesPageEnabled"
+              >Доступно только при включённом модуле</small
+            >
+            <small v-else>Превью услуг на главной странице</small>
+          </span>
+          <input
+            type="checkbox"
+            v-model="visibility.homeServicesSectionEnabled"
+            :disabled="!visibility.servicesPageEnabled"
+            data-test="toggle-home-services-section"
+          />
+        </label>
+      </div>
+
+      <p v-if="!visibility.servicesPageEnabled" class="vis-warning" role="note">
+        ⚠️ Модуль «Услуги» отключён. Публичная страница <code>/services</code> отдаёт 404, ссылка в
+        навигации и секция на главной скрыты.
+      </p>
+    </section>
 
     <div v-if="error" class="alert alert--error">{{ error }}</div>
     <div v-if="loading" class="alert">Загружаем…</div>
@@ -358,7 +540,13 @@ function formatDuration(s: Service): string {
             <td class="col-order">
               <div class="order-controls">
                 <button :disabled="idx === 0" @click="moveServiceUp(svc)" title="Выше">↑</button>
-                <button :disabled="idx === filteredServices.length - 1" @click="moveServiceDown(svc)" title="Ниже">↓</button>
+                <button
+                  :disabled="idx === filteredServices.length - 1"
+                  @click="moveServiceDown(svc)"
+                  title="Ниже"
+                >
+                  ↓
+                </button>
               </div>
             </td>
             <td class="col-name">
@@ -373,7 +561,10 @@ function formatDuration(s: Service): string {
             <td class="col-price">{{ formatPrice(svc) }}</td>
             <td class="col-status">
               <button
-                :class="['status-toggle', svc.isActive ? 'status-toggle--on' : 'status-toggle--off']"
+                :class="[
+                  'status-toggle',
+                  svc.isActive ? 'status-toggle--on' : 'status-toggle--off',
+                ]"
                 @click="toggleServiceActive(svc)"
                 :title="svc.isActive ? 'Деактивировать' : 'Активировать'"
               >
@@ -382,7 +573,9 @@ function formatDuration(s: Service): string {
             </td>
             <td class="col-actions">
               <button class="icon-btn" @click="openEdit(svc)" title="Редактировать">✎</button>
-              <button class="icon-btn icon-btn--danger" @click="deleteService(svc)" title="Удалить">✕</button>
+              <button class="icon-btn icon-btn--danger" @click="deleteService(svc)" title="Удалить">
+                ✕
+              </button>
             </td>
           </tr>
         </tbody>
@@ -392,7 +585,12 @@ function formatDuration(s: Service): string {
     <!-- ===== CATEGORIES TAB ===== -->
     <section v-if="!loading && tab === 'categories'" class="categories-tab">
       <div class="cat-list">
-        <article v-for="(cat, idx) in categories" :key="cat.id" class="cat-card" :class="{ 'cat-card--inactive': !cat.isActive }">
+        <article
+          v-for="(cat, idx) in categories"
+          :key="cat.id"
+          class="cat-card"
+          :class="{ 'cat-card--inactive': !cat.isActive }"
+        >
           <div class="cat-card__icon">{{ cat.icon || '•' }}</div>
           <div class="cat-card__main">
             <div class="cat-card__title">
@@ -400,19 +598,42 @@ function formatDuration(s: Service): string {
               <span class="cat-card__slug">/{{ cat.slug }}</span>
             </div>
             <div class="cat-card__meta">
-              <span>{{ cat.serviceCount }} {{ cat.serviceCount === 1 ? 'услуга' : cat.serviceCount < 5 ? 'услуги' : 'услуг' }}</span>
+              <span
+                >{{ cat.serviceCount }}
+                {{
+                  cat.serviceCount === 1 ? 'услуга' : cat.serviceCount < 5 ? 'услуги' : 'услуг'
+                }}</span
+              >
               <span v-if="!cat.isActive" class="badge badge--inactive">скрыта</span>
             </div>
           </div>
           <div class="cat-card__actions">
-            <button class="icon-btn" :disabled="idx === 0" @click="moveCategoryUp(cat)" title="Выше">↑</button>
-            <button class="icon-btn" :disabled="idx === categories.length - 1" @click="moveCategoryDown(cat)" title="Ниже">↓</button>
+            <button
+              class="icon-btn"
+              :disabled="idx === 0"
+              @click="moveCategoryUp(cat)"
+              title="Выше"
+            >
+              ↑
+            </button>
+            <button
+              class="icon-btn"
+              :disabled="idx === categories.length - 1"
+              @click="moveCategoryDown(cat)"
+              title="Ниже"
+            >
+              ↓
+            </button>
             <button
               :class="['status-toggle', cat.isActive ? 'status-toggle--on' : 'status-toggle--off']"
               @click="toggleCategoryActive(cat)"
               :title="cat.isActive ? 'Деактивировать' : 'Активировать'"
-            >{{ cat.isActive ? '●' : '○' }}</button>
-            <button class="icon-btn icon-btn--danger" @click="deleteCategory(cat)" title="Удалить">✕</button>
+            >
+              {{ cat.isActive ? '●' : '○' }}
+            </button>
+            <button class="icon-btn icon-btn--danger" @click="deleteCategory(cat)" title="Удалить">
+              ✕
+            </button>
           </div>
         </article>
       </div>
@@ -427,7 +648,12 @@ function formatDuration(s: Service): string {
           </label>
           <label>
             <span>Slug *</span>
-            <input v-model="newCategory.slug" required pattern="[a-z0-9-]+" placeholder="manikyur" />
+            <input
+              v-model="newCategory.slug"
+              required
+              pattern="[a-z0-9-]+"
+              placeholder="manikyur"
+            />
           </label>
           <label>
             <span>Иконка (emoji)</span>
@@ -491,7 +717,12 @@ function formatDuration(s: Service): string {
                 </label>
                 <label class="field">
                   <span>Длительность (мин)</span>
-                  <input type="number" min="0" step="5" v-model.number="editingService.durationMinutes" />
+                  <input
+                    type="number"
+                    min="0"
+                    step="5"
+                    v-model.number="editingService.durationMinutes"
+                  />
                 </label>
               </div>
 
@@ -521,7 +752,72 @@ function formatDuration(s: Service): string {
 </template>
 
 <style scoped>
-.admin-services { padding: 0; }
+.admin-services {
+  padding: 0;
+}
+
+.visibility-card {
+  margin-bottom: 1.5rem;
+}
+.visibility-card .vis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.6rem;
+  padding: 1.25rem 1.5rem 0.5rem;
+}
+.visibility-card .toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  cursor: pointer;
+}
+.visibility-card .toggle-row--master {
+  border-color: var(--color-accent);
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.08), transparent);
+}
+.visibility-card .toggle-row__label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.875rem;
+}
+.visibility-card .toggle-row__label small {
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+}
+.visibility-card .toggle-row input {
+  accent-color: var(--color-accent);
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.visibility-card .toggle-row--disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.visibility-card .toggle-row--disabled input {
+  cursor: not-allowed;
+}
+.visibility-card .vis-warning {
+  margin: 0.5rem 1.5rem 1.5rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  background: rgba(225, 29, 72, 0.08);
+  border: 1px solid rgba(225, 29, 72, 0.3);
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}
+.visibility-card .vis-warning code {
+  background: var(--color-surface-3);
+  padding: 0.05rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.85em;
+}
 
 .page-head {
   display: flex;
@@ -538,7 +834,10 @@ function formatDuration(s: Service): string {
   letter-spacing: -0.02em;
   margin-bottom: 0.25rem;
 }
-.page-sub { color: var(--color-text-muted); font-size: 0.875rem; }
+.page-sub {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
 
 .tab-switch {
   display: flex;
@@ -568,7 +867,10 @@ function formatDuration(s: Service): string {
   color: var(--color-text-secondary);
   margin-bottom: 1rem;
 }
-.alert--error { border-color: var(--color-danger); color: var(--color-danger); }
+.alert--error {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
 
 /* ===== SERVICES TAB ===== */
 .toolbar {
@@ -579,7 +881,11 @@ function formatDuration(s: Service): string {
   margin-bottom: 1rem;
   flex-wrap: wrap;
 }
-.filters { display: flex; gap: 1rem; flex-wrap: wrap; }
+.filters {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
 .filter {
   display: inline-flex;
   align-items: center;
@@ -597,8 +903,12 @@ function formatDuration(s: Service): string {
   font-family: inherit;
   font-size: 0.875rem;
 }
-.filter--check { gap: 0.4rem; }
-.filter--check input { accent-color: var(--color-accent); }
+.filter--check {
+  gap: 0.4rem;
+}
+.filter--check input {
+  accent-color: var(--color-accent);
+}
 
 .btn {
   padding: 0.55rem 1.1rem;
@@ -614,8 +924,14 @@ function formatDuration(s: Service): string {
   border-color: var(--color-accent);
   color: white;
 }
-.btn--primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn--primary:hover {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 .data-table {
   width: 100%;
@@ -642,19 +958,43 @@ function formatDuration(s: Service): string {
   font-size: 0.9rem;
   vertical-align: top;
 }
-.data-row:last-child td { border-bottom: none; }
-.data-row--inactive td { opacity: 0.5; }
+.data-row:last-child td {
+  border-bottom: none;
+}
+.data-row--inactive td {
+  opacity: 0.5;
+}
 
-.col-order { width: 60px; }
-.col-cat { color: var(--color-text-secondary); }
-.col-duration { color: var(--color-text-secondary); white-space: nowrap; }
-.col-price { font-weight: 600; white-space: nowrap; }
-.col-status { width: 40px; }
-.col-actions { width: 90px; text-align: right; }
+.col-order {
+  width: 60px;
+}
+.col-cat {
+  color: var(--color-text-secondary);
+}
+.col-duration {
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.col-price {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.col-status {
+  width: 40px;
+}
+.col-actions {
+  width: 90px;
+  text-align: right;
+}
 
-.order-controls { display: flex; flex-direction: column; gap: 0.2rem; }
+.order-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
 .order-controls button {
-  width: 22px; height: 22px;
+  width: 22px;
+  height: 22px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
@@ -666,10 +1006,22 @@ function formatDuration(s: Service): string {
   border-color: var(--color-accent);
   color: var(--color-accent);
 }
-.order-controls button:disabled { opacity: 0.3; }
+.order-controls button:disabled {
+  opacity: 0.3;
+}
 
-.svc-name { font-weight: 500; display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-.svc-desc { color: var(--color-text-muted); font-size: 0.825rem; margin-top: 0.2rem; }
+.svc-name {
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.svc-desc {
+  color: var(--color-text-muted);
+  font-size: 0.825rem;
+  margin-top: 0.2rem;
+}
 
 .badge {
   font-size: 0.65rem;
@@ -681,32 +1033,55 @@ function formatDuration(s: Service): string {
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
-.badge--inactive { background: var(--color-surface-3); color: var(--color-text-muted); }
+.badge--inactive {
+  background: var(--color-surface-3);
+  color: var(--color-text-muted);
+}
 
 .status-toggle {
-  width: 26px; height: 26px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   font-size: 1rem;
   line-height: 1;
   border: 1px solid var(--color-border);
   background: var(--color-surface-2);
 }
-.status-toggle--on { color: var(--color-success); border-color: var(--color-success); }
-.status-toggle--off { color: var(--color-text-muted); }
+.status-toggle--on {
+  color: var(--color-success);
+  border-color: var(--color-success);
+}
+.status-toggle--off {
+  color: var(--color-text-muted);
+}
 
 .icon-btn {
-  width: 30px; height: 30px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--color-text-secondary);
   font-size: 0.95rem;
 }
-.icon-btn:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
-.icon-btn--danger:hover { color: var(--color-danger); background: rgba(239, 68, 68, 0.1); }
-.icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.icon-btn:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text-primary);
+}
+.icon-btn--danger:hover {
+  color: var(--color-danger);
+  background: rgba(239, 68, 68, 0.1);
+}
+.icon-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
 
-.empty { padding: 4rem 2rem; text-align: center; color: var(--color-text-muted); }
+.empty {
+  padding: 4rem 2rem;
+  text-align: center;
+  color: var(--color-text-muted);
+}
 
 /* ===== CATEGORIES TAB ===== */
 .cat-list {
@@ -725,10 +1100,14 @@ function formatDuration(s: Service): string {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
 }
-.cat-card--inactive { opacity: 0.55; }
+.cat-card--inactive {
+  opacity: 0.55;
+}
 .cat-card__icon {
-  width: 36px; height: 36px;
-  display: grid; place-items: center;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
   background: rgba(225, 29, 72, 0.12);
   border-radius: var(--radius-sm);
   font-size: 1.2rem;
@@ -736,7 +1115,9 @@ function formatDuration(s: Service): string {
 .cat-card__title {
   font-weight: 600;
   font-size: 0.95rem;
-  display: flex; align-items: center; gap: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 .cat-card__slug {
   font-family: ui-monospace, monospace;
@@ -747,10 +1128,16 @@ function formatDuration(s: Service): string {
 .cat-card__meta {
   font-size: 0.825rem;
   color: var(--color-text-muted);
-  display: flex; align-items: center; gap: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   margin-top: 0.2rem;
 }
-.cat-card__actions { display: flex; align-items: center; gap: 0.25rem; }
+.cat-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
 
 .cat-create {
   background: var(--color-surface-1);
@@ -770,7 +1157,9 @@ function formatDuration(s: Service): string {
   margin-bottom: 1rem;
 }
 .form-grid label {
-  display: flex; flex-direction: column; gap: 0.3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
   font-size: 0.8rem;
   color: var(--color-text-secondary);
 }
@@ -788,19 +1177,27 @@ function formatDuration(s: Service): string {
   border-color: var(--color-accent);
 }
 .form-check {
-  display: inline-flex; align-items: center; gap: 0.5rem;
-  font-size: 0.875rem; color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
   align-self: end;
   padding-bottom: 0.5rem;
 }
-.form-check input { accent-color: var(--color-accent); }
+.form-check input {
+  accent-color: var(--color-accent);
+}
 
 /* ===== MODAL ===== */
 .modal-backdrop {
-  position: fixed; inset: 0; z-index: 1000;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
   background: rgba(0, 0, 0, 0.7);
   backdrop-filter: blur(4px);
-  display: grid; place-items: center;
+  display: grid;
+  place-items: center;
   padding: 1rem;
 }
 .modal {
@@ -813,22 +1210,42 @@ function formatDuration(s: Service): string {
   overflow: auto;
 }
 .modal__head {
-  display: flex; align-items: center; justify-content: space-between;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 1.25rem 1.5rem;
   border-bottom: 1px solid var(--color-border);
 }
-.modal__head h2 { font-size: 1.125rem; font-weight: 600; }
-.modal__body { padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+.modal__head h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.modal__body {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
 .modal__foot {
-  display: flex; justify-content: flex-end; gap: 0.5rem;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
   padding-top: 0.5rem;
   border-top: 1px solid var(--color-border);
   margin-top: 0.5rem;
   padding: 1rem 0 0 0;
 }
 
-.field { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: var(--color-text-secondary); }
-.field input, .field select, .field textarea {
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+}
+.field input,
+.field select,
+.field textarea {
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
@@ -837,19 +1254,44 @@ function formatDuration(s: Service): string {
   font-family: inherit;
   font-size: 0.95rem;
 }
-.field input:focus, .field select:focus, .field textarea:focus {
-  outline: none; border-color: var(--color-accent);
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  outline: none;
+  border-color: var(--color-accent);
 }
-.field-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
-.field-row .field-row { grid-template-columns: repeat(2, 1fr); }
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+.field-row .field-row {
+  grid-template-columns: repeat(2, 1fr);
+}
 
-.fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
 
 @media (max-width: 700px) {
-  .data-table { font-size: 0.8rem; }
-  .data-table th, .data-row td { padding: 0.6rem 0.5rem; }
-  .col-cat, .col-duration { display: none; }
-  .field-row { grid-template-columns: 1fr; }
+  .data-table {
+    font-size: 0.8rem;
+  }
+  .data-table th,
+  .data-row td {
+    padding: 0.6rem 0.5rem;
+  }
+  .col-cat,
+  .col-duration {
+    display: none;
+  }
+  .field-row {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

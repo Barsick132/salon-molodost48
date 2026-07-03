@@ -7,12 +7,31 @@
  *
  * Анимации: IntersectionObserver fade-up при появлении.
  */
-import { onMounted, onUnmounted, ref, computed } from 'vue';
+import { onMounted, onUnmounted, ref, computed, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { api } from '@/api/client';
 import type { Service } from '@molodost/shared';
 import { useSiteStore } from '@/stores/site';
 
 const site = useSiteStore();
+const router = useRouter();
+
+// When the Services module is off (SiteSettings.servicesPageEnabled === false)
+// the public ServicesPage shouldn't render. We redirect to the catch-all
+// 404 route so the URL changes from /services to /not-found and the
+// visitor lands on NotFoundPage without us rendering an empty list.
+// Reactively re-checks on settings load and on hot settings updates.
+//
+// We use watchEffect rather than a plain `watch` because the store is
+// re-seeded wholesale in tests (and on a hot settings update in prod)
+// — both replace `site.settings`, which only watchEffect observes
+// transparently without explicit deep tracking.
+import { watchEffect } from 'vue';
+watchEffect(() => {
+  if (site.settings.loaded && !site.settings.pages.servicesEnabled) {
+    router.replace({ name: 'not-found' });
+  }
+});
 
 interface CategoryWithServices {
   id: string;
@@ -90,6 +109,16 @@ const reveals = ref<HTMLElement[]>([]);
 let observer: IntersectionObserver | null = null;
 
 onMounted(async () => {
+  // Module is disabled — the watchEffect above already triggered the
+  // 404 redirect; bail out before issuing the API call so we don't
+  // waste a round-trip and so the test that asserts "no API call
+  // when disabled" stays valid. We don't gate on `loaded` here
+  // because the default servicesEnabled is true — if we hit this
+  // mount path with the flag actually false we want to short-circuit
+  // and trust the watcher to handle the redirect on the next tick.
+  if (!site.settings.pages.servicesEnabled) {
+    return;
+  }
   try {
     const res = await api<{ categories: CategoryWithServices[] }>('/services');
     categories.value = res.categories;
@@ -153,22 +182,30 @@ function registerReveal(el: unknown) {
       <div class="container hero-inner">
         <div class="eyebrow" :ref="registerReveal">
           <span class="dot"></span>
-          Прайс-лист · обновлено {{ new Date().toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }) }}
+          Прайс-лист · обновлено
+          {{ new Date().toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }) }}
         </div>
-        <h1 class="hero-title" :ref="registerReveal">
-          Услуги и <em>цены</em>.
-        </h1>
+        <h1 class="hero-title" :ref="registerReveal">Услуги и <em>цены</em>.</h1>
         <p class="hero-lead" :ref="registerReveal">
           Полный спектр услуг салона «Молодость» — от стрижки до SPA.
-          <span v-if="totalServices > 0"> {{ totalServices }} услуг в {{ categories.length }} категориях.</span>
+          <span v-if="totalServices > 0">
+            {{ totalServices }} услуг в {{ categories.length }} категориях.</span
+          >
           <span v-if="priceRanges">
-            Цены от {{ priceRanges.min.toLocaleString('ru-RU') }}
-            до {{ priceRanges.max.toLocaleString('ru-RU') }} ₽.
+            Цены от {{ priceRanges.min.toLocaleString('ru-RU') }} до
+            {{ priceRanges.max.toLocaleString('ru-RU') }} ₽.
           </span>
         </p>
 
         <div class="search-wrap" :ref="registerReveal">
-          <svg class="search-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <svg
+            class="search-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
             <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5" />
             <path d="M11 11l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
           </svg>
@@ -178,7 +215,9 @@ function registerReveal(el: unknown) {
             placeholder="Найти услугу или категорию…"
             class="search-input"
           />
-          <button v-if="query" class="search-clear" aria-label="Очистить" @click="query = ''">✕</button>
+          <button v-if="query" class="search-clear" aria-label="Очистить" @click="query = ''">
+            ✕
+          </button>
         </div>
       </div>
     </section>
@@ -194,7 +233,11 @@ function registerReveal(el: unknown) {
     </div>
 
     <!-- Sticky category tabs -->
-    <nav v-if="!loading && !error && filtered.length > 0" class="cat-tabs" aria-label="Категории услуг">
+    <nav
+      v-if="!loading && !error && filtered.length > 0"
+      class="cat-tabs"
+      aria-label="Категории услуг"
+    >
       <div class="container tabs-inner">
         <button
           v-for="cat in filtered"
@@ -229,11 +272,7 @@ function registerReveal(el: unknown) {
           </header>
 
           <div class="service-list">
-            <article
-              v-for="(svc, idx) in cat.services"
-              :key="svc.id"
-              class="service-row"
-            >
+            <article v-for="(svc, idx) in cat.services" :key="svc.id" class="service-row">
               <div class="service-row__main">
                 <span class="service-row__num">{{ String(idx + 1).padStart(2, '0') }}</span>
                 <span class="service-row__name">{{ svc.name }}</span>
@@ -241,7 +280,12 @@ function registerReveal(el: unknown) {
                   <span v-if="formatDuration(svc)" class="service-row__time">
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
                       <circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1.2" />
-                      <path d="M6 3v3l2 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+                      <path
+                        d="M6 3v3l2 1.5"
+                        stroke="currentColor"
+                        stroke-width="1.2"
+                        stroke-linecap="round"
+                      />
                     </svg>
                     {{ formatDuration(svc) }}
                   </span>
@@ -271,7 +315,9 @@ function registerReveal(el: unknown) {
 </template>
 
 <style scoped>
-.services-page { --tabs-height: 64px; }
+.services-page {
+  --tabs-height: 64px;
+}
 
 /* ===== HERO ===== */
 .hero {
@@ -281,20 +327,26 @@ function registerReveal(el: unknown) {
   isolation: isolate;
 }
 .hero-bg {
-  position: absolute; inset: 0;
+  position: absolute;
+  inset: 0;
   z-index: -1;
   background: var(--color-bg);
 }
 .hero-glow {
   position: absolute;
-  width: 600px; height: 600px;
+  width: 600px;
+  height: 600px;
   border-radius: 50%;
   filter: blur(140px);
   opacity: 0.35;
-  top: -200px; right: -150px;
+  top: -200px;
+  right: -150px;
   background: radial-gradient(circle, var(--color-accent) 0%, transparent 70%);
 }
-.hero-inner { text-align: left; max-width: 800px; }
+.hero-inner {
+  text-align: left;
+  max-width: 800px;
+}
 .eyebrow {
   display: inline-flex;
   align-items: center;
@@ -309,7 +361,8 @@ function registerReveal(el: unknown) {
   margin-bottom: clamp(1.25rem, 3vw, 2rem);
 }
 .eyebrow .dot {
-  width: 6px; height: 6px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--color-accent);
   box-shadow: 0 0 8px var(--color-accent-glow);
@@ -357,26 +410,34 @@ function registerReveal(el: unknown) {
   color: var(--color-text-primary);
   font-family: inherit;
   font-size: 0.95rem;
-  transition: border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out);
 }
 .search-input:focus {
   outline: none;
   border-color: var(--color-accent);
   background: var(--color-surface-2);
 }
-.search-input::placeholder { color: var(--color-text-muted); }
+.search-input::placeholder {
+  color: var(--color-text-muted);
+}
 .search-clear {
   position: absolute;
   right: 0.75rem;
   top: 50%;
   transform: translateY(-50%);
-  width: 28px; height: 28px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: var(--color-surface-3);
   color: var(--color-text-secondary);
   font-size: 12px;
 }
-.search-clear:hover { background: var(--color-accent); color: white; }
+.search-clear:hover {
+  background: var(--color-accent);
+  color: white;
+}
 
 /* ===== STATE MESSAGES ===== */
 .state-message {
@@ -384,7 +445,9 @@ function registerReveal(el: unknown) {
   text-align: center;
   color: var(--color-text-secondary);
 }
-.state-message.error { color: var(--color-danger); }
+.state-message.error {
+  color: var(--color-danger);
+}
 .reset-btn {
   margin-top: 1rem;
   padding: 0.5rem 1.5rem;
@@ -392,7 +455,10 @@ function registerReveal(el: unknown) {
   border-radius: var(--radius-full);
   color: var(--color-text-primary);
 }
-.reset-btn:hover { border-color: var(--color-accent); color: var(--color-accent); }
+.reset-btn:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
 
 /* ===== TABS ===== */
 .cat-tabs {
@@ -410,7 +476,9 @@ function registerReveal(el: unknown) {
   padding: 0.75rem 1.25rem;
   scrollbar-width: none;
 }
-.tabs-inner::-webkit-scrollbar { display: none; }
+.tabs-inner::-webkit-scrollbar {
+  display: none;
+}
 .tab {
   display: inline-flex;
   align-items: center;
@@ -426,14 +494,20 @@ function registerReveal(el: unknown) {
   cursor: pointer;
   transition: all var(--duration-fast) var(--ease-out);
 }
-.tab:hover { color: var(--color-text-primary); border-color: var(--color-border); }
+.tab:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border);
+}
 .tab--active {
   background: var(--color-accent);
   color: white;
   border-color: var(--color-accent);
   box-shadow: 0 4px 14px var(--color-accent-glow);
 }
-.tab__icon { font-size: 0.95rem; line-height: 1; }
+.tab__icon {
+  font-size: 0.95rem;
+  line-height: 1;
+}
 .tab__count {
   font-size: 0.7rem;
   padding: 0.1rem 0.45rem;
@@ -441,7 +515,9 @@ function registerReveal(el: unknown) {
   background: rgba(255, 255, 255, 0.1);
   font-weight: 600;
 }
-.tab--active .tab__count { background: rgba(255, 255, 255, 0.2); }
+.tab--active .tab__count {
+  background: rgba(255, 255, 255, 0.2);
+}
 
 /* ===== CATEGORY ===== */
 .category {
@@ -451,7 +527,9 @@ function registerReveal(el: unknown) {
 .category:nth-child(odd) {
   background: linear-gradient(180deg, transparent, var(--color-surface-1), transparent);
 }
-.category-head { margin-bottom: 2rem; }
+.category-head {
+  margin-bottom: 2rem;
+}
 .category-tag {
   display: inline-flex;
   align-items: center;
@@ -463,7 +541,9 @@ function registerReveal(el: unknown) {
   color: var(--color-accent);
   margin-bottom: 0.75rem;
 }
-.category-tag__icon { font-size: 0.95rem; }
+.category-tag__icon {
+  font-size: 0.95rem;
+}
 .category-title {
   font-family: var(--font-display);
   font-weight: 600;
@@ -472,7 +552,9 @@ function registerReveal(el: unknown) {
   letter-spacing: -0.03em;
   margin-bottom: 0.5rem;
 }
-.category-desc { color: var(--color-text-secondary); }
+.category-desc {
+  color: var(--color-text-secondary);
+}
 
 /* ===== SERVICE LIST ===== */
 .service-list {
@@ -485,7 +567,9 @@ function registerReveal(el: unknown) {
   background: transparent;
   transition: background var(--duration-fast) var(--ease-out);
 }
-.service-row:hover { background: var(--color-surface-1); }
+.service-row:hover {
+  background: var(--color-surface-1);
+}
 .service-row__main {
   display: grid;
   grid-template-columns: 48px 1fr auto;
@@ -529,8 +613,14 @@ function registerReveal(el: unknown) {
   white-space: nowrap;
 }
 @media (max-width: 700px) {
-  .service-row__main { grid-template-columns: 32px 1fr; }
-  .service-row__meta { grid-column: 1 / -1; padding-left: 32px; font-size: 0.85rem; }
+  .service-row__main {
+    grid-template-columns: 32px 1fr;
+  }
+  .service-row__meta {
+    grid-column: 1 / -1;
+    padding-left: 32px;
+    font-size: 0.85rem;
+  }
 }
 
 /* ===== BOTTOM CTA ===== */
@@ -540,7 +630,9 @@ function registerReveal(el: unknown) {
   background: var(--color-surface-1);
   border-top: 1px solid var(--color-border);
 }
-.cta-bottom__inner { text-align: center; }
+.cta-bottom__inner {
+  text-align: center;
+}
 .cta-bottom h2 {
   font-family: var(--font-display);
   font-size: clamp(1.5rem, 3vw, 2rem);
@@ -548,8 +640,16 @@ function registerReveal(el: unknown) {
   letter-spacing: -0.02em;
   margin-bottom: 0.5rem;
 }
-.cta-bottom p { color: var(--color-text-secondary); margin-bottom: 2rem; }
-.cta-bottom__buttons { display: inline-flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
+.cta-bottom p {
+  color: var(--color-text-secondary);
+  margin-bottom: 2rem;
+}
+.cta-bottom__buttons {
+  display: inline-flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
 .bottom-link {
   padding: 0.85rem 1.5rem;
   border: 1px solid var(--color-border-strong);
@@ -557,14 +657,21 @@ function registerReveal(el: unknown) {
   font-weight: 600;
   transition: all var(--duration-fast) var(--ease-out);
 }
-.bottom-link:hover { border-color: var(--color-accent); color: var(--color-accent); }
+.bottom-link:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
 .bottom-link--accent {
   background: var(--color-accent);
   color: white;
   border-color: var(--color-accent);
   box-shadow: 0 4px 14px var(--color-accent-glow);
 }
-.bottom-link--accent:hover { background: var(--color-accent-hover); color: white; border-color: var(--color-accent-hover); }
+.bottom-link--accent:hover {
+  background: var(--color-accent-hover);
+  color: white;
+  border-color: var(--color-accent-hover);
+}
 
 /* ===== REVEAL ===== */
 /* Removed initial opacity:0 / translateY20 to avoid invisible content
@@ -574,7 +681,13 @@ function registerReveal(el: unknown) {
   animation: heroIn 0.7s var(--ease-out);
 }
 @keyframes heroIn {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 </style>

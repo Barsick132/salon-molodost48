@@ -27,7 +27,7 @@ import {
 //   "пн-пт 10:00–20:00, сб-вс выходной"
 //   "Ежедневно 10:00–20:00"
 //   "пн-сб 09:00–21:00, вс — выходной"
-const PLACEHOLDER_HOURS = DEFAULT_WORKING_HOURS_TEXT
+const PLACEHOLDER_HOURS = DEFAULT_WORKING_HOURS_TEXT;
 
 // Accent colour presets for the picker UI. Each one is balanced for
 // the dark theme (saturation + lightness picked together) so nothing
@@ -42,12 +42,20 @@ const ACCENT_PRESETS = [
   '#8B5CF6', // violet-500, mystical purple
   '#EC4899', // pink-500, flirty pink
   '#F97316', // orange-500, citrus pop
-] as const
+] as const;
 
-type Section = 'contact' | 'map' | 'visibility' | 'brand' | 'cta';
-const saving = ref<Record<Section, boolean>>({ contact: false, map: false, visibility: false, brand: false, cta: false });
+type Section = 'contact' | 'map' | 'brand' | 'cta';
+const saving = ref<Record<Section, boolean>>({
+  contact: false,
+  map: false,
+  brand: false,
+  cta: false,
+});
 const message = ref<Record<Section, { type: 'ok' | 'error'; text: string } | null>>({
-  contact: null, map: null, visibility: null, brand: null, cta: null,
+  contact: null,
+  map: null,
+  brand: null,
+  cta: null,
 });
 const uploadError = ref<string | null>(null);
 
@@ -80,7 +88,7 @@ async function uploadImage(field: 'logo' | 'favicon', file: File) {
       const t = await res.text();
       throw new Error(t || `${res.status}`);
     }
-    const data = await res.json() as { url: string };
+    const data = (await res.json()) as { url: string };
     if (field === 'logo') brand.value.logoUrl = data.url;
     else brand.value.faviconUrl = data.url;
   } catch (e) {
@@ -130,12 +138,10 @@ const map_ = ref({
   zoom: 15,
 });
 
-// Visibility: only the services module toggle now.
-const visibility = ref({
-  servicesPageEnabled: true,
-  homeServicesSectionEnabled: true,
-  servicesInNavEnabled: true,
-});
+// Visibility for the Services module (page / nav / home section) lives
+// in the admin Services page now — see pages/admin/ServicesPage.vue.
+// (It was here in an earlier revision; moving it next to the data it
+// controls makes more sense for the editor.)
 
 // CTA — single source of truth for the "Записаться онлайн" button.
 // Visibility toggles one per surface that renders the button:
@@ -150,7 +156,7 @@ const cta = ref({
   ctaShowInFooter: true,
 });
 
-const accentPresets = ACCENT_PRESETS
+const accentPresets = ACCENT_PRESETS;
 
 // Map preview iframe src. Yandex has a free map-widget generator that
 // takes a query string. When provider = "yandex" we point the iframe
@@ -187,14 +193,18 @@ async function loadAll() {
   contact.value.email = pub.contact.email || '';
   contact.value.workingHours = pub.contact.workingHours || PLACEHOLDER_HOURS;
   if (pub.contact.socials && Object.keys(pub.contact.socials).length) {
-    contact.value.socials = { vk: '', telegram: '', whatsapp: '', instagram: '', ...pub.contact.socials };
+    contact.value.socials = {
+      vk: '',
+      telegram: '',
+      whatsapp: '',
+      instagram: '',
+      ...pub.contact.socials,
+    };
   }
 
   map_.value.provider = pub.map.provider || 'yandex';
   map_.value.iframeUrl = pub.map.iframeUrl || '';
   map_.value.zoom = pub.map.zoom || 15;
-
-  Object.assign(visibility.value, pub.pages);
 
   if (pub.cta) {
     cta.value.ctaLabel = pub.cta.label || DEFAULT_BOOKING_LABEL;
@@ -208,7 +218,9 @@ async function loadAll() {
 
 function setMsg(s: Section, type: 'ok' | 'error', text: string) {
   message.value[s] = { type, text };
-  setTimeout(() => { if (message.value[s]?.text === text) message.value[s] = null; }, 5000);
+  setTimeout(() => {
+    if (message.value[s]?.text === text) message.value[s] = null;
+  }, 5000);
 }
 
 async function saveBrand() {
@@ -277,31 +289,26 @@ async function saveCta() {
   }
 }
 
-async function saveVisibility() {
-  saving.value.visibility = true;
-  try {
-    await api('/admin/site/visibility', { method: 'PUT', body: visibility.value });
-    setMsg('visibility', 'ok', 'Видимость обновлена');
-  } catch (e) {
-    setMsg('visibility', 'error', e instanceof ApiError ? e.message : 'Не удалось');
-  } finally {
-    saving.value.visibility = false;
-  }
+function addPhone() {
+  contact.value.phones.push('');
 }
-
-function addPhone() { contact.value.phones.push(''); }
-function removePhone(i: number) { contact.value.phones.splice(i, 1); if (!contact.value.phones.length) contact.value.phones.push(''); }
+function removePhone(i: number) {
+  contact.value.phones.splice(i, 1);
+  if (!contact.value.phones.length) contact.value.phones.push('');
+}
 
 function addSocial() {
   const key = prompt('Название сети (vk, telegram, whatsapp, instagram, …):')?.toLowerCase();
   if (!key) return;
-  if (contact.value.socials[key]) { alert('Уже добавлено'); return; }
+  if (contact.value.socials[key]) {
+    alert('Уже добавлено');
+    return;
+  }
   contact.value.socials[key] = '';
 }
-function removeSocial(key: string) { delete contact.value.socials[key]; }
-
-
-
+function removeSocial(key: string) {
+  delete contact.value.socials[key];
+}
 
 onMounted(loadAll);
 </script>
@@ -310,7 +317,9 @@ onMounted(loadAll);
   <div class="admin-settings">
     <header class="page-head">
       <h1>Настройки сайта</h1>
-      <p class="page-sub">Бренд, контакты, карта и видимость разделов</p>
+      <p class="page-sub">
+        Бренд, контакты, карта. Видимость раздела «Услуги» — в админке модуля «Услуги и цены».
+      </p>
     </header>
 
     <!-- ====== DESIGN ====== -->
@@ -360,9 +369,17 @@ onMounted(loadAll);
         <div class="accent-picker__preview">
           <span class="field__hint">Где используется</span>
           <div class="accent-picker__chips">
-            <span class="accent-chip accent-chip--bg" :style="{ background: brand.accentColor }">Кнопка</span>
-            <span class="accent-chip accent-chip--text" :style="{ color: brand.accentColor }">Ссылка / hover</span>
-            <span class="accent-chip accent-chip--border" :style="{ borderColor: brand.accentColor }">Граница</span>
+            <span class="accent-chip accent-chip--bg" :style="{ background: brand.accentColor }"
+              >Кнопка</span
+            >
+            <span class="accent-chip accent-chip--text" :style="{ color: brand.accentColor }"
+              >Ссылка / hover</span
+            >
+            <span
+              class="accent-chip accent-chip--border"
+              :style="{ borderColor: brand.accentColor }"
+              >Граница</span
+            >
             <span class="accent-chip accent-chip--dot" :style="{ background: brand.accentColor }" />
           </div>
         </div>
@@ -431,10 +448,21 @@ onMounted(loadAll);
 
       <div class="grid">
         <Field label="Короткий адрес (для карты и шапки)">
-          <input v-model="contact.shortAddress" class="field__input" :placeholder="DEFAULT_ADDRESS" />
+          <input
+            v-model="contact.shortAddress"
+            class="field__input"
+            :placeholder="DEFAULT_ADDRESS"
+          />
         </Field>
-        <Field label="Полный адрес (для карточки)" hint="В базе хранится один адрес — длинная форма перезаписывает короткую при сохранении. Оставьте одно поле пустым, если вариант совпадает.">
-          <input v-model="contact.fullAddress" class="field__input" :placeholder="DEFAULT_ADDRESS" />
+        <Field
+          label="Полный адрес (для карточки)"
+          hint="В базе хранится один адрес — длинная форма перезаписывает короткую при сохранении. Оставьте одно поле пустым, если вариант совпадает."
+        >
+          <input
+            v-model="contact.fullAddress"
+            class="field__input"
+            :placeholder="DEFAULT_ADDRESS"
+          />
         </Field>
         <Field label="Email">
           <input v-model="contact.email" type="email" class="field__input" />
@@ -459,7 +487,8 @@ onMounted(loadAll);
             :placeholder="PLACEHOLDER_HOURS"
           />
           <span class="field__hint">
-            Одна строка в свободной форме. Примеры: «пн-пт 10:00–20:00, сб-вс выходной», «Ежедневно 10:00–20:00».
+            Одна строка в свободной форме. Примеры: «пн-пт 10:00–20:00, сб-вс выходной», «Ежедневно
+            10:00–20:00».
           </span>
         </div>
 
@@ -468,8 +497,14 @@ onMounted(loadAll);
           <div class="socials-list">
             <div v-for="(url, key) in contact.socials" :key="key" class="socials-list__row">
               <span class="socials-list__label">{{ key }}</span>
-              <input v-model="contact.socials[key]" class="field__input" :placeholder="`https://${key}.com/...`" />
-              <IconBtn danger :aria-label="`Удалить ${key}`" @click="removeSocial(String(key))">✕</IconBtn>
+              <input
+                v-model="contact.socials[key]"
+                class="field__input"
+                :placeholder="`https://${key}.com/...`"
+              />
+              <IconBtn danger :aria-label="`Удалить ${key}`" @click="removeSocial(String(key))"
+                >✕</IconBtn
+              >
             </div>
             <button type="button" class="link-btn" @click="addSocial">+ сеть</button>
           </div>
@@ -482,7 +517,10 @@ onMounted(loadAll);
       <header class="card__head">
         <div>
           <h2>Карта</h2>
-          <p>Яндекс.Карты бесплатно, генерируются по адресу автоматически. Можно скрыть или вставить свой iframe.</p>
+          <p>
+            Яндекс.Карты бесплатно, генерируются по адресу автоматически. Можно скрыть или вставить
+            свой iframe.
+          </p>
         </div>
         <Btn variant="primary" :loading="saving.map" @click="saveMap">
           {{ saving.map ? 'Сохраняем…' : 'Сохранить' }}
@@ -502,52 +540,39 @@ onMounted(loadAll);
           <input v-model.number="map_.zoom" type="number" min="1" max="21" class="field__input" />
         </Field>
 
-        <Field v-if="map_.provider === 'custom'" label="URL iframe (любой провайдер)" class="field--full" hint="Вставьте полный src из встраивания любого картографического сервиса.">
-          <input v-model="map_.iframeUrl" class="field__input" placeholder="https://yandex.ru/map-widget/v1/?text=г.%20Липецк&z=15" />
+        <Field
+          v-if="map_.provider === 'custom'"
+          label="URL iframe (любой провайдер)"
+          class="field--full"
+          hint="Вставьте полный src из встраивания любого картографического сервиса."
+        >
+          <input
+            v-model="map_.iframeUrl"
+            class="field__input"
+            placeholder="https://yandex.ru/map-widget/v1/?text=г.%20Липецк&z=15"
+          />
         </Field>
 
-        <div v-if="mapPreviewSrc" class="map-preview" style="grid-column: 1 / -1;">
+        <div v-if="mapPreviewSrc" class="map-preview" style="grid-column: 1 / -1">
           <p class="map-preview__caption">Предпросмотр</p>
           <iframe :src="mapPreviewSrc" loading="lazy" />
         </div>
       </div>
     </section>
 
-    <!-- ====== VISIBILITY ====== -->
-    <section class="card">
-      <header class="card__head">
-        <div>
-          <h2>Видимость разделов</h2>
-          <p>Спрятать страницу или секцию без удаления</p>
-        </div>
-        <Btn variant="primary" :loading="saving.visibility" @click="saveVisibility">
-          {{ saving.visibility ? 'Сохраняем…' : 'Сохранить' }}
-        </Btn>
-      </header>
-      <Flash v-if="message.visibility" :type="message.visibility.type">{{ message.visibility.text }}</Flash>
-
-      <div class="vis-grid">
-        <label class="toggle-row">
-          <span>Страница «Услуги»</span>
-          <input type="checkbox" v-model="visibility.servicesPageEnabled" />
-        </label>
-        <label class="toggle-row">
-          <span>«Услуги» в навигации</span>
-          <input type="checkbox" v-model="visibility.servicesInNavEnabled" />
-        </label>
-        <label class="toggle-row">
-          <span>Секция «Услуги» на главной</span>
-          <input type="checkbox" v-model="visibility.homeServicesSectionEnabled" />
-        </label>
-      </div>
-    </section>
+    <!-- ====== VISIBILITY ======
+         Moved to the admin Services page (pages/admin/ServicesPage.vue)
+         where the data it controls lives. The card used to live here;
+         it's intentionally absent now. -->
 
     <!-- ====== CTA ====== -->
     <section class="card">
       <header class="card__head">
         <div>
           <h2>Кнопка «Записаться онлайн»</h2>
-          <p>Один источник для тулбара и блока «Готовы записаться». Везде одинаковый текст и ссылка.</p>
+          <p>
+            Один источник для тулбара и блока «Готовы записаться». Везде одинаковый текст и ссылка.
+          </p>
         </div>
         <Btn variant="primary" :loading="saving.cta" @click="saveCta">
           {{ saving.cta ? 'Сохраняем…' : 'Сохранить' }}
@@ -559,8 +584,16 @@ onMounted(loadAll);
         <Field label="Текст кнопки">
           <input v-model="cta.ctaLabel" class="field__input" :placeholder="DEFAULT_BOOKING_LABEL" />
         </Field>
-        <Field label="Ссылка (URL)" class="field--full" hint="Куда ведёт кнопка: запись через Dikidi, WhatsApp, прямой телефон — что угодно.">
-          <input v-model="cta.ctaUrl" class="field__input" placeholder="https://dikidi.ru/#widget=..." />
+        <Field
+          label="Ссылка (URL)"
+          class="field--full"
+          hint="Куда ведёт кнопка: запись через Dikidi, WhatsApp, прямой телефон — что угодно."
+        >
+          <input
+            v-model="cta.ctaUrl"
+            class="field__input"
+            placeholder="https://dikidi.ru/#widget=..."
+          />
         </Field>
 
         <div class="cta-toggles">
@@ -598,10 +631,17 @@ onMounted(loadAll);
  * map preview, visibility toggles, and hours table.
  */
 
-.admin-settings { display: flex; flex-direction: column; gap: 1.25rem; max-width: 880px; }
+.admin-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 880px;
+}
 
 /* Field wrapper modifiers: spans the full grid row. */
-.field--full { grid-column: 1 / -1; }
+.field--full {
+  grid-column: 1 / -1;
+}
 
 /* CTA toggles row (replaces an inline style block). */
 .cta-toggles {
@@ -623,7 +663,9 @@ onMounted(loadAll);
    browser, so we hide it and overlay a big swatch button that proxies
    clicks to it. The HEX input + preset chips give precise control
    without making people hand-type a 6-digit hex. */
-.card--accent { border-top: 2px solid var(--color-accent); }
+.card--accent {
+  border-top: 2px solid var(--color-accent);
+}
 
 .accent-picker {
   display: grid;
@@ -639,7 +681,9 @@ onMounted(loadAll);
   overflow: hidden;
   cursor: pointer;
   box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.4);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .accent-picker__swatch-wrap:hover {
   transform: translateY(-1px);
@@ -663,7 +707,11 @@ onMounted(loadAll);
   padding: 0;
 }
 
-.accent-picker__controls { display: flex; flex-direction: column; gap: 0.85rem; }
+.accent-picker__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
 
 .accent-picker__presets {
   display: grid;
@@ -676,7 +724,9 @@ onMounted(loadAll);
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   cursor: pointer;
-  transition: transform 0.12s ease, border-color 0.12s ease;
+  transition:
+    transform 0.12s ease,
+    border-color 0.12s ease;
   padding: 0;
 }
 .accent-picker__preset:hover {
@@ -684,7 +734,11 @@ onMounted(loadAll);
   border-color: rgba(255, 255, 255, 0.4);
 }
 
-.accent-picker__preview { display: flex; flex-direction: column; gap: 0.55rem; }
+.accent-picker__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
 .accent-picker__chips {
   display: flex;
   flex-wrap: wrap;
@@ -699,7 +753,9 @@ onMounted(loadAll);
   border-radius: 6px;
   font-weight: 600;
 }
-.accent-chip--bg { color: #fff; }
+.accent-chip--bg {
+  color: #fff;
+}
 .accent-chip--text {
   background: var(--color-surface-2, #1f1f1f);
   border: 1px solid var(--color-border, #2a2a2a);
@@ -720,8 +776,13 @@ onMounted(loadAll);
   .accent-picker {
     grid-template-columns: 1fr;
   }
-  .accent-picker__swatch-wrap { width: 72px; height: 72px; }
-  .accent-picker__presets { grid-template-columns: repeat(8, 1fr); }
+  .accent-picker__swatch-wrap {
+    width: 72px;
+    height: 72px;
+  }
+  .accent-picker__presets {
+    grid-template-columns: repeat(8, 1fr);
+  }
 }
 
 .grid {
@@ -739,14 +800,28 @@ onMounted(loadAll);
   width: 80px;
 }
 
-.phones, .socials-list { display: flex; flex-direction: column; gap: 0.5rem; }
-.phones__row, .socials-list__row {
+.phones,
+.socials-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.phones__row,
+.socials-list__row {
   display: flex;
   gap: 0.4rem;
   align-items: center;
 }
-.phones__row .field__input, .socials-list__row .field__input { flex: 1; }
-.socials-list__label { font-size: 0.8rem; color: var(--color-text-muted); text-transform: capitalize; min-width: 90px; }
+.phones__row .field__input,
+.socials-list__row .field__input {
+  flex: 1;
+}
+.socials-list__label {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  text-transform: capitalize;
+  min-width: 90px;
+}
 
 .hours-table {
   display: grid;
@@ -765,12 +840,32 @@ onMounted(loadAll);
   color: var(--color-text-muted);
   font-weight: 600;
 }
-.hours-table__head > span { padding: 0 0.4rem 0.4rem; border-bottom: 1px solid var(--color-border); }
-.hours-table__row { display: contents; }
-.hours-table__row > .hours-table__day { padding: 0.4rem 0.4rem 0; font-weight: 600; font-size: 0.9rem; }
-.hours-table__row .field__input { padding: 0.35rem 0.5rem; font-size: 0.85rem; }
-.check { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; padding-top: 0.4rem; }
-.check input { accent-color: var(--color-accent); }
+.hours-table__head > span {
+  padding: 0 0.4rem 0.4rem;
+  border-bottom: 1px solid var(--color-border);
+}
+.hours-table__row {
+  display: contents;
+}
+.hours-table__row > .hours-table__day {
+  padding: 0.4rem 0.4rem 0;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.hours-table__row .field__input {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.85rem;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  padding-top: 0.4rem;
+}
+.check input {
+  accent-color: var(--color-accent);
+}
 
 .map-preview {
   border-radius: var(--radius-md);
@@ -788,7 +883,12 @@ onMounted(loadAll);
   border-bottom: 1px solid var(--color-border);
   font-weight: 600;
 }
-.map-preview iframe { display: block; width: 100%; height: 360px; border: none; }
+.map-preview iframe {
+  display: block;
+  width: 100%;
+  height: 360px;
+  border: none;
+}
 
 .vis-grid {
   display: grid;
@@ -808,12 +908,26 @@ onMounted(loadAll);
   font-size: 0.875rem;
   cursor: pointer;
 }
-.toggle-row:hover { border-color: var(--color-accent); }
-.toggle-row input { accent-color: var(--color-accent); width: 18px; height: 18px; }
+.toggle-row:hover {
+  border-color: var(--color-accent);
+}
+.toggle-row input {
+  accent-color: var(--color-accent);
+  width: 18px;
+  height: 18px;
+}
 
 @media (max-width: 700px) {
-  .grid { grid-template-columns: 1fr; }
-  .grid--two { grid-template-columns: 1fr; }
-  .hours-table { grid-template-columns: 50px 1fr 1fr 60px; gap: 0.35rem; font-size: 0.85rem; }
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .grid--two {
+    grid-template-columns: 1fr;
+  }
+  .hours-table {
+    grid-template-columns: 50px 1fr 1fr 60px;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+  }
 }
 </style>

@@ -454,4 +454,112 @@ describe('web/pages/public/HomePage \u2014 visibility logic (component)', () => 
     expect(secondary.exists()).toBe(true);
     expect(secondary.attributes('href')).toBe('https://dikidi.ru/#widget=212727');
   });
+
+  it('hides the hero secondary CTA when it points to /services and servicesEnabled is false', async () => {
+    const w = await mountHome({
+      pageServicesEnabled: false,
+      blocks: [
+        {
+          id: 'b1',
+          type: 'hero',
+          enabled: true,
+          order: 0,
+          payload: {
+            title: 'Hi',
+            eyebrow: '',
+            titleBefore: '',
+            titleAccent: '',
+            secondaryCtaLabel: 'Услуги и цены',
+            secondaryCtaHref: '/services',
+            showOverlay: true,
+            textAlign: 'center',
+            textAlignHorizontal: 'center',
+            showScrollCue: true,
+          },
+        },
+      ],
+    });
+    expect(w.find('section.hero a.hero__cta-secondary').exists()).toBe(false);
+  });
+
+  it('keeps the hero secondary CTA visible when it points to /services and servicesEnabled is true', async () => {
+    const w = await mountHome({
+      pageServicesEnabled: true,
+      blocks: [
+        {
+          id: 'b1',
+          type: 'hero',
+          enabled: true,
+          order: 0,
+          payload: {
+            title: 'Hi',
+            eyebrow: '',
+            titleBefore: '',
+            titleAccent: '',
+            secondaryCtaLabel: 'Услуги и цены',
+            secondaryCtaHref: '/services',
+            showOverlay: true,
+            textAlign: 'center',
+            textAlignHorizontal: 'center',
+            showScrollCue: true,
+          },
+        },
+      ],
+    });
+    expect(w.find('section.hero a.hero__cta-secondary').exists()).toBe(true);
+  });
+
+  it('hides the hero secondary CTA when it points to /services/<slug> and servicesEnabled is false', async () => {
+    const w = await mountHome({
+      pageServicesEnabled: false,
+      blocks: [
+        {
+          id: 'b1',
+          type: 'hero',
+          enabled: true,
+          order: 0,
+          payload: {
+            title: 'Hi',
+            eyebrow: '',
+            titleBefore: '',
+            titleAccent: '',
+            secondaryCtaLabel: 'Стрижки',
+            secondaryCtaHref: '/services/strizhki',
+            showOverlay: true,
+            textAlign: 'center',
+            textAlignHorizontal: 'center',
+            showScrollCue: true,
+          },
+        },
+      ],
+    });
+    expect(w.find('section.hero a.hero__cta-secondary').exists()).toBe(false);
+  });
+
+  it('keeps the hero secondary CTA visible when it points to /contacts (not affected by servicesEnabled)', async () => {
+    const w = await mountHome({
+      pageServicesEnabled: false,
+      blocks: [
+        {
+          id: 'b1',
+          type: 'hero',
+          enabled: true,
+          order: 0,
+          payload: {
+            title: 'Hi',
+            eyebrow: '',
+            titleBefore: '',
+            titleAccent: '',
+            secondaryCtaLabel: 'Контакты',
+            secondaryCtaHref: '/contacts',
+            showOverlay: true,
+            textAlign: 'center',
+            textAlignHorizontal: 'center',
+            showScrollCue: true,
+          },
+        },
+      ],
+    });
+    expect(w.find('section.hero a.hero__cta-secondary').exists()).toBe(true);
+  });
 });

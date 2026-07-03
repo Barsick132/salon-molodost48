@@ -11,15 +11,18 @@ import { useSiteStore } from '@/stores/site';
 import { useBlocksStore, type BlockBase } from '@/stores/blocks';
 import type { BlockPayloadByType } from '@molodost/shared';
 import { api } from '@/api/client';
-import { isKnownAdvantageIcon, renderAdvantageIcon as _renderAdvantageIcon } from '@/utils/advantage-icons';
+import {
+  isKnownAdvantageIcon,
+  renderAdvantageIcon as _renderAdvantageIcon,
+} from '@/utils/advantage-icons';
 import type { ServiceCategorySummary } from '@/types/services';
 
-type HeroPayload       = BlockPayloadByType['hero'];
-type StatsPayload      = BlockPayloadByType['stats'];
+type HeroPayload = BlockPayloadByType['hero'];
+type StatsPayload = BlockPayloadByType['stats'];
 type AdvantagesPayload = BlockPayloadByType['advantages'];
-type CtaStripPayload   = BlockPayloadByType['cta-strip'];
-type StatItem          = StatsPayload['items'][number];
-type AdvantageItem     = AdvantagesPayload['items'][number];
+type CtaStripPayload = BlockPayloadByType['cta-strip'];
+type StatItem = StatsPayload['items'][number];
+type AdvantageItem = AdvantagesPayload['items'][number];
 
 const site = useSiteStore();
 const blocksStore = useBlocksStore();
@@ -32,9 +35,7 @@ const servicesLoading = ref(true);
 
 const categoryPreviews = computed(() =>
   servicesLive.value.map((cat) => {
-    const items = cat.services
-      .filter((s) => s.priceFrom != null)
-      .map((s) => s.priceFrom as number);
+    const items = cat.services.filter((s) => s.priceFrom != null).map((s) => s.priceFrom as number);
     const minPrice = items.length ? Math.min(...items) : 0;
     return {
       name: cat.name,
@@ -45,11 +46,24 @@ const categoryPreviews = computed(() =>
   }),
 );
 
-const showServicesSection = computed(() =>
-  site.settings.loaded &&
-  site.settings.pages.servicesEnabled &&
-  site.settings.pages.homeServicesSectionEnabled,
+const showServicesSection = computed(
+  () =>
+    site.settings.loaded &&
+    site.settings.pages.servicesEnabled &&
+    site.settings.pages.homeServicesSectionEnabled,
 );
+
+// The hero's secondary CTA is currently used as the "Услуги и цены"
+// link from the admin. Hide it whenever the Services module is off so
+// the landing page never deep-links to a disabled page.
+const secondaryCtaHiddenByServices = computed(() => {
+  // We only suppress the CTA when it points to /services. Other links
+  // (e.g. /contacts) are unaffected.
+  const hero = blocks.value.find(isHero);
+  const href = hero ? heroPayload(hero).secondaryCtaHref : '';
+  const pointsAtServices = href === '/services' || href.startsWith('/services/');
+  return pointsAtServices && !site.settings.pages.servicesEnabled;
+});
 
 // Find index where to insert services — after the advantages block (if any),
 // otherwise after stats. If no blocks at all, services goes first.
@@ -83,11 +97,18 @@ const statsItems = (b: BlockBase): StatItem[] => (isStats(b) ? b.payload.items :
 const advItems = (b: BlockBase): AdvantageItem[] => (isAdvantages(b) ? b.payload.items : []);
 
 const EMPTY_HERO: HeroPayload = {
-  eyebrow: '', titleBefore: '', titleAccent: '', title: '',
+  eyebrow: '',
+  titleBefore: '',
+  titleAccent: '',
+  title: '',
   lead: '',
-  secondaryCtaLabel: '', secondaryCtaHref: '',
-  imageUrl: '', textAlign: 'center', showScrollCue: true,
-  showOverlay: true, textAlignHorizontal: 'center',
+  secondaryCtaLabel: '',
+  secondaryCtaHref: '',
+  imageUrl: '',
+  textAlign: 'center',
+  showScrollCue: true,
+  showOverlay: true,
+  textAlignHorizontal: 'center',
 };
 const heroPayload = (b: BlockBase): HeroPayload => (isHero(b) ? b.payload : EMPTY_HERO);
 
@@ -116,30 +137,30 @@ function resolveCta(href: string): string {
 // resolved at call time from `--header-height` (see main.css) so the
 // scroll math always matches the rendered header.
 function getHeaderOffset(): number {
-  if (typeof window === 'undefined') return 0
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--header-height')
-  const px = parseFloat(raw)
-  return Number.isFinite(px) && px > 0 ? px : 64
+  if (typeof window === 'undefined') return 0;
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--header-height');
+  const px = parseFloat(raw);
+  return Number.isFinite(px) && px > 0 ? px : 64;
 }
 
 function scrollPastHero() {
-  const headerOffset = getHeaderOffset()
-  const root = document.querySelector('.home')
+  const headerOffset = getHeaderOffset();
+  const root = document.querySelector('.home');
   if (!root) {
-    window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' })
-    return
+    window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' });
+    return;
   }
   // Sections directly under .home (v-for renders <section> at this level).
-  const sections = root.querySelectorAll<HTMLElement>(':scope > section')
+  const sections = root.querySelectorAll<HTMLElement>(':scope > section');
   for (const target of Array.from(sections)) {
-    if (target.classList.contains('hero')) continue
-    const rect = target.getBoundingClientRect()
-    const targetY = window.scrollY + rect.top - headerOffset
-    window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' })
-    return
+    if (target.classList.contains('hero')) continue;
+    const rect = target.getBoundingClientRect();
+    const targetY = window.scrollY + rect.top - headerOffset;
+    window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
+    return;
   }
   // No following block — at least skip past the hero so the cue feels responsive.
-  window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' })
+  window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' });
 }
 
 // Always fetch services on mount, independent of whether the visibility flags
@@ -160,16 +181,13 @@ async function loadServices() {
 }
 
 onMounted(async () => {
-  await Promise.all([
-    blocksStore.fetchPublic(),
-    loadServices(),
-  ]);
+  await Promise.all([blocksStore.fetchPublic(), loadServices()]);
 });
 
 // ----- hero overlay: samples the photo and chooses a gradient + text tone -----
 const heroImageUrl = computed(() => {
   const hero = blocks.value.find(isHero);
-  return hero ? heroPayload(hero).imageUrl ?? null : null;
+  return hero ? (heroPayload(hero).imageUrl ?? null) : null;
 });
 </script>
 
@@ -178,7 +196,15 @@ const heroImageUrl = computed(() => {
     <!-- ============== BLOCKS ============== -->
     <template v-for="(b, idx) in blocks" :key="b.id">
       <!-- ===== HERO ===== -->
-      <section v-if="isHero(b)" :class="['hero', `hero--${heroPayload(b).textAlign || 'center'}`, `hero--h-${heroPayload(b).textAlignHorizontal || 'center'}`]" :data-h-align="heroPayload(b).textAlignHorizontal || 'center'">
+      <section
+        v-if="isHero(b)"
+        :class="[
+          'hero',
+          `hero--${heroPayload(b).textAlign || 'center'}`,
+          `hero--h-${heroPayload(b).textAlignHorizontal || 'center'}`,
+        ]"
+        :data-h-align="heroPayload(b).textAlignHorizontal || 'center'"
+      >
         <div v-if="heroPayload(b).imageUrl" class="hero__bg">
           <img :src="heroPayload(b).imageUrl" alt="" />
           <div
@@ -188,24 +214,44 @@ const heroImageUrl = computed(() => {
           ></div>
         </div>
         <div class="hero__inner container">
-          <div v-if="heroPayload(b).eyebrow" class="hero__eyebrow">{{ heroPayload(b).eyebrow }}</div>
+          <div v-if="heroPayload(b).eyebrow" class="hero__eyebrow">
+            {{ heroPayload(b).eyebrow }}
+          </div>
           <h1 class="hero__title">
-            <span v-if="heroPayload(b).titleBefore" class="hero__title-before">{{ heroPayload(b).titleBefore }}</span><span
+            <span v-if="heroPayload(b).titleBefore" class="hero__title-before">{{
+              heroPayload(b).titleBefore
+            }}</span
+            ><span
               v-if="heroPayload(b).titleBefore && heroPayload(b).titleAccent"
               aria-hidden="true"
               class="hero__title-sep"
-            > </span><span
-              v-if="heroPayload(b).titleAccent"
-              class="hero__title-accent"
-            >{{ heroPayload(b).titleAccent }}</span>
-            <span v-if="!heroPayload(b).titleBefore && !heroPayload(b).titleAccent && heroPayload(b).title" class="hero__title-before">{{ heroPayload(b).title }}</span>
+            >
+            </span
+            ><span v-if="heroPayload(b).titleAccent" class="hero__title-accent">{{
+              heroPayload(b).titleAccent
+            }}</span>
+            <span
+              v-if="
+                !heroPayload(b).titleBefore && !heroPayload(b).titleAccent && heroPayload(b).title
+              "
+              class="hero__title-before"
+              >{{ heroPayload(b).title }}</span
+            >
           </h1>
           <p v-if="heroPayload(b).lead" class="hero__lead">{{ heroPayload(b).lead }}</p>
           <div class="hero__cta">
-            <a v-if="site.settings.cta.label && site.settings.cta.showInHero" :href="site.settings.cta.url" class="hero__cta-primary">
+            <a
+              v-if="site.settings.cta.label && site.settings.cta.showInHero"
+              :href="site.settings.cta.url"
+              class="hero__cta-primary"
+            >
               {{ site.settings.cta.label }}
             </a>
-            <a v-if="heroPayload(b).secondaryCtaLabel" :href="resolveCta(heroPayload(b).secondaryCtaHref)" class="hero__cta-secondary">
+            <a
+              v-if="heroPayload(b).secondaryCtaLabel && !secondaryCtaHiddenByServices"
+              :href="resolveCta(heroPayload(b).secondaryCtaHref)"
+              class="hero__cta-secondary"
+            >
               {{ heroPayload(b).secondaryCtaLabel }} →
             </a>
           </div>
@@ -214,7 +260,10 @@ const heroImageUrl = computed(() => {
                a single-glance answer to «where and when» before they
                click anything. Low-contrast on purpose. -->
           <p
-            v-if="site.settings.loaded && (site.settings.contact.address || site.settings.contact.workingHours)"
+            v-if="
+              site.settings.loaded &&
+              (site.settings.contact.address || site.settings.contact.workingHours)
+            "
             class="hero__meta"
           >
             <template v-if="site.settings.contact.address">
@@ -227,9 +276,21 @@ const heroImageUrl = computed(() => {
             </template>
           </p>
         </div>
-        <a v-if="heroPayload(b).showScrollCue" href="#" class="hero__scroll-cue" @click.prevent="scrollPastHero" aria-label="Прокрутить вниз">
+        <a
+          v-if="heroPayload(b).showScrollCue"
+          href="#"
+          class="hero__scroll-cue"
+          @click.prevent="scrollPastHero"
+          aria-label="Прокрутить вниз"
+        >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-            <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path
+              d="M6 9l6 6 6-6"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
           </svg>
         </a>
       </section>
@@ -250,13 +311,12 @@ const heroImageUrl = computed(() => {
       <section v-else-if="isAdvantages(b)" class="advantages">
         <div class="container">
           <div class="feature-list">
-            <article
-              v-for="(a, i) in advItems(b)"
-              :key="i"
-              class="feature-row"
-            >
+            <article v-for="(a, i) in advItems(b)" :key="i" class="feature-row">
               <span class="feature-row__num">{{ String(i + 1).padStart(2, '0') }}</span>
-              <div class="feature-row__icon" v-html="isKnownIcon(a.icon) ? renderAdvantageIcon(a.icon, 26) : ''" />
+              <div
+                class="feature-row__icon"
+                v-html="isKnownIcon(a.icon) ? renderAdvantageIcon(a.icon, 26) : ''"
+              />
               <div class="feature-row__body">
                 <h3 class="feature-row__title">{{ a.title }}</h3>
                 <p class="feature-row__text">{{ a.description }}</p>
@@ -276,7 +336,11 @@ const heroImageUrl = computed(() => {
               <h2>{{ ctaPayload(b).title }}</h2>
               <p v-if="ctaPayload(b).lead">{{ ctaPayload(b).lead }}</p>
             </div>
-            <a v-if="site.settings.cta.label && site.settings.cta.showInCtaStripBlock" :href="site.settings.cta.url" class="cta-strip__btn">
+            <a
+              v-if="site.settings.cta.label && site.settings.cta.showInCtaStripBlock"
+              :href="site.settings.cta.url"
+              class="cta-strip__btn"
+            >
               {{ site.settings.cta.label }} →
             </a>
           </div>
@@ -293,8 +357,8 @@ const heroImageUrl = computed(() => {
             <div class="section-tag">Услуги</div>
             <h2 class="section-title">Полный спектр.</h2>
             <p class="section-lead">
-              От стрижки до комплексного ухода — всё в одном месте.
-              Записывайтесь онлайн, выбирайте мастера и удобное время.
+              От стрижки до комплексного ухода — всё в одном месте. Записывайтесь онлайн, выбирайте
+              мастера и удобное время.
             </p>
           </div>
 
@@ -319,7 +383,13 @@ const heroImageUrl = computed(() => {
               </div>
               <a href="/services" class="service-row__arrow" aria-label="Подробнее">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path
+                    d="M3 8h10M9 4l4 4-4 4"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
                 </svg>
               </a>
             </article>
@@ -329,7 +399,13 @@ const heroImageUrl = computed(() => {
             <a href="/services" class="all-link">
               Все услуги и цены
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path d="M3 7h8M8 4l3 3-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path
+                  d="M3 7h8M8 4l3 3-3 3"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
             </a>
           </div>
@@ -348,14 +424,18 @@ const heroImageUrl = computed(() => {
 </template>
 
 <style scoped>
-.home { padding-bottom: 0; }
+.home {
+  padding-bottom: 0;
+}
 
 /* ============ HERO (full-bleed) ============ */
 /* All sections get a scroll offset so scrollIntoView / scrollTo
    don't tuck the target underneath the sticky header. The value
    resolves from `--header-height` in main.css so we always match
    the rendered SiteHeader height. */
-.home > section { scroll-margin-top: var(--header-height); }
+.home > section {
+  scroll-margin-top: var(--header-height);
+}
 
 .hero {
   position: relative;
@@ -402,10 +482,12 @@ const heroImageUrl = computed(() => {
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg,
+  background: linear-gradient(
+    90deg,
     var(--color-accent) 0%,
     var(--color-accent) 30%,
-    transparent 100%);
+    transparent 100%
+  );
   opacity: 0.7;
 }
 
@@ -442,16 +524,18 @@ const heroImageUrl = computed(() => {
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg,
+  background: linear-gradient(
+    90deg,
     transparent 0%,
     var(--color-accent) 70%,
-    var(--color-accent) 100%);
+    var(--color-accent) 100%
+  );
   opacity: 0.7;
 }
 
 /* Horizontal alignment. .hero is a flex column, so cross-axis (horizontal)
    is controlled via align-self on the .hero__inner child. */
-.hero--h-left   .hero__inner {
+.hero--h-left .hero__inner {
   align-self: flex-start;
   /* Side gutter scales with the viewport but caps at 7rem so the
      column doesn't drift inboard on ultrawide monitors. The old
@@ -471,7 +555,7 @@ const heroImageUrl = computed(() => {
   max-width: 880px;
   text-align: center;
 }
-.hero--h-right  .hero__inner {
+.hero--h-right .hero__inner {
   align-self: flex-end;
   margin-right: clamp(1.5rem, 6vw, 7rem);
   margin-left: 1.5rem;
@@ -497,8 +581,12 @@ const heroImageUrl = computed(() => {
   animation: heroZoom 14s ease-out both;
 }
 @keyframes heroZoom {
-  from { transform: scale(1.05); }
-  to   { transform: scale(1); }
+  from {
+    transform: scale(1.05);
+  }
+  to {
+    transform: scale(1);
+  }
 }
 .hero__bg-overlay {
   position: absolute;
@@ -527,7 +615,6 @@ const heroImageUrl = computed(() => {
 }
 /* Vertical alignment tweaks only — horizontal alignment is handled
    by .hero--h-* rules above. */
-
 
 .hero__eyebrow {
   display: inline-block;
@@ -581,8 +668,14 @@ const heroImageUrl = computed(() => {
   display: inline;
   white-space: pre;
 }
-.hero--h-left .hero__title { margin-left: 0; margin-right: auto; }
-.hero--h-right .hero__title { margin-left: auto; margin-right: 0; }
+.hero--h-left .hero__title {
+  margin-left: 0;
+  margin-right: auto;
+}
+.hero--h-right .hero__title {
+  margin-left: auto;
+  margin-right: 0;
+}
 .hero__title-before {
   display: inline;
   /* Brand name stands in upright roman — italic is reserved for the
@@ -600,7 +693,9 @@ const heroImageUrl = computed(() => {
      pixel of every glyph correctly. */
   color: var(--color-accent);
 }
-.hero__title-after { display: inline; }
+.hero__title-after {
+  display: inline;
+}
 
 .hero__lead {
   font-size: clamp(1rem, 1.6vw, 1.2rem);
@@ -617,8 +712,14 @@ const heroImageUrl = computed(() => {
   margin: 0 0 1.3rem;
   max-width: 480px;
 }
-.hero--h-left .hero__lead { margin-left: 0; margin-right: auto; }
-.hero--h-right .hero__lead { margin-left: auto; margin-right: 0; }
+.hero--h-left .hero__lead {
+  margin-left: 0;
+  margin-right: auto;
+}
+.hero--h-right .hero__lead {
+  margin-left: auto;
+  margin-right: 0;
+}
 
 .hero__cta {
   display: flex;
@@ -627,8 +728,16 @@ const heroImageUrl = computed(() => {
   justify-content: center;
   margin-bottom: 1rem;
 }
-.hero--h-left .hero__cta { justify-content: flex-start; margin-left: 0; margin-right: auto; }
-.hero--h-right .hero__cta { justify-content: flex-end; margin-left: auto; margin-right: 0; }
+.hero--h-left .hero__cta {
+  justify-content: flex-start;
+  margin-left: 0;
+  margin-right: auto;
+}
+.hero--h-right .hero__cta {
+  justify-content: flex-end;
+  margin-left: auto;
+  margin-right: 0;
+}
 .hero__cta-primary {
   display: inline-flex;
   align-items: center;
@@ -640,7 +749,9 @@ const heroImageUrl = computed(() => {
   text-decoration: none;
   font-size: 1rem;
   border: 1px solid var(--color-accent);
-  transition: background 0.15s ease, transform 0.15s ease;
+  transition:
+    background 0.15s ease,
+    transform 0.15s ease;
   box-shadow: 0 8px 24px -10px rgba(225, 29, 72, 0.6);
 }
 .hero__cta-primary:hover {
@@ -660,7 +771,9 @@ const heroImageUrl = computed(() => {
   border: 1px solid rgba(255, 255, 255, 0.25);
   text-decoration: none;
   font-size: 1rem;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 .hero__cta-secondary:hover {
   background: rgba(255, 255, 255, 0.12);
@@ -682,8 +795,12 @@ const heroImageUrl = computed(() => {
   justify-content: center;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
-.hero--h-left .hero__meta { justify-content: flex-start; }
-.hero--h-right .hero__meta { justify-content: flex-end; }
+.hero--h-left .hero__meta {
+  justify-content: flex-start;
+}
+.hero--h-right .hero__meta {
+  justify-content: flex-end;
+}
 .hero__meta-dot {
   /* Plain middle-dot separator between address and working hours.
      Same colour as the muted meta text, not accent — keeps the
@@ -710,14 +827,24 @@ const heroImageUrl = computed(() => {
   animation: cueBounce 2.4s ease-in-out infinite;
   z-index: 1;
 }
-.hero__scroll-cue:hover { color: #fff; border-color: rgba(255, 255, 255, 0.5); }
+.hero__scroll-cue:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.5);
+}
 @keyframes cueBounce {
-  0%, 100% { transform: translate(-50%, 0); }
-  50%      { transform: translate(-50%, 6px); }
+  0%,
+  100% {
+    transform: translate(-50%, 0);
+  }
+  50% {
+    transform: translate(-50%, 6px);
+  }
 }
 
 @media (max-width: 700px) {
-  .hero { min-height: 70vh; }
+  .hero {
+    min-height: 70vh;
+  }
 
   /* Force horizontal centering on mobile. There isn't room for a
      600px editorial column on a phone, so left/right modes snap to
@@ -746,7 +873,9 @@ const heroImageUrl = computed(() => {
      with breathing room on both sides. 9vw gives a smooth scale from
      360px (32.4px) up to 700px (48px, where the desktop clamp takes
      over via max-width: min(720px, 100%)). */
-  .hero__title { font-size: clamp(1.75rem, 9vw, 2.5rem); }
+  .hero__title {
+    font-size: clamp(1.75rem, 9vw, 2.5rem);
+  }
   .hero--h-left .hero__title,
   .hero--h-right .hero__title {
     font-size: clamp(1.6rem, 7.5vw, 2.1rem);
@@ -759,8 +888,12 @@ const heroImageUrl = computed(() => {
     height: 1px;
     opacity: 0.5;
   }
-  .hero--top .hero__inner::before { top: 2rem; }
-  .hero--bottom .hero__inner::after { bottom: 2rem; }
+  .hero--top .hero__inner::before {
+    top: 2rem;
+  }
+  .hero--bottom .hero__inner::after {
+    bottom: 2rem;
+  }
   /* Tick marks override removed along with desktop rule */
 
   /* Shrink the half-screen block on mobile — 55vh of a 700px tall
@@ -784,19 +917,27 @@ const heroImageUrl = computed(() => {
     justify-content: center;
   }
 
-  .hero__bg img { object-position: 50% 30%; }
+  .hero__bg img {
+    object-position: 50% 30%;
+  }
 }
 @media (min-aspect-ratio: 16/9) {
   /* Wide desktop monitors get the strongest upward crop so the head
      isn't clipped against the top edge. */
-  .hero__bg img { object-position: 28% 22%; }
+  .hero__bg img {
+    object-position: 28% 22%;
+  }
 }
 @media (min-aspect-ratio: 21/9) {
-  .hero__bg img { object-position: 24% 20%; }
+  .hero__bg img {
+    object-position: 24% 20%;
+  }
 }
 
 /* ============ STATS ============ */
-.stats { padding: 1rem 0 3rem; }
+.stats {
+  padding: 1rem 0 3rem;
+}
 .stats-row {
   list-style: none;
   margin: 0;
@@ -812,7 +953,9 @@ const heroImageUrl = computed(() => {
   padding: 0.5rem 1rem;
   border-left: 2px solid var(--color-accent);
 }
-.stats-row__cell:first-child { border-left: none; }
+.stats-row__cell:first-child {
+  border-left: none;
+}
 .stats-row__value {
   font-family: var(--font-display);
   font-size: clamp(1.6rem, 3vw, 2.4rem);
@@ -829,7 +972,9 @@ const heroImageUrl = computed(() => {
 }
 
 /* ============ ADVANTAGES (feature rows) ============ */
-.advantages { padding: 5rem 0 3rem; }
+.advantages {
+  padding: 5rem 0 3rem;
+}
 .feature-list {
   display: flex;
   flex-direction: column;
@@ -864,14 +1009,19 @@ const heroImageUrl = computed(() => {
   background: rgba(225, 29, 72, 0.1);
   color: var(--color-accent);
   border: 1px solid rgba(225, 29, 72, 0.18);
-  transition: background 0.25s ease, color 0.25s ease, transform 0.25s ease;
+  transition:
+    background 0.25s ease,
+    color 0.25s ease,
+    transform 0.25s ease;
 }
 .feature-row:hover .feature-row__icon {
   background: var(--color-accent);
   color: white;
   transform: rotate(-4deg) scale(1.05);
 }
-.feature-row__icon :deep(svg) { display: block; }
+.feature-row__icon :deep(svg) {
+  display: block;
+}
 .feature-row__title {
   font-family: var(--font-display);
   font-size: clamp(1.25rem, 2vw, 1.6rem);
@@ -898,7 +1048,11 @@ const heroImageUrl = computed(() => {
   font-size: 0.85rem;
   opacity: 0;
   transform: translateX(-8px);
-  transition: opacity 0.2s ease, transform 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
 }
 .feature-row:hover .feature-row__deco {
   opacity: 1;
@@ -912,16 +1066,36 @@ const heroImageUrl = computed(() => {
     gap: 1rem;
     padding: 1.5rem 0;
   }
-  .feature-row__num { grid-row: 1; grid-column: 1 / -1; text-align: right; }
-  .feature-row__icon { grid-row: 2; grid-column: 1; }
-  .feature-row__body { grid-row: 2; grid-column: 2; }
-  .feature-row__deco { display: none; }
+  .feature-row__num {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    text-align: right;
+  }
+  .feature-row__icon {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .feature-row__body {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .feature-row__deco {
+    display: none;
+  }
 }
 
 /* ============ SERVICES ============ */
-.services { padding: 4rem 0 3rem; }
-.services__inner { max-width: 880px; margin: 0 auto; }
-.section-head { max-width: 720px; margin: 0 auto 2.5rem; }
+.services {
+  padding: 4rem 0 3rem;
+}
+.services__inner {
+  max-width: 880px;
+  margin: 0 auto;
+}
+.section-head {
+  max-width: 720px;
+  margin: 0 auto 2.5rem;
+}
 .section-head--center {
   text-align: center;
   display: flex;
@@ -951,7 +1125,10 @@ const heroImageUrl = computed(() => {
   max-width: 60ch;
   margin: 0 auto;
 }
-.service-grid { display: flex; flex-direction: column; }
+.service-grid {
+  display: flex;
+  flex-direction: column;
+}
 .service-row {
   display: grid;
   grid-template-columns: 60px 1fr auto 32px;
@@ -961,8 +1138,12 @@ const heroImageUrl = computed(() => {
   border-top: 1px solid var(--color-border);
   transition: padding 0.2s var(--ease-out);
 }
-.service-row:hover { padding-left: 0.5rem; }
-.service-row:last-child { border-bottom: 1px solid var(--color-border); }
+.service-row:hover {
+  padding-left: 0.5rem;
+}
+.service-row:last-child {
+  border-bottom: 1px solid var(--color-border);
+}
 .service-row__num {
   font-family: ui-monospace, monospace;
   font-size: 0.85rem;
@@ -992,10 +1173,16 @@ const heroImageUrl = computed(() => {
   align-items: center;
   gap: 0.5rem;
 }
-.service-row__count { color: var(--color-text-muted); }
-.service-row__price { color: var(--color-text-primary); font-weight: 600; }
+.service-row__count {
+  color: var(--color-text-muted);
+}
+.service-row__price {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
 .service-row__arrow {
-  width: 32px; height: 32px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -1024,7 +1211,9 @@ const heroImageUrl = computed(() => {
   color: transparent;
 }
 
-.services-cta { margin-top: 1.5rem; }
+.services-cta {
+  margin-top: 1.5rem;
+}
 .all-link {
   display: inline-flex;
   align-items: center;
@@ -1037,7 +1226,10 @@ const heroImageUrl = computed(() => {
   text-decoration: none;
   transition: all 0.15s ease;
 }
-.all-link:hover { border-color: var(--color-accent); color: var(--color-accent); }
+.all-link:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
 
 /* ============ CTA STRIP ============ */
 .cta-strip {
@@ -1090,15 +1282,30 @@ const heroImageUrl = computed(() => {
   position: relative;
   white-space: nowrap;
 }
-.cta-strip__btn:hover { background: var(--color-accent-hover); }
+.cta-strip__btn:hover {
+  background: var(--color-accent-hover);
+}
 
 /* ============ EMPTY STATE ============ */
-.empty-state { padding: 6rem 0; text-align: center; color: var(--color-text-muted); }
-.empty-state h1 { font-family: var(--font-display); font-size: 1.75rem; margin-bottom: 0.5rem; }
+.empty-state {
+  padding: 6rem 0;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+.empty-state h1 {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  margin-bottom: 0.5rem;
+}
 
 @media (max-width: 800px) {
-  .hero { padding: 3rem 0 2rem; }
-  .bento-card--0, .bento-card--1, .bento-card--2, .bento-card--3 {
+  .hero {
+    padding: 3rem 0 2rem;
+  }
+  .bento-card--0,
+  .bento-card--1,
+  .bento-card--2,
+  .bento-card--3 {
     grid-column: span 12;
   }
   .cta-strip__inner {
@@ -1109,8 +1316,16 @@ const heroImageUrl = computed(() => {
     grid-template-columns: 36px 1fr auto;
     gap: 0.6rem;
   }
-  .service-row__arrow { display: none; }
-  .stats-row__cell { border-left: none; border-top: 2px solid var(--color-accent); padding: 0.5rem 0; }
-  .stats-row__cell:first-child { border-top: none; }
+  .service-row__arrow {
+    display: none;
+  }
+  .stats-row__cell {
+    border-left: none;
+    border-top: 2px solid var(--color-accent);
+    padding: 0.5rem 0;
+  }
+  .stats-row__cell:first-child {
+    border-top: none;
+  }
 }
 </style>

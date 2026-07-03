@@ -14,6 +14,12 @@ function catRow(
 
 function fakeServiceStore(categories: Array<ReturnType<typeof catRow>>) {
   return {
+    // Module gate lives on SiteSettings — default to enabled here so
+    // the existing assertions keep working. The dedicated gate suite
+    // (services.public.gate.test.ts) flips this off.
+    siteSettings: {
+      findUnique: async () => ({ servicesPageEnabled: true }),
+    },
     serviceCategory: {
       findMany: async (args: {
         where?: { isActive?: boolean };

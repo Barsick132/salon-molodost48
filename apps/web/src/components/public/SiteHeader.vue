@@ -43,23 +43,46 @@ onMounted(() => {
 onUnmounted(() => window.removeEventListener('resize', sync));
 
 const navLinks = [
-  { to: '/services', show: () => site.settings.pages.servicesInNavEnabled, label: 'Услуги' },
+  // The Services nav link is gated on BOTH the module-level
+  // servicesEnabled flag and the per-surface servicesInNavEnabled.
+  // If the whole module is off, the link is hidden unconditionally so
+  // nobody can navigate to a disabled page.
+  {
+    to: '/services',
+    show: () => site.settings.pages.servicesEnabled && site.settings.pages.servicesInNavEnabled,
+    label: 'Услуги',
+  },
   { to: '/contacts', show: () => true, label: 'Контакты' },
 ];
 
 // Close drawer on route change (defense-in-depth — happens after navigate() too)
-watch(() => route.fullPath, () => { menuOpen.value = false; });
+watch(
+  () => route.fullPath,
+  () => {
+    menuOpen.value = false;
+  },
+);
 </script>
 
 <template>
   <header class="site-header">
     <div class="container">
       <a href="/" class="brand" @click="navigate('/')">
-        <img v-if="site.settings.logoUrl" :src="site.settings.logoUrl" alt="" class="brand__logo-img" />
+        <img
+          v-if="site.settings.logoUrl"
+          :src="site.settings.logoUrl"
+          alt=""
+          class="brand__logo-img"
+        />
         <span class="brand__text">{{ site.settings.brand.name }}</span>
       </a>
       <nav v-if="!isMobile" class="nav-desktop">
-        <a v-for="link in navLinks.filter((l) => l.show())" :key="link.to" href="#" @click.prevent="navigate(link.to)">
+        <a
+          v-for="link in navLinks.filter((l) => l.show())"
+          :key="link.to"
+          href="#"
+          @click.prevent="navigate(link.to)"
+        >
           {{ link.label }}
         </a>
       </nav>
@@ -70,7 +93,8 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
         target="_blank"
         rel="noopener"
         class="btn btn--primary btn--sm cta"
-      >{{ site.settings.cta.label }}</a>
+        >{{ site.settings.cta.label }}</a
+      >
       <button
         v-if="isMobile"
         class="burger"
@@ -79,10 +103,20 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
         aria-label="Меню"
       >
         <svg v-if="!menuOpen" width="20" height="20" viewBox="0 0 20 20" fill="none">
-          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <path
+            d="M3 5h14M3 10h14M3 15h14"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
         </svg>
         <svg v-else width="20" height="20" viewBox="0 0 20 20" fill="none">
-          <path d="M5 5l10 10M15 5l-10 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <path
+            d="M5 5l10 10M15 5l-10 10"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
         </svg>
       </button>
     </div>
@@ -97,7 +131,8 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
             href="#"
             class="mobile-menu__link"
             @click.prevent="navigate(link.to)"
-          >{{ link.label }}</a>
+            >{{ link.label }}</a
+          >
         </nav>
         <div class="mobile-menu__cta">
           <a
@@ -107,7 +142,8 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
             rel="noopener"
             class="btn btn--primary btn--md btn--block"
             @click="menuOpen = false"
-          >{{ site.settings.cta.label }}</a>
+            >{{ site.settings.cta.label }}</a
+          >
         </div>
       </div>
     </Transition>
@@ -165,9 +201,12 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
   text-decoration: none;
   transition: color 0.15s ease;
 }
-.nav-desktop a:hover { color: var(--color-accent); }
-.spacer { flex: 1; }
-
+.nav-desktop a:hover {
+  color: var(--color-accent);
+}
+.spacer {
+  flex: 1;
+}
 
 .burger {
   width: 40px;
@@ -180,7 +219,10 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
   place-items: center;
   flex-shrink: 0;
 }
-.burger:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
+.burger:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text-primary);
+}
 
 /* Mobile menu */
 .mobile-menu {
@@ -204,21 +246,30 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
   border-bottom: 1px solid var(--color-border);
   cursor: pointer;
 }
-.mobile-menu__link:last-child { border-bottom: none; }
-.mobile-menu__link:hover { color: var(--color-accent); }
+.mobile-menu__link:last-child {
+  border-bottom: none;
+}
+.mobile-menu__link:hover {
+  color: var(--color-accent);
+}
 .mobile-menu__cta {
   margin-top: 0.5rem;
 }
 
-.dropdown-enter-active, .dropdown-leave-active {
-  transition: max-height 0.25s var(--ease-out), opacity 0.2s ease;
+.dropdown-enter-active,
+.dropdown-leave-active {
+  transition:
+    max-height 0.25s var(--ease-out),
+    opacity 0.2s ease;
   overflow: hidden;
 }
-.dropdown-enter-from, .dropdown-leave-to {
+.dropdown-enter-from,
+.dropdown-leave-to {
   max-height: 0;
   opacity: 0;
 }
-.dropdown-enter-to, .dropdown-leave-from {
+.dropdown-enter-to,
+.dropdown-leave-from {
   max-height: 400px;
   opacity: 1;
 }
