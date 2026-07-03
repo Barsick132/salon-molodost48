@@ -9,7 +9,13 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { SiteSettings } from '@prisma/client';
 
-function safe(d: SiteSettings) {
+/**
+ * Build the public, trimmed projection of SiteSettings returned by
+ * /api/settings. Exported for unit tests.
+ *
+ * Shape mirrors packages/shared/src/site.ts CtaDto + contact/map/seo.
+ */
+export function safe(d: SiteSettings) {
   return {
     brand: {
       name: d.brandName,

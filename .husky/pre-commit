@@ -1,6 +1,10 @@
 #!/usr/bin/env sh
 . "$(dirname -- "$0")/_/husky.sh"
 
+# Make sure pnpm is on PATH when the hook runs in a stripped-down env
+# (CI runners, system git with a different PATH, etc.).
+export PATH="/usr/local/lib/node_modules/corepack/shims:$PATH"
+
 # Pre-commit gates a commit on three checks:
 #
 #   1. Lint-staged: prettier --write on staged files (fast, formats only

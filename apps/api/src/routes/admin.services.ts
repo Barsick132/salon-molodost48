@@ -26,22 +26,27 @@ function js(s: z.ZodType): unknown {
   return zodToJsonSchema(s, { target: 'jsonSchema7' });
 }
 
-const CategoryCreate = z.object({
+// Exported for unit tests.
+export const CategoryCreate = z.object({
   name: z.string().min(1).max(80),
-  slug: z.string().min(1).max(80).regex(/^[a-z0-9-]+$/, 'Только строчные латиница, цифры и дефис'),
+  slug: z
+    .string()
+    .min(1)
+    .max(80)
+    .regex(/^[a-z0-9-]+$/, 'Только строчные латиница, цифры и дефис'),
   icon: z.string().max(40).default(''),
   description: z.string().max(400).default(''),
   order: z.number().int().min(0).default(0),
   isActive: z.boolean().default(true),
 });
 
-const CategoryUpdate = CategoryCreate.partial();
+export const CategoryUpdate = CategoryCreate.partial();
 
-const CategoryReorder = z.object({
+export const CategoryReorder = z.object({
   orderedIds: z.array(z.string()).min(1),
 });
 
-const ServiceCreate = z.object({
+export const ServiceCreate = z.object({
   categoryId: z.string().min(1),
   name: z.string().min(1).max(160),
   description: z.string().max(800).default(''),
@@ -54,9 +59,9 @@ const ServiceCreate = z.object({
   externalId: z.string().max(120).nullable().optional(),
 });
 
-const ServiceUpdate = ServiceCreate.partial().omit({ categoryId: true });
+export const ServiceUpdate = ServiceCreate.partial().omit({ categoryId: true });
 
-const ServiceReorder = z.object({
+export const ServiceReorder = z.object({
   categoryId: z.string().min(1),
   orderedIds: z.array(z.string()).min(1),
 });
@@ -94,68 +99,76 @@ export default async function adminServicesRoutes(app: FastifyInstance) {
   });
 
   // POST /api/admin/services/categories
-  app.post('/services/categories', {
-    schema: { body: js(CategoryCreate) },
-  }, async (req, reply) => {
-    const body = req.body as z.infer<typeof CategoryCreate>;
-    const existing = await app.prisma.serviceCategory.findUnique({ where: { slug: body.slug } });
-    if (existing) {
-      reply.code(409).send({ error: { code: 'slug_taken', message: 'Slug уже используется' } });
-      return;
-    }
-    const created = await app.prisma.serviceCategory.create({
-      data: {
-        name: body.name,
-        slug: body.slug,
-        icon: body.icon,
-        description: body.description,
-        order: body.order,
-        isActive: body.isActive,
-      },
-    });
-    return {
-      category: {
-        id: created.id,
-        name: created.name,
-        slug: created.slug,
-        icon: created.icon,
-        description: created.description,
-        order: created.order,
-        isActive: created.isActive,
-      },
-    };
-  });
-
-  // PATCH /api/admin/services/categories/:id
-  app.patch<{ Params: { id: string } }>('/services/categories/:id', {
-    schema: { body: js(CategoryUpdate) },
-  }, async (req, reply) => {
-    const body = req.body as z.infer<typeof CategoryUpdate>;
-    if (body.slug) {
-      const conflict = await app.prisma.serviceCategory.findFirst({
-        where: { slug: body.slug, NOT: { id: req.params.id } },
-      });
-      if (conflict) {
+  app.post(
+    '/services/categories',
+    {
+      schema: { body: js(CategoryCreate) },
+    },
+    async (req, reply) => {
+      const body = req.body as z.infer<typeof CategoryCreate>;
+      const existing = await app.prisma.serviceCategory.findUnique({ where: { slug: body.slug } });
+      if (existing) {
         reply.code(409).send({ error: { code: 'slug_taken', message: 'Slug уже используется' } });
         return;
       }
-    }
-    const updated = await app.prisma.serviceCategory.update({
-      where: { id: req.params.id },
-      data: body,
-    });
-    return {
-      category: {
-        id: updated.id,
-        name: updated.name,
-        slug: updated.slug,
-        icon: updated.icon,
-        description: updated.description,
-        order: updated.order,
-        isActive: updated.isActive,
-      },
-    };
-  });
+      const created = await app.prisma.serviceCategory.create({
+        data: {
+          name: body.name,
+          slug: body.slug,
+          icon: body.icon,
+          description: body.description,
+          order: body.order,
+          isActive: body.isActive,
+        },
+      });
+      return {
+        category: {
+          id: created.id,
+          name: created.name,
+          slug: created.slug,
+          icon: created.icon,
+          description: created.description,
+          order: created.order,
+          isActive: created.isActive,
+        },
+      };
+    },
+  );
+
+  // PATCH /api/admin/services/categories/:id
+  app.patch<{ Params: { id: string } }>(
+    '/services/categories/:id',
+    {
+      schema: { body: js(CategoryUpdate) },
+    },
+    async (req, reply) => {
+      const body = req.body as z.infer<typeof CategoryUpdate>;
+      if (body.slug) {
+        const conflict = await app.prisma.serviceCategory.findFirst({
+          where: { slug: body.slug, NOT: { id: req.params.id } },
+        });
+        if (conflict) {
+          reply.code(409).send({ error: { code: 'slug_taken', message: 'Slug уже используется' } });
+          return;
+        }
+      }
+      const updated = await app.prisma.serviceCategory.update({
+        where: { id: req.params.id },
+        data: body,
+      });
+      return {
+        category: {
+          id: updated.id,
+          name: updated.name,
+          slug: updated.slug,
+          icon: updated.icon,
+          description: updated.description,
+          order: updated.order,
+          isActive: updated.isActive,
+        },
+      };
+    },
+  );
 
   // DELETE /api/admin/services/categories/:id
   app.delete<{ Params: { id: string } }>('/services/categories/:id', async (req, reply) => {
@@ -173,17 +186,21 @@ export default async function adminServicesRoutes(app: FastifyInstance) {
   });
 
   // POST /api/admin/services/categories/reorder
-  app.post('/services/categories/reorder', {
-    schema: { body: js(CategoryReorder) },
-  }, async (req) => {
-    const { orderedIds } = req.body as z.infer<typeof CategoryReorder>;
-    await app.prisma.$transaction(
-      orderedIds.map((id, index) =>
-        app.prisma.serviceCategory.update({ where: { id }, data: { order: index } }),
-      ),
-    );
-    return { ok: true };
-  });
+  app.post(
+    '/services/categories/reorder',
+    {
+      schema: { body: js(CategoryReorder) },
+    },
+    async (req) => {
+      const { orderedIds } = req.body as z.infer<typeof CategoryReorder>;
+      await app.prisma.$transaction(
+        orderedIds.map((id, index) =>
+          app.prisma.serviceCategory.update({ where: { id }, data: { order: index } }),
+        ),
+      );
+      return { ok: true };
+    },
+  );
 
   // ============================================================
   // SERVICES
@@ -225,58 +242,68 @@ export default async function adminServicesRoutes(app: FastifyInstance) {
   );
 
   // POST /api/admin/services
-  app.post('/services', {
-    schema: { body: js(ServiceCreate) },
-  }, async (req, reply) => {
-    const body = req.body as z.infer<typeof ServiceCreate>;
-    const cat = await app.prisma.serviceCategory.findUnique({ where: { id: body.categoryId } });
-    if (!cat) {
-      reply.code(400).send({ error: { code: 'invalid_category', message: 'Категория не найдена' } });
-      return;
-    }
-    const created = await app.prisma.service.create({
-      data: {
-        categoryId: body.categoryId,
-        name: body.name,
-        description: body.description ?? '',
-        priceFrom: body.priceFrom ?? null,
-        priceTo: body.priceTo ?? null,
-        durationMinutes: body.durationMinutes ?? null,
-        isPopular: body.isPopular,
-        isActive: body.isActive,
-        order: body.order,
-        externalId: body.externalId ?? null,
-      },
-    });
-    return { service: { id: created.id } };
-  });
+  app.post(
+    '/services',
+    {
+      schema: { body: js(ServiceCreate) },
+    },
+    async (req, reply) => {
+      const body = req.body as z.infer<typeof ServiceCreate>;
+      const cat = await app.prisma.serviceCategory.findUnique({ where: { id: body.categoryId } });
+      if (!cat) {
+        reply
+          .code(400)
+          .send({ error: { code: 'invalid_category', message: 'Категория не найдена' } });
+        return;
+      }
+      const created = await app.prisma.service.create({
+        data: {
+          categoryId: body.categoryId,
+          name: body.name,
+          description: body.description ?? '',
+          priceFrom: body.priceFrom ?? null,
+          priceTo: body.priceTo ?? null,
+          durationMinutes: body.durationMinutes ?? null,
+          isPopular: body.isPopular,
+          isActive: body.isActive,
+          order: body.order,
+          externalId: body.externalId ?? null,
+        },
+      });
+      return { service: { id: created.id } };
+    },
+  );
 
   // PATCH /api/admin/services/:id
-  app.patch<{ Params: { id: string } }>('/services/:id', {
-    schema: { body: js(ServiceUpdate) },
-  }, async (req, reply) => {
-    const body = req.body as z.infer<typeof ServiceUpdate>;
-    const existing = await app.prisma.service.findUnique({ where: { id: req.params.id } });
-    if (!existing) {
-      reply.code(404).send({ error: { code: 'not_found', message: 'Услуга не найдена' } });
-      return;
-    }
-    const updated = await app.prisma.service.update({
-      where: { id: req.params.id },
-      data: {
-        ...(body.name !== undefined ? { name: body.name } : {}),
-        ...(body.description !== undefined ? { description: body.description } : {}),
-        ...(body.priceFrom !== undefined ? { priceFrom: body.priceFrom } : {}),
-        ...(body.priceTo !== undefined ? { priceTo: body.priceTo } : {}),
-        ...(body.durationMinutes !== undefined ? { durationMinutes: body.durationMinutes } : {}),
-        ...(body.isPopular !== undefined ? { isPopular: body.isPopular } : {}),
-        ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
-        ...(body.order !== undefined ? { order: body.order } : {}),
-        ...(body.externalId !== undefined ? { externalId: body.externalId } : {}),
-      },
-    });
-    return { service: { id: updated.id } };
-  });
+  app.patch<{ Params: { id: string } }>(
+    '/services/:id',
+    {
+      schema: { body: js(ServiceUpdate) },
+    },
+    async (req, reply) => {
+      const body = req.body as z.infer<typeof ServiceUpdate>;
+      const existing = await app.prisma.service.findUnique({ where: { id: req.params.id } });
+      if (!existing) {
+        reply.code(404).send({ error: { code: 'not_found', message: 'Услуга не найдена' } });
+        return;
+      }
+      const updated = await app.prisma.service.update({
+        where: { id: req.params.id },
+        data: {
+          ...(body.name !== undefined ? { name: body.name } : {}),
+          ...(body.description !== undefined ? { description: body.description } : {}),
+          ...(body.priceFrom !== undefined ? { priceFrom: body.priceFrom } : {}),
+          ...(body.priceTo !== undefined ? { priceTo: body.priceTo } : {}),
+          ...(body.durationMinutes !== undefined ? { durationMinutes: body.durationMinutes } : {}),
+          ...(body.isPopular !== undefined ? { isPopular: body.isPopular } : {}),
+          ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+          ...(body.order !== undefined ? { order: body.order } : {}),
+          ...(body.externalId !== undefined ? { externalId: body.externalId } : {}),
+        },
+      });
+      return { service: { id: updated.id } };
+    },
+  );
 
   // DELETE /api/admin/services/:id
   app.delete<{ Params: { id: string } }>('/services/:id', async (req, reply) => {
@@ -290,15 +317,19 @@ export default async function adminServicesRoutes(app: FastifyInstance) {
   });
 
   // POST /api/admin/services/reorder
-  app.post('/services/reorder', {
-    schema: { body: js(ServiceReorder) },
-  }, async (req) => {
-    const { categoryId, orderedIds } = req.body as z.infer<typeof ServiceReorder>;
-    await app.prisma.$transaction(
-      orderedIds.map((id, index) =>
-        app.prisma.service.update({ where: { id }, data: { order: index, categoryId } }),
-      ),
-    );
-    return { ok: true };
-  });
+  app.post(
+    '/services/reorder',
+    {
+      schema: { body: js(ServiceReorder) },
+    },
+    async (req) => {
+      const { categoryId, orderedIds } = req.body as z.infer<typeof ServiceReorder>;
+      await app.prisma.$transaction(
+        orderedIds.map((id, index) =>
+          app.prisma.service.update({ where: { id }, data: { order: index, categoryId } }),
+        ),
+      );
+      return { ok: true };
+    },
+  );
 }
