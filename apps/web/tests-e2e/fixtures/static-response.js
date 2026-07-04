@@ -1,16 +1,13 @@
 /**
- * Mock API server — used by Playwright E2E tests to serve the public
- * endpoints (GET /api/settings, GET /api/blocks, GET /api/services).
+ * Mock API server — used by Playwright E2E tests.
  *
- * This avoids the need to spin up Postgres + the real API in CI.
- * Static dist is served by `vite preview` on :4173, mock on :4174.
+ * Public endpoints served from JSON fixtures; admin endpoints return
+ * a few static payloads so the admin pages render with realistic data
+ * for visual-audit screenshots. Auth endpoints always succeed so the
+ * login form can be exercised end-to-end.
  *
- * Endpoints implemented:
- *   GET /api/settings -> static siteSettings
- *   GET /api/blocks    -> 4 enabled blocks (hero/stats/advantages/cta-strip)
- *   GET /api/services  -> 2 categories x 2 services
- *
- * Anything else returns 501.
+ * Anything we don't explicitly handle returns 501 \u2014 better than a
+ * misleading success.
  */
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -23,8 +20,15 @@ const SETTINGS = JSON.parse(readFileSync(join(__dirname, 'site-settings.json'), 
 const BLOCKS = JSON.parse(readFileSync(join(__dirname, 'blocks.json'), 'utf8'));
 const SERVICES = JSON.parse(readFileSync(join(__dirname, 'services.json'), 'utf8'));
 
+const ADMIN_USER = {
+  id: 'admin-cuid',
+  email: 'support@molodost48.ru',
+  displayName: 'Администратор',
+  role: 'admin',
+};
+const SESSION_TOKEN = 'mock-session-' + Math.random().toString(36).slice(2);
+
 const server = http.createServer((req, res) => {
-  // Echo the request Origin (cannot use `*` when credentials include).
   const origin = req.headers.origin || '*';
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Vary', 'Origin');
@@ -36,6 +40,8 @@ const server = http.createServer((req, res) => {
     res.writeHead(204).end();
     return;
   }
+
+  // PUBLIC -----------------------------------------------------------
 
   if (req.method === 'GET' && req.url === '/api/settings') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -57,7 +63,6 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify(SERVICES[0]));
     return;
   }
-  // /media/* — return a tiny SVG so image src doesn't 404.
   if (req.method === 'GET' && req.url.startsWith('/media/')) {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#E11D48"/></svg>';
@@ -66,6 +71,78 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // AUTH (mock) ------------------------------------------------------
+
+  if (req.method === 'POST' && req.url === '/api/admin/auth/login') {
+    res.setHeader('Set-Cookie', `molodost48_session=${SESSION_TOKEN}; Path=/; HttpOnly`);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ user: ADMIN_USER }));
+    return;
+  }
+  if (req.method === 'GET' && req.url === '/api/admin/auth/me') {
+    // The mock always returns the user; the admin layout only checks that
+    // it got a 200.
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(ADMIN_USER));
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/api/admin/auth/logout') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true }));
+    return;
+  }
+
+  // ADMIN services --------------------------------------------------
+
+  if (req.method === 'GET' && req.url === '/api/admin/services/categories') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        categories: SERVICES.map((c, i) => ({
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          icon: c.icon,
+          description: c.description,
+          order: i,
+          isActive: true,
+          serviceCount: c.services.length,
+          createdAt: '2024-01-01T00:00:00Z',
+          updatedAt: '2024-01-01T00:00:00Z',
+        })),
+      }),
+    );
+    return;
+  }
+  if (req.method === 'GET' && req.url === '/api/admin/services') {
+    const flat = SERVICES.flatMap((c) =>
+      c.services.map((s) => ({
+        ...s,
+        category: { id: c.id, name: c.name, slug: c.slug },
+      })),
+    );
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ services: flat }));
+    return;
+  }
+
+  // ADMIN blocks ----------------------------------------------------
+
+  if (req.method === 'GET' && req.url === '/api/admin/blocks') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ blocks: BLOCKS }));
+    return;
+  }
+
+  // ADMIN site (settings) -------------------------------------------
+
+  if (req.method === 'GET' && req.url === '/api/admin/site') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(SETTINGS));
+    return;
+  }
+
+  // Anything else returns 501
   res.writeHead(501, { 'Content-Type': 'application/json' });
   res.end(
     JSON.stringify({

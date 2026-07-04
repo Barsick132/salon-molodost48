@@ -633,8 +633,8 @@ const heroImageUrl = computed(() => {
 .hero__title {
   font-family: var(--font-display);
   /* Bigger headline: editorial scale for the center mode. clamp()
-     keeps mobile (3rem) and desktop (6rem) both strong. */
-  font-size: clamp(3rem, 7.5vw, 6rem);
+     keeps mobile (3rem) and desktop (5rem) both strong. */
+  font-size: clamp(3rem, 7vw, 5rem);
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.04;
@@ -643,9 +643,9 @@ const heroImageUrl = computed(() => {
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5);
   text-wrap: balance;
   overflow-wrap: break-word;
-  /* Editorial: never let the headline overflow its column even if
-     the editor pastes something unexpectedly long. */
-  max-width: 100%;
+  /* Cap the line length so a long titleBefore + titleAccent pair stays
+     on two readable lines instead of breaking the word in half. */
+  max-width: 16ch;
 }
 /* Narrower, calmer title on left/right editorial modes. */
 .hero--h-left .hero__title,
@@ -681,6 +681,12 @@ const heroImageUrl = computed(() => {
   /* Brand name stands in upright roman — italic is reserved for the
      closing accent ("состояние"). One italic per headline. */
   font-style: normal;
+  /* Guarantee a visible gap between titleBefore and titleAccent.
+     `white-space: pre` on hero__title-sep is correct in theory but
+     some browsers collapse a single trailing/leading space when
+     adjacent spans change the font-style; an explicit margin makes
+     the gap visible on every render. */
+  margin-right: 0.35em;
 }
 .hero__title-accent {
   display: inline;
@@ -936,7 +942,7 @@ const heroImageUrl = computed(() => {
 
 /* ============ STATS ============ */
 .stats {
-  padding: 1rem 0 3rem;
+  padding: 1rem 0 2rem;
 }
 .stats-row {
   list-style: none;
@@ -973,7 +979,7 @@ const heroImageUrl = computed(() => {
 
 /* ============ ADVANTAGES (feature rows) ============ */
 .advantages {
-  padding: 5rem 0 3rem;
+  padding: 3rem 0 2rem;
 }
 .feature-list {
   display: flex;
@@ -1086,7 +1092,7 @@ const heroImageUrl = computed(() => {
 
 /* ============ SERVICES ============ */
 .services {
-  padding: 4rem 0 3rem;
+  padding: 3rem 0 2.5rem;
 }
 .services__inner {
   max-width: 880px;
@@ -1152,7 +1158,7 @@ const heroImageUrl = computed(() => {
 .service-row__name {
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.65rem;
   font-size: 1.1rem;
   font-weight: 500;
   color: var(--color-text-primary);
@@ -1160,11 +1166,24 @@ const heroImageUrl = computed(() => {
 .service-row__icon {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  background: rgba(225, 29, 72, 0.1);
-  font-size: 0.95rem;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: rgba(225, 29, 72, 0.14);
+  color: var(--color-accent);
+  border: 1px solid rgba(225, 29, 72, 0.25);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+  text-transform: lowercase;
+  /* Long keywords like "scissors" overflow the 30×30 chip — cap with
+     an ellipsis so the chip stays square. The full keyword is still
+     announced via aria-label on the parent article. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 30px;
 }
 .service-row__meta {
   font-size: 0.95rem;
@@ -1233,7 +1252,7 @@ const heroImageUrl = computed(() => {
 
 /* ============ CTA STRIP ============ */
 .cta-strip {
-  padding: 4rem 0 6rem;
+  padding: 2rem 0 5rem;
   position: relative;
 }
 .cta-strip__inner {
