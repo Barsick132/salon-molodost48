@@ -15,7 +15,12 @@ const menuOpen = ref(false);
 const isMobile = ref(false);
 
 function sync() {
-  isMobile.value = window.innerWidth < 900;
+  // 760 instead of 900 — brand + CTA + 2 nav links stretch beyond
+  // a 900-px tube on CTAs with long labels. Earlier 900 left the
+  // tablet breakpoint cluttered; 760 lines up with most nav links'
+  // natural breakpoint on a Russian-language site (where words are
+  // a few chars longer than English).
+  isMobile.value = window.innerWidth < 760;
   if (!isMobile.value) menuOpen.value = false;
 }
 
@@ -203,6 +208,21 @@ watch(
 }
 .nav-desktop a:hover {
   color: var(--color-accent);
+}
+@media (max-width: 1100px) {
+  /* On medium desktops tighten the gap so brand + 2 nav links +
+     CTA button + brand all fit on a 900-1280 px tube without
+     wrap or horizontal overflow. */
+  .nav-desktop {
+    gap: 1rem;
+    margin-left: 1rem;
+  }
+  .brand__text {
+    font-size: 1.4rem;
+  }
+  .site-header > .container {
+    gap: 0.75rem;
+  }
 }
 .spacer {
   flex: 1;

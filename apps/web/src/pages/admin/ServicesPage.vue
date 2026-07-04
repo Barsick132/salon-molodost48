@@ -1294,4 +1294,58 @@ function formatDuration(s: Service): string {
     grid-template-columns: 1fr;
   }
 }
+@media (max-width: 540px) {
+  /* On phones the toolbar stacks the filter row above the CTA so the
+     "Add" button doesn't get cramped on its own line. */
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+  }
+  .filters {
+    width: 100%;
+  }
+  .toolbar > .btn {
+    width: 100%;
+  }
+}
+@media (max-width: 700px) {
+  .visibility-card .vis-grid {
+    grid-template-columns: 1fr;
+    padding: 1rem;
+  }
+  .visibility-card .toggle-row {
+    padding: 0.75rem 0.85rem;
+  }
+  .visibility-card .toggle-row__label {
+    font-size: 0.85rem;
+  }
+  .visibility-card .toggle-row__label small {
+    font-size: 0.7rem;
+  }
+  .visibility-card .vis-warning {
+    margin: 0.5rem 1rem 1.25rem;
+  }
+}
+@media (max-width: 480px) {
+  /* On phones the remaining 4 columns still don't fit comfortably —
+     enable horizontal scroll on the table wrapper so prices / status /
+     actions stay accessible instead of being clipped. */
+  .data-table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+  .data-table thead {
+    display: table-header-group;
+  }
+  .data-row {
+    display: table-row;
+  }
+  .data-table th,
+  .data-row td {
+    white-space: normal;
+  }
+}
 </style>

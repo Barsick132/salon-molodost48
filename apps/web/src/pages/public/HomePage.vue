@@ -1347,4 +1347,47 @@ const heroImageUrl = computed(() => {
     border-top: none;
   }
 }
+
+/* Extra-narrow phones (≤420px — iPhone SE 1st gen, 320px windows).
+   Stacks the service-row contents vertically so the count + price
+   sit below the name instead of fighting for width with the icon
+   chip + name + price all on one line. */
+@media (max-width: 420px) {
+  .service-row {
+    grid-template-columns: 36px 1fr;
+    gap: 0.5rem;
+    row-gap: 0.25rem;
+  }
+  .service-row__meta {
+    grid-column: 2;
+    justify-self: start;
+    font-size: 0.85rem;
+  }
+  .hero__title {
+    /* The clamp floor (3rem) is too tall for 320px viewports — the
+       "Салон красоты" stretched to ~2 lines fit fine but the next
+       serif pair was clipping. Slightly smaller floor + larger line
+       buffer for clearance. */
+    font-size: clamp(2.4rem, 8vw, 5rem);
+    line-height: 1.08;
+  }
+  .hero__inner {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+  .hero__lead {
+    font-size: 0.95rem;
+  }
+  .section-title {
+    font-size: clamp(1.35rem, 5vw, 1.6rem);
+  }
+}
+@media (max-width: 360px) {
+  /* Below 360 we squeeze the section width padding to 0.5rem so the
+     4-category services block doesn't wrap every word. */
+  .container {
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+  }
+}
 </style>
