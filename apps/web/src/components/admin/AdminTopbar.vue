@@ -57,7 +57,9 @@ const auth = useAuthStore();
   font-weight: 700;
   padding-left: 0.25rem;
 }
-.grow { flex: 1; }
+.grow {
+  flex: 1;
+}
 .user {
   display: flex;
   align-items: center;
@@ -88,56 +90,25 @@ const auth = useAuthStore();
 }
 
 @media (max-width: 700px) {
-  .admin-topbar { padding: 0 0.75rem; }
-  .user__email { display: none; }
+  .admin-topbar {
+    padding: 0 0.75rem;
+  }
+  .user__email {
+    display: none;
+  }
 }
 @media (max-width: 380px) {
   /* Extra-small phones: tighter topbar so burger + logout both fit. */
-  .admin-topbar { height: 52px; gap: 0.4rem; }
-  .user { gap: 0.4rem; }
-  .user__logout { padding: 0.3rem 0.6rem; font-size: 0.78rem; }
-
-.brand-mini {
-  font-size: 1rem;
-  font-weight: 700;
-  padding-left: 0.25rem;
-}
-.burger {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  border: 1px solid var(--color-border);
-  color: var(--color-text-secondary);
-  display: grid;
-  place-items: center;
-}
-.burger:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
-.grow { flex: 1; }
-.user {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  font-size: 0.825rem;
-  color: var(--color-text-secondary);
-}
-.user__email {
-  max-width: 200px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.user__logout {
-  color: var(--color-accent);
-  font-size: 0.825rem;
-  background: transparent;
-  border: 1px solid transparent;
-  padding: 0.3rem 0.6rem;
-  border-radius: var(--radius-sm);
-}
-.user__logout:hover { background: rgba(225, 29, 72, 0.08); }
-
-@media (max-width: 700px) {
-  .user__email { display: none; }
+  .admin-topbar {
+    height: 52px;
+    gap: 0.4rem;
+  }
+  .user {
+    gap: 0.4rem;
+  }
+  .user__logout {
+    padding: 0.3rem 0.6rem;
+    font-size: 0.78rem;
+  }
 }
 </style>
