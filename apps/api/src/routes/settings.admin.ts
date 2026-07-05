@@ -14,7 +14,14 @@
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
-import { BrandDto, ContactDto, CtaDto, MapDto, VisibilityDto } from '@molodost/shared';
+import {
+  BrandDto,
+  ContactDto,
+  CtaDto,
+  MapDto,
+  VisibilityDto,
+  ServicesSectionDto,
+} from '@molodost/shared';
 
 function js(s: z.ZodType): unknown {
   return zodToJsonSchema(s, { target: 'jsonSchema7' });
@@ -22,8 +29,12 @@ function js(s: z.ZodType): unknown {
 
 // Re-export DTO schemas from shared for use inside this module.
 const Contact = ContactDto;
-const Map_ = MapDto;
+// Local alias for the Map DTO. (Inherting a name from a built-in like
+// `Map` would shadow it; the trailing underscore exists purely to
+// avoid that. We don't re-export it.)
+const MapSchema = MapDto;
 const Visibility = VisibilityDto;
+const ServicesSection = ServicesSectionDto;
 const Brand = BrandDto;
 const Cta = CtaDto;
 
@@ -98,10 +109,10 @@ const plugin: FastifyPluginAsync = async (app) => {
   app.put(
     '/site/map',
     {
-      schema: { body: js(Map_) },
+      schema: { body: js(MapSchema) },
     },
     async (req) => {
-      const patch = req.body as z.infer<typeof Map_>;
+      const patch = req.body as z.infer<typeof MapSchema>;
       const updated = await app.prisma.siteSettings.update({
         where: { id: 'singleton' },
         data: {
@@ -155,6 +166,36 @@ const plugin: FastifyPluginAsync = async (app) => {
       });
       await audit(app, req, 'site.brand.update', patch);
       return { ok: true };
+    },
+  );
+
+  // PUT services-section (heading copy for the landing-page preview)
+  app.put(
+    '/site/services-section',
+    {
+      schema: { body: js(ServicesSection) },
+    },
+    async (req) => {
+      const patch = req.body as z.infer<typeof ServicesSection>;
+      const updated = await app.prisma.siteSettings.update({
+        where: { id: 'singleton' },
+        data: {
+          ...(patch.subtitle !== undefined ? { servicesSectionSubtitle: patch.subtitle } : {}),
+          ...(patch.title !== undefined ? { servicesSectionTitle: patch.title } : {}),
+          ...(patch.description !== undefined
+            ? { servicesSectionDescription: patch.description }
+            : {}),
+        },
+      });
+      await audit(app, req, 'site.servicesSection.update', patch);
+      return {
+        ok: true,
+        servicesSection: {
+          subtitle: updated.servicesSectionSubtitle,
+          title: updated.servicesSectionTitle,
+          description: updated.servicesSectionDescription,
+        },
+      };
     },
   );
 

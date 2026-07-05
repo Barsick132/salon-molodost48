@@ -363,11 +363,12 @@ const heroImageUrl = computed(() => {
       >
         <div class="container services__inner">
           <div class="section-head section-head--center">
-            <div class="section-tag">Услуги</div>
-            <h2 class="section-title">Полный спектр.</h2>
-            <p class="section-lead">
-              От стрижки до комплексного ухода — всё в одном месте. Записывайтесь онлайн, выбирайте
-              мастера и удобное время.
+            <div class="section-tag">{{ site.settings.servicesSection.subtitle || 'Услуги' }}</div>
+            <h2 class="section-title">
+              {{ site.settings.servicesSection.title || 'Полный спектр.' }}
+            </h2>
+            <p v-if="site.settings.servicesSection.description" class="section-lead">
+              {{ site.settings.servicesSection.description }}
             </p>
           </div>
 

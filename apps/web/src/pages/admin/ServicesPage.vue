@@ -13,6 +13,8 @@
 import { ref, onMounted, computed } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
+import { useDialog } from '@/composables/useDialog';
+import { Field, Btn, Flash } from '@/components/ui';
 
 interface Category {
   id: string;
@@ -42,6 +44,7 @@ type Tab = 'services' | 'categories';
 const tab = ref<Tab>('services');
 
 const site = useSiteStore();
+const dialog = useDialog();
 
 // Visibility sub-form: edits the SiteSettings.pages object via
 // PUT /api/admin/site/visibility. Three flags:
@@ -117,6 +120,57 @@ const error = ref('');
 const filterCategoryId = ref<string>('');
 const showInactive = ref(false);
 
+// ====== Services-section heading copy (the "Услуги" preview on the
+// landing page). Pulled from /api/settings on mount, persisted via
+// PUT /api/admin/site/services-section. ============================
+const sectionForm = ref({
+  subtitle: '',
+  title: '',
+  description: '',
+});
+const sectionInitial = ref({
+  subtitle: '',
+  title: '',
+  description: '',
+});
+const sectionSaving = ref(false);
+const sectionMessage = ref<{ type: 'ok' | 'error'; text: string } | null>(null);
+
+const sectionDirty = computed(
+  () =>
+    sectionForm.value.subtitle !== sectionInitial.value.subtitle ||
+    sectionForm.value.title !== sectionInitial.value.title ||
+    sectionForm.value.description !== sectionInitial.value.description,
+);
+
+async function saveSection() {
+  if (sectionSaving.value) return;
+  sectionSaving.value = true;
+  sectionMessage.value = null;
+  try {
+    const r = await api<{
+      servicesSection: { subtitle: string; title: string; description: string };
+    }>('/admin/site/services-section', { method: 'PUT', body: sectionForm.value });
+    // Mirror into the Pinia store so the public landing page picks
+    // up the change without waiting for a full /api/settings refetch.
+    site.settings.servicesSection = r.servicesSection;
+    Object.assign(sectionInitial.value, r.servicesSection);
+    sectionMessage.value = { type: 'ok', text: 'Заголовок блока сохранён' };
+  } catch (e) {
+    sectionMessage.value = {
+      type: 'error',
+      text: e instanceof ApiError ? e.message : 'Не удалось сохранить',
+    };
+  } finally {
+    sectionSaving.value = false;
+    setTimeout(() => {
+      if (sectionMessage.value?.text === 'Заголовок блока сохранён') {
+        sectionMessage.value = null;
+      }
+    }, 5000);
+  }
+}
+
 // ====== Modal (create/edit service) ======
 const editingService = ref<Partial<Service> | null>(null);
 const editingSaving = ref(false);
@@ -174,12 +228,21 @@ async function saveService() {
 }
 
 async function deleteService(svc: Service) {
-  if (!confirm(`Удалить «${svc.name}»?`)) return;
+  const ok = await dialog.confirm({
+    title: 'Удалить услугу?',
+    message: `«${svc.name}» будет удалена без возможности восстановления.`,
+    confirmLabel: 'Удалить',
+    variant: 'danger',
+  });
+  if (!ok) return;
   try {
     await api(`/admin/services/${svc.id}`, { method: 'DELETE' });
     await loadServices();
   } catch (e) {
-    alert(e instanceof ApiError ? e.message : 'Не удалось удалить');
+    void dialog.alert({
+      title: 'Не удалось удалить',
+      message: e instanceof ApiError ? e.message : 'Неизвестная ошибка',
+    });
   }
 }
 
@@ -191,7 +254,10 @@ async function toggleServiceActive(svc: Service) {
     });
     svc.isActive = !svc.isActive;
   } catch (e) {
-    alert(e instanceof ApiError ? e.message : 'Не удалось обновить');
+    void dialog.alert({
+      title: 'Не удалось обновить',
+      message: e instanceof ApiError ? e.message : 'Неизвестная ошибка',
+    });
   }
 }
 
@@ -268,22 +334,34 @@ async function toggleCategoryActive(cat: Category) {
     cat.isActive = !cat.isActive;
     if (!cat.isActive) filterCategoryId.value = '';
   } catch (e) {
-    alert(e instanceof ApiError ? e.message : 'Не удалось обновить');
+    void dialog.alert({
+      title: 'Не удалось обновить',
+      message: e instanceof ApiError ? e.message : 'Неизвестная ошибка',
+    });
   }
 }
 
 async function deleteCategory(cat: Category) {
-  const msg =
+  const message =
     cat.serviceCount > 0
       ? `Удалить категорию «${cat.name}» и ${cat.serviceCount} услуг в ней?`
       : `Удалить категорию «${cat.name}»?`;
-  if (!confirm(msg)) return;
+  const ok = await dialog.confirm({
+    title: 'Удалить категорию?',
+    message,
+    confirmLabel: 'Удалить',
+    variant: 'danger',
+  });
+  if (!ok) return;
   try {
     await api(`/admin/services/categories/${cat.id}`, { method: 'DELETE' });
     await loadCategories();
     await loadServices();
   } catch (e) {
-    alert(e instanceof ApiError ? e.message : 'Не удалось удалить');
+    void dialog.alert({
+      title: 'Не удалось удалить',
+      message: e instanceof ApiError ? e.message : 'Неизвестная ошибка',
+    });
   }
 }
 
@@ -356,6 +434,12 @@ onMounted(async () => {
   visibility.value.servicesInNavEnabled = site.settings.pages.servicesInNavEnabled;
   visibility.value.homeServicesSectionEnabled = site.settings.pages.homeServicesSectionEnabled;
   Object.assign(visibilityInitial.value, visibility.value);
+
+  // Seed the section-heading form from the same /api/settings payload.
+  sectionForm.value.subtitle = site.settings.servicesSection.subtitle ?? '';
+  sectionForm.value.title = site.settings.servicesSection.title ?? '';
+  sectionForm.value.description = site.settings.servicesSection.description ?? '';
+  Object.assign(sectionInitial.value, sectionForm.value);
 
   await Promise.all([loadCategories(), loadServices()]);
   loading.value = false;
@@ -489,6 +573,47 @@ function formatDuration(s: Service): string {
         ⚠️ Модуль «Услуги» отключён. Публичная страница <code>/services</code> отдаёт 404, ссылка в
         навигации и секция на главной скрыты.
       </p>
+    </section>
+
+    <!-- ====== Заголовок блока в лендинге ====== -->
+    <section class="card" data-test="services-section-card">
+      <header class="card__head">
+        <div>
+          <h2>Заголовок блока в лендинге</h2>
+          <p>
+            Тексты превью «Услуги» на главной странице. Этот же блок виден посетителю, но в админке
+            редактируется здесь — рядом с данными услуг, к которым он относится.
+          </p>
+        </div>
+        <Btn
+          variant="primary"
+          :loading="sectionSaving"
+          :disabled="!sectionDirty"
+          @click="saveSection"
+        >
+          {{ sectionSaving ? 'Сохраняем…' : 'Сохранить' }}
+        </Btn>
+      </header>
+      <Flash v-if="sectionMessage" :type="sectionMessage.type">
+        {{ sectionMessage.text }}
+      </Flash>
+
+      <div class="grid">
+        <Field label="Подзаголовок (над заголовком)">
+          <input v-model="sectionForm.subtitle" class="field__input" placeholder="Услуги" />
+        </Field>
+        <Field label="Заголовок">
+          <input v-model="sectionForm.title" class="field__input" placeholder="Полный спектр." />
+        </Field>
+        <Field label="Описание" class="field--full">
+          <textarea
+            v-model="sectionForm.description"
+            class="field__input"
+            rows="2"
+            placeholder="От стрижки до комплексного ухода — всё в одном месте…"
+          />
+        </Field>
+      </div>
     </section>
 
     <div v-if="error" class="alert alert--error">{{ error }}</div>

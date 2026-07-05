@@ -71,6 +71,21 @@ export const VisibilityDto = z.object({
 });
 export type VisibilityDto = z.infer<typeof VisibilityDto>;
 
+/**
+ * Services-section heading copy for the landing page preview.
+ *
+ * The block lives on the public home page (between the advantages
+ * and the stats / CTA strip) and shows a short list of categories
+ * pulled from the live /api/services response. The operator can
+ * edit the heading trio from the admin "Услуги и цены" page.
+ */
+export const ServicesSectionDto = z.object({
+  subtitle: z.string().max(200).optional(),
+  title: z.string().max(200).optional(),
+  description: z.string().max(800).optional(),
+});
+export type ServicesSectionDto = z.infer<typeof ServicesSectionDto>;
+
 /** Brand identity + SEO defaults + accent colour. */
 export const BrandDto = z.object({
   brandName: z.string().max(120).optional(),
@@ -129,4 +144,10 @@ export const DEFAULT_SITE_SETTINGS = {
   servicesPageEnabled: true,
   homeServicesSectionEnabled: true,
   servicesInNavEnabled: true,
+  servicesSection: {
+    subtitle: 'Услуги',
+    title: 'Полный спектр.',
+    description:
+      'От стрижки до комплексного ухода — всё в одном месте. Записывайтесь онлайн, выбирайте мастера и удобное время.',
+  },
 } as const;

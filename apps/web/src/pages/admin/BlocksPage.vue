@@ -19,6 +19,7 @@
  */
 import { ref, computed, onMounted } from 'vue';
 import { api, ApiError } from '@/api/client';
+import { useDialog } from '@/composables/useDialog';
 import {
   useBlocksStore,
   type BlockBase,
@@ -32,6 +33,7 @@ import {
 import { Field } from '@/components/ui';
 
 const store = useBlocksStore();
+const dialog = useDialog();
 const message = ref<{ type: 'ok' | 'error'; text: string } | null>(null);
 
 const editing = ref<null | { kind: 'existing'; block: BlockBase } | { kind: 'new' }>(null);
@@ -96,7 +98,10 @@ async function uploadHeroImage() {
       const data = (await res.json()) as { url: string };
       heroForm.value.imageUrl = data.url;
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'upload failed');
+      void dialog.alert({
+        title: 'Не удалось загрузить изображение',
+        message: e instanceof Error ? e.message : 'upload failed',
+      });
     } finally {
       heroImageUploading.value = false;
     }
@@ -153,7 +158,13 @@ async function toggleEnabled(b: BlockBase) {
 }
 
 async function deleteBlock(b: BlockBase) {
-  if (!confirm(`Удалить блок «${TYPE_LABEL[b.type]}»?`)) return;
+  const ok = await dialog.confirm({
+    title: 'Удалить блок?',
+    message: `Блок «${TYPE_LABEL[b.type]}» будет удалён без возможности восстановления.`,
+    confirmLabel: 'Удалить',
+    variant: 'danger',
+  });
+  if (!ok) return;
   try {
     await api(`/admin/blocks/${b.id}`, { method: 'DELETE' });
     await store.fetchAdmin();
@@ -242,10 +253,14 @@ async function save() {
 }
 
 async function resetDefaults() {
-  if (
-    !confirm('Удалить все блоки и пересоздать дефолтные 4 блока? Текущие изменения будут потеряны.')
-  )
-    return;
+  const ok = await dialog.confirm({
+    title: 'Сбросить все блоки?',
+    message:
+      'Все текущие блоки будут удалены и заменены дефолтным набором из 4 блоков. Изменения нельзя отменить.',
+    confirmLabel: 'Сбросить',
+    variant: 'danger',
+  });
+  if (!ok) return;
   try {
     await api('/admin/blocks/reset-defaults', { method: 'POST' });
     await store.fetchAdmin();

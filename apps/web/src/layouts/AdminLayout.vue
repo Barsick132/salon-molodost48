@@ -10,12 +10,15 @@ import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { RouterView, useRoute } from 'vue-router';
 import AdminSidebar from '@/components/admin/AdminSidebar.vue';
 import AdminTopbar from '@/components/admin/AdminTopbar.vue';
+import { ConfirmDialog } from '@/components/ui';
 
 const drawerOpen = ref(false);
 const isMobile = ref(false);
 const route = useRoute();
 
-function closeDrawer() { drawerOpen.value = false; }
+function closeDrawer() {
+  drawerOpen.value = false;
+}
 
 function updateLayout() {
   isMobile.value = window.innerWidth < 900;
@@ -28,9 +31,12 @@ onMounted(() => {
 });
 onUnmounted(() => window.removeEventListener('resize', updateLayout));
 
-watch(() => route.fullPath, () => {
-  drawerOpen.value = false;
-});
+watch(
+  () => route.fullPath,
+  () => {
+    drawerOpen.value = false;
+  },
+);
 </script>
 
 <template>
@@ -58,6 +64,8 @@ watch(() => route.fullPath, () => {
         </div>
       </Transition>
     </Teleport>
+    <!-- Global confirm / alert dialog (driven by useDialog()). -->
+    <ConfirmDialog />
   </div>
 </template>
 
@@ -132,15 +140,25 @@ watch(() => route.fullPath, () => {
   font-size: 0.95rem;
   z-index: 2;
 }
-.drawer-close:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
+.drawer-close:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text-primary);
+}
 
-.drawer-enter-active, .drawer-leave-active {
+.drawer-enter-active,
+.drawer-leave-active {
   transition: opacity 0.18s ease;
 }
 .drawer-enter-active .drawer,
 .drawer-leave-active .drawer {
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.drawer-enter-from, .drawer-leave-to { opacity: 0; }
-.drawer-enter-from .drawer, .drawer-leave-to .drawer { transform: translateX(-100%); }
+.drawer-enter-from,
+.drawer-leave-to {
+  opacity: 0;
+}
+.drawer-enter-from .drawer,
+.drawer-leave-to .drawer {
+  transform: translateX(-100%);
+}
 </style>

@@ -29,7 +29,15 @@ function seedSite(servicesEnabled: boolean) {
   const partial: Partial<SiteSettings> = {
     loaded: true,
     brand: { name: 'Молодость', tagline: '' },
-    contact: { address: '', phones: [], email: '', workingHours: '', socials: {} },
+    contact: {
+      address: '',
+      phones: [],
+      servicesPhone: '',
+      email: '',
+      workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
+      workingHoursDisplay: '',
+      socials: {},
+    },
     map: { provider: 'yandex', iframeUrl: null, zoom: 15, hidden: false },
     cta: {
       label: 'L',
@@ -44,6 +52,7 @@ function seedSite(servicesEnabled: boolean) {
       servicesInNavEnabled: true,
       homeServicesSectionEnabled: true,
     },
+    servicesSection: { subtitle: 'Услуги', title: 'Полный спектр.', description: '' },
     seo: { title: '', description: '' },
     accentColor: '#E11D48',
     logoUrl: null,

@@ -42,6 +42,15 @@ model SiteSettings {
   workingHours    Json   @default("{\"mode\":\"daily\",\"daily\":{\"start\":\"10:00\",\"end\":\"20:00\"}}")
   socials          Json   @default("{}")
 
+  // ----- Services section heading on the landing page -----
+  // Optional override for the "Услуги" preview block on HomePage.
+  // Empty string = the public site falls back to the hard-coded
+  // default in HomePage.vue so an unsaved admin still sees the
+  // original copy.
+  servicesSectionSubtitle   String @default("")
+  servicesSectionTitle      String @default("")
+  servicesSectionDescription String @default("")
+
   // ----- Map / location -----
   // mapProvider: "yandex" (default — iframe generator by address) | "custom" | "hidden"
   mapProvider  String  @default("yandex")

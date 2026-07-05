@@ -52,7 +52,8 @@ describe('web/stores/site — useSiteStore', () => {
         address: 'г. Липецк',
         phones: ['+7 (904) 000-00-00'],
         email: 'a@b.co',
-        workingHours: 'пн-пт 10:00–20:00',
+        workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
+        workingHoursDisplay: 'Ежедневно 10:00–20:00',
         socials: { vk: 'https://vk.com/x' },
       },
       map: { provider: 'yandex', iframeUrl: null, zoom: 17, hidden: false },
@@ -69,6 +70,7 @@ describe('web/stores/site — useSiteStore', () => {
         homeServicesSectionEnabled: true,
         servicesInNavEnabled: true,
       },
+      servicesSection: { subtitle: 'Услуги', title: 'Полный спектр.', description: '' },
       seo: { title: 'Title', description: 'Desc' },
       accentColor: '#E11D48',
       logoUrl: '/media/logo.svg',
@@ -90,7 +92,15 @@ describe('web/stores/site — useSiteStore', () => {
   it('does not re-fetch when already loaded (unless force=true)', async () => {
     mockedApi.mockResolvedValueOnce({
       brand: { name: 'X', tagline: 'Y' },
-      contact: { address: '', phones: [], email: '', workingHours: '', socials: {} },
+      contact: {
+        address: '',
+        phones: [],
+        servicesPhone: '',
+        email: '',
+        workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
+        workingHoursDisplay: '',
+        socials: {},
+      },
       map: { provider: 'yandex', iframeUrl: null, zoom: 15, hidden: false },
       cta: {
         label: 'L',
@@ -105,6 +115,7 @@ describe('web/stores/site — useSiteStore', () => {
         homeServicesSectionEnabled: true,
         servicesInNavEnabled: true,
       },
+      servicesSection: { subtitle: 'Услуги', title: 'Полный спектр.', description: '' },
       seo: { title: '', description: '' },
       accentColor: '#000000',
       logoUrl: null,
@@ -120,7 +131,15 @@ describe('web/stores/site — useSiteStore', () => {
   it('re-fetches when force=true is passed', async () => {
     mockedApi.mockResolvedValue({
       brand: { name: 'X', tagline: 'Y' },
-      contact: { address: '', phones: [], email: '', workingHours: '', socials: {} },
+      contact: {
+        address: '',
+        phones: [],
+        servicesPhone: '',
+        email: '',
+        workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
+        workingHoursDisplay: '',
+        socials: {},
+      },
       map: { provider: 'yandex', iframeUrl: null, zoom: 15, hidden: false },
       cta: {
         label: 'L',
@@ -135,6 +154,7 @@ describe('web/stores/site — useSiteStore', () => {
         homeServicesSectionEnabled: true,
         servicesInNavEnabled: true,
       },
+      servicesSection: { subtitle: 'Услуги', title: 'Полный спектр.', description: '' },
       seo: { title: '', description: '' },
       accentColor: '#000000',
       logoUrl: null,

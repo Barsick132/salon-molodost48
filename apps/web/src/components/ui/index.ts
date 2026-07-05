@@ -11,3 +11,4 @@ export { default as IconBtn } from './IconBtn.vue';
 export { default as ImageUploader } from './ImageUploader.vue';
 export { default as Radio } from './Radio.vue';
 export { default as Checkbox } from './Checkbox.vue';
+export { default as ConfirmDialog } from './ConfirmDialog.vue';

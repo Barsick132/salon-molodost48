@@ -24,6 +24,7 @@ import {
   DEFAULT_ADDRESS,
   DEFAULT_WORKING_HOURS,
   type WorkingHours,
+  type ServicesSectionDto,
 } from '@molodost/shared';
 import { applyAccentColor } from '@/utils/accent';
 
@@ -72,6 +73,7 @@ export interface SiteSettings {
   map: SiteMap;
   cta: SiteCta;
   pages: SiteVisibility;
+  servicesSection: ServicesSectionDto;
   seo: { title: string; description: string };
   accentColor: string;
   logoUrl: string | null;
@@ -114,6 +116,14 @@ const DEFAULTS: SiteSettings = {
     servicesEnabled: true,
     homeServicesSectionEnabled: true,
     servicesInNavEnabled: true,
+  },
+  // Landing-page "Услуги" preview heading copy. The defaults are the
+  // canonical copy that the operator used to hard-code in HomePage.
+  servicesSection: {
+    subtitle: 'Услуги',
+    title: 'Полный спектр.',
+    description:
+      'От стрижки до комплексного ухода — всё в одном месте. Записывайтесь онлайн, выбирайте мастера и удобное время.',
   },
   seo: { title: '', description: '' },
   accentColor: DEFAULT_ACCENT_COLOR,

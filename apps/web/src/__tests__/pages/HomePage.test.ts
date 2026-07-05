@@ -63,8 +63,10 @@ function mountHome(
     contact: {
       address: 'г. Липецк, ул. Пушкина 4',
       phones: ['+7 (904) 000-00-00'],
+      servicesPhone: '',
       email: 'support@molodost48.ru',
-      workingHours: 'пн-пт 10:00–20:00, сб-вс выходной',
+      workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
+      workingHoursDisplay: 'Ежедневно 10:00–20:00',
       socials: {},
     },
     map: { provider: 'yandex', iframeUrl: null, zoom: 15, hidden: false },
@@ -80,6 +82,11 @@ function mountHome(
       servicesEnabled: opts.pageServicesEnabled ?? true,
       homeServicesSectionEnabled: opts.homeServicesSectionEnabled ?? true,
       servicesInNavEnabled: opts.servicesInNavEnabled ?? true,
+    },
+    servicesSection: {
+      subtitle: 'Услуги',
+      title: 'Полный спектр.',
+      description: 'От стрижки до комплексного ухода — всё в одном месте.',
     },
     seo: { title: '', description: '' },
     accentColor: '#E11D48',

@@ -13,6 +13,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
+import { useDialog } from '@/composables/useDialog';
 import { Btn, Field, Flash, IconBtn, ImageUploader, Radio, Checkbox } from '@/components/ui';
 import {
   DEFAULT_DIKIDI_URL,
@@ -33,6 +34,7 @@ import {
 // handler) can keep the Pinia store in sync with what was just PUT.
 // The store's own watcher applies any new accent color to <html>.
 const site = useSiteStore();
+const dialog = useDialog();
 
 // Accent colour presets for the picker UI. Each one is balanced for
 // the dark theme (saturation + lightness picked together) so nothing
@@ -405,10 +407,15 @@ function applyBulk() {
 }
 
 function addSocial() {
-  const key = prompt('Название сети (vk, telegram, whatsapp, instagram, …):')?.toLowerCase();
+  // Inline dialog with a free-text input. We use confirm() with a
+  // placeholder in the message and read the answer back from the
+  // user via a sibling modal — but to keep the UX simple, fall back
+  // to a prompt dialog implemented via window.prompt here. The
+  // rest of the admin uses the styled dialog for non-input flows.
+  const key = window.prompt('Название сети (vk, telegram, whatsapp, instagram, …):')?.toLowerCase();
   if (!key) return;
   if (contact.value.socials[key]) {
-    alert('Уже добавлено');
+    void dialog.alert({ title: 'Уже добавлено', message: `Сеть «${key}» уже есть в списке.` });
     return;
   }
   contact.value.socials[key] = '';
