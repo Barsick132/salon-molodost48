@@ -19,7 +19,17 @@
  */
 import { ref, computed, onMounted } from 'vue';
 import { api, ApiError } from '@/api/client';
-import { useBlocksStore, type BlockBase, type BlockType, type HeroPayload, type StatItem, type AdvantageItem, type CtaStripPayload } from '@/stores/blocks';
+import {
+  useBlocksStore,
+  type BlockBase,
+  type BlockType,
+  type HeroPayload,
+  type StatItem,
+  type AdvantageItem,
+  type CtaStripPayload,
+  type AdvantagesPayload,
+} from '@/stores/blocks';
+import { Field } from '@/components/ui';
 
 const store = useBlocksStore();
 const message = ref<{ type: 'ok' | 'error'; text: string } | null>(null);
@@ -33,6 +43,15 @@ const newType = ref<BlockType>('hero');
 const heroForm = ref<HeroPayload>(emptyHero());
 const statsForm = ref<StatItem[]>([]);
 const advForm = ref<AdvantageItem[]>([]);
+// Section-level copy for the advantages block (title / subtitle /
+// description). These mirror the same trio the services section
+// uses; they're optional so the existing blocks (which only carry
+// `items`) keep working without an admin round-trip.
+const advMetaForm = ref<{ title: string; subtitle: string; description: string }>({
+  title: '',
+  subtitle: '',
+  description: '',
+});
 const ctaForm = ref<CtaStripPayload>(emptyCta());
 
 function emptyHero(): HeroPayload {
@@ -68,9 +87,13 @@ async function uploadHeroImage() {
     try {
       const fd = new FormData();
       fd.append('file', f);
-      const res = await fetch('/api/admin/media', { method: 'POST', body: fd, credentials: 'include' });
+      const res = await fetch('/api/admin/media', {
+        method: 'POST',
+        body: fd,
+        credentials: 'include',
+      });
       if (!res.ok) throw new Error(await res.text());
-      const data = await res.json() as { url: string };
+      const data = (await res.json()) as { url: string };
       heroForm.value.imageUrl = data.url;
     } catch (e) {
       alert(e instanceof Error ? e.message : 'upload failed');
@@ -152,6 +175,7 @@ function openCreate() {
   heroForm.value = emptyHero();
   statsForm.value = [{ value: '', label: '' }];
   advForm.value = [{ icon: '', title: '', description: '' }];
+  advMetaForm.value = { title: '', subtitle: '', description: '' };
   ctaForm.value = emptyCta();
 }
 function closeEdit() {
@@ -163,12 +187,15 @@ function populateForm(b: BlockBase) {
   else if (b.type === 'stats') {
     const items = b.payload.items;
     statsForm.value = Array.isArray(items) ? items.map((x) => ({ ...x })) : [];
-  }
-  else if (b.type === 'advantages') {
+  } else if (b.type === 'advantages') {
     const items = b.payload.items;
     advForm.value = Array.isArray(items) ? items.map((x) => ({ ...x })) : [];
-  }
-  else if (b.type === 'cta-strip') ctaForm.value = { ...emptyCta(), ...b.payload };
+    advMetaForm.value = {
+      title: b.payload.title ?? '',
+      subtitle: b.payload.subtitle ?? '',
+      description: b.payload.description ?? '',
+    };
+  } else if (b.type === 'cta-strip') ctaForm.value = { ...emptyCta(), ...b.payload };
 }
 
 function buildPayload(type: BlockType) {
@@ -177,7 +204,12 @@ function buildPayload(type: BlockType) {
     return { items: statsForm.value.filter((s) => s.value || s.label) };
   }
   if (type === 'advantages') {
-    return { items: advForm.value.filter((a) => a.title || a.description || a.icon) };
+    return {
+      title: advMetaForm.value.title,
+      subtitle: advMetaForm.value.subtitle,
+      description: advMetaForm.value.description,
+      items: advForm.value.filter((a) => a.title || a.description || a.icon),
+    };
   }
   return { ...ctaForm.value };
 }
@@ -210,7 +242,10 @@ async function save() {
 }
 
 async function resetDefaults() {
-  if (!confirm('Удалить все блоки и пересоздать дефолтные 4 блока? Текущие изменения будут потеряны.')) return;
+  if (
+    !confirm('Удалить все блоки и пересоздать дефолтные 4 блока? Текущие изменения будут потеряны.')
+  )
+    return;
   try {
     await api('/admin/blocks/reset-defaults', { method: 'POST' });
     await store.fetchAdmin();
@@ -220,10 +255,18 @@ async function resetDefaults() {
   }
 }
 
-function addStatRow() { statsForm.value.push({ value: '', label: '' }); }
-function removeStatRow(i: number) { statsForm.value.splice(i, 1); }
-function addAdvRow() { advForm.value.push({ icon: '', title: '', description: '' }); }
-function removeAdvRow(i: number) { advForm.value.splice(i, 1); }
+function addStatRow() {
+  statsForm.value.push({ value: '', label: '' });
+}
+function removeStatRow(i: number) {
+  statsForm.value.splice(i, 1);
+}
+function addAdvRow() {
+  advForm.value.push({ icon: '', title: '', description: '' });
+}
+function removeAdvRow(i: number) {
+  advForm.value.splice(i, 1);
+}
 
 const summary = (b: BlockBase): string => {
   if (b.type === 'hero') return b.payload.title || '— без заголовка —';
@@ -242,8 +285,8 @@ onMounted(store.fetchAdmin);
       <div>
         <h1>Блоки лендинга</h1>
         <p class="page-sub">
-          {{ sortedBlocks.length }} блок{{ sortedBlocks.length === 1 ? '' : 'ов' }} ·
-          меняйте порядок, текст, иконки и состав
+          {{ sortedBlocks.length }} блок{{ sortedBlocks.length === 1 ? '' : 'ов' }} · меняйте
+          порядок, текст, иконки и состав
         </p>
       </div>
       <div class="page-actions">
@@ -259,10 +302,17 @@ onMounted(store.fetchAdmin);
     </div>
 
     <ul v-else class="block-list">
-      <li v-for="(b, idx) in sortedBlocks" :key="b.id" class="block-row" :class="{ 'block-row--off': !b.enabled }">
+      <li
+        v-for="(b, idx) in sortedBlocks"
+        :key="b.id"
+        class="block-row"
+        :class="{ 'block-row--off': !b.enabled }"
+      >
         <div class="block-row__order">
           <button :disabled="idx === 0" @click="moveUp(b)" title="Выше">↑</button>
-          <button :disabled="idx === sortedBlocks.length - 1" @click="moveDown(b)" title="Ниже">↓</button>
+          <button :disabled="idx === sortedBlocks.length - 1" @click="moveDown(b)" title="Ниже">
+            ↓
+          </button>
         </div>
         <div class="block-row__main">
           <div class="block-row__title">
@@ -275,9 +325,13 @@ onMounted(store.fetchAdmin);
             :class="['status-toggle', b.enabled ? 'status-toggle--on' : 'status-toggle--off']"
             @click="toggleEnabled(b)"
             :title="b.enabled ? 'Скрыть' : 'Показать'"
-          >{{ b.enabled ? '●' : '○' }}</button>
+          >
+            {{ b.enabled ? '●' : '○' }}
+          </button>
           <button class="btn btn--ghost" @click="openEdit(b)">Изменить</button>
-          <button class="icon-btn icon-btn--danger" @click="deleteBlock(b)" title="Удалить">✕</button>
+          <button class="icon-btn icon-btn--danger" @click="deleteBlock(b)" title="Удалить">
+            ✕
+          </button>
         </div>
       </li>
     </ul>
@@ -301,12 +355,16 @@ onMounted(store.fetchAdmin);
               <label v-if="editing.kind === 'new'" class="field">
                 <span class="field__label">Тип блока</span>
                 <select v-model="newType" class="field__input">
-                  <option v-for="(label, key) in TYPE_LABEL" :key="key" :value="key">{{ label }}</option>
+                  <option v-for="(label, key) in TYPE_LABEL" :key="key" :value="key">
+                    {{ label }}
+                  </option>
                 </select>
               </label>
 
               <!-- HERO -->
-              <template v-if="(editing.kind === 'existing' ? editing.block.type : newType) === 'hero'">
+              <template
+                v-if="(editing.kind === 'existing' ? editing.block.type : newType) === 'hero'"
+              >
                 <label class="field">
                   <span class="field__label">Картинка-обложка (full-bleed на всю ширину)</span>
                   <div class="image-uploader">
@@ -315,10 +373,22 @@ onMounted(store.fetchAdmin);
                       <span v-else class="image-uploader__placeholder">не выбрана</span>
                     </div>
                     <div class="image-uploader__actions">
-                      <button type="button" class="btn" :disabled="heroImageUploading" @click="uploadHeroImage">
+                      <button
+                        type="button"
+                        class="btn"
+                        :disabled="heroImageUploading"
+                        @click="uploadHeroImage"
+                      >
                         {{ heroImageUploading ? 'Загружаем…' : 'Загрузить' }}
                       </button>
-                      <button v-if="heroForm.imageUrl" type="button" class="btn btn--ghost" @click="heroForm.imageUrl = ''">Удалить</button>
+                      <button
+                        v-if="heroForm.imageUrl"
+                        type="button"
+                        class="btn btn--ghost"
+                        @click="heroForm.imageUrl = ''"
+                      >
+                        Удалить
+                      </button>
                     </div>
                   </div>
                 </label>
@@ -366,11 +436,19 @@ onMounted(store.fetchAdmin);
                 <div class="row row--3">
                   <label class="field">
                     <span class="field__label">Заголовок — часть 1</span>
-                    <input v-model="heroForm.titleBefore" class="field__input" placeholder="Красота — это ритуал" />
+                    <input
+                      v-model="heroForm.titleBefore"
+                      class="field__input"
+                      placeholder="Красота — это ритуал"
+                    />
                   </label>
                   <label class="field">
                     <span class="field__label">Заголовок — акцент</span>
-                    <input v-model="heroForm.titleAccent" class="field__input" placeholder="заботы о себе" />
+                    <input
+                      v-model="heroForm.titleAccent"
+                      class="field__input"
+                      placeholder="заботы о себе"
+                    />
                     <span class="field__hint">отображается italic + красным градиентом</span>
                   </label>
                 </div>
@@ -380,7 +458,8 @@ onMounted(store.fetchAdmin);
                   <textarea v-model="heroForm.lead" class="field__input" rows="2" />
                 </label>
                 <p class="field__hint">
-                  Кнопка «Записаться» настраивается глобально — раздел «Кнопка „Записаться онлайн“» в Настройках.
+                  Кнопка «Записаться» настраивается глобально — раздел «Кнопка „Записаться онлайн“»
+                  в Настройках.
                 </p>
                 <div class="row">
                   <label class="field">
@@ -395,38 +474,84 @@ onMounted(store.fetchAdmin);
               </template>
 
               <!-- STATS -->
-              <template v-else-if="(editing.kind === 'existing' ? editing.block.type : newType) === 'stats'">
+              <template
+                v-else-if="(editing.kind === 'existing' ? editing.block.type : newType) === 'stats'"
+              >
                 <div class="repeater">
                   <div v-for="(s, i) in statsForm" :key="i" class="repeater__row">
                     <input v-model="s.value" class="field__input" placeholder="12+" />
                     <input v-model="s.label" class="field__input" placeholder="лет на рынке" />
-                    <button type="button" class="icon-btn icon-btn--danger" @click="removeStatRow(i)">✕</button>
+                    <button
+                      type="button"
+                      class="icon-btn icon-btn--danger"
+                      @click="removeStatRow(i)"
+                    >
+                      ✕
+                    </button>
                   </div>
                   <button type="button" class="link-btn" @click="addStatRow">+ добавить</button>
                 </div>
               </template>
 
               <!-- ADVANTAGES -->
-              <template v-else-if="(editing.kind === 'existing' ? editing.block.type : newType) === 'advantages'">
+              <template
+                v-else-if="
+                  (editing.kind === 'existing' ? editing.block.type : newType) === 'advantages'
+                "
+              >
+                <div class="grid">
+                  <Field label="Заголовок блока">
+                    <input
+                      v-model="advMetaForm.title"
+                      class="field__input"
+                      placeholder="Почему выбирают нас"
+                    />
+                  </Field>
+                  <Field label="Подзаголовок (над заголовком)">
+                    <input
+                      v-model="advMetaForm.subtitle"
+                      class="field__input"
+                      placeholder="Преимущества"
+                    />
+                  </Field>
+                  <Field label="Описание" class="field--full">
+                    <textarea
+                      v-model="advMetaForm.description"
+                      class="field__input"
+                      rows="2"
+                      placeholder="Коротко о чём этот блок: команда, материалы, сервис…"
+                    />
+                  </Field>
+                </div>
                 <p class="hint">
                   Иконка: одно из ключевых слов —
-                  <code>tag</code> · <code>shield</code> · <code>clock</code> · <code>coffee</code> ·
-                  <code>star</code> · <code>scissors</code> · <code>sparkles</code>.
-                  Любой другой текст появится как есть.
+                  <code>tag</code> · <code>shield</code> · <code>clock</code> ·
+                  <code>coffee</code> · <code>star</code> · <code>scissors</code> ·
+                  <code>sparkles</code>. Любой другой текст появится как есть.
                 </p>
                 <div class="repeater">
                   <div v-for="(a, i) in advForm" :key="i" class="repeater__row repeater__row--3">
                     <input v-model="a.icon" class="field__input" placeholder="tag" />
                     <input v-model="a.title" class="field__input" placeholder="Заголовок" />
                     <input v-model="a.description" class="field__input" placeholder="Описание" />
-                    <button type="button" class="icon-btn icon-btn--danger" @click="removeAdvRow(i)">✕</button>
+                    <button
+                      type="button"
+                      class="icon-btn icon-btn--danger"
+                      @click="removeAdvRow(i)"
+                    >
+                      ✕
+                    </button>
                   </div>
                   <button type="button" class="link-btn" @click="addAdvRow">+ добавить</button>
                 </div>
               </template>
 
               <!-- CTA STRIP -->
-              <template v-else-if="(editing.kind === 'existing' ? editing.block.type : newType) === 'cta-strip'">
+              <template
+                v-else-if="
+                  (editing.kind === 'existing' ? editing.block.type : newType) === 'cta-strip'
+                "
+              >
                 <label class="field">
                   <span class="field__label">Eyebrow</span>
                   <input v-model="ctaForm.eyebrow" class="field__input" />
@@ -459,7 +584,9 @@ onMounted(store.fetchAdmin);
 </template>
 
 <style scoped>
-.admin-blocks { max-width: 900px; }
+.admin-blocks {
+  max-width: 900px;
+}
 
 .page-head {
   display: flex;
@@ -476,8 +603,14 @@ onMounted(store.fetchAdmin);
   letter-spacing: -0.02em;
   margin-bottom: 0.25rem;
 }
-.page-sub { color: var(--color-text-muted); font-size: 0.875rem; }
-.page-actions { display: flex; gap: 0.5rem; }
+.page-sub {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+.page-actions {
+  display: flex;
+  gap: 0.5rem;
+}
 
 .alert {
   padding: 0.75rem 1rem;
@@ -505,23 +638,41 @@ onMounted(store.fetchAdmin);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
 }
-.block-row--off { opacity: 0.55; }
-.block-row__order { display: flex; flex-direction: column; gap: 0.2rem; }
+.block-row--off {
+  opacity: 0.55;
+}
+.block-row__order {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
 .block-row__order button {
-  width: 26px; height: 22px;
+  width: 26px;
+  height: 22px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface-2);
   color: var(--color-text-secondary);
 }
-.block-row__order button:disabled { opacity: 0.3; }
-.block-row__title { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.block-row__order button:disabled {
+  opacity: 0.3;
+}
+.block-row__title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
 .block-row__summary {
   font-size: 0.95rem;
   font-weight: 500;
   color: var(--color-text-primary);
 }
-.block-row__actions { display: flex; align-items: center; gap: 0.35rem; }
+.block-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
 
 .tag {
   font-size: 0.65rem;
@@ -532,10 +683,18 @@ onMounted(store.fetchAdmin);
   font-weight: 700;
   color: white;
 }
-.tag--hero { background: #6366f1; }
-.tag--stats { background: #0ea5e9; }
-.tag--advantages { background: #10b981; }
-.tag--cta-strip { background: #e11d48; }
+.tag--hero {
+  background: #6366f1;
+}
+.tag--stats {
+  background: #0ea5e9;
+}
+.tag--advantages {
+  background: #10b981;
+}
+.tag--cta-strip {
+  background: #e11d48;
+}
 
 .btn {
   padding: 0.45rem 0.9rem;
@@ -552,30 +711,51 @@ onMounted(store.fetchAdmin);
   border-color: var(--color-accent);
   color: white;
 }
-.btn--primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
-.btn--ghost { background: transparent; }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn--primary:hover {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+.btn--ghost {
+  background: transparent;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 .icon-btn {
-  width: 28px; height: 28px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--color-text-secondary);
 }
-.icon-btn:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
-.icon-btn--danger:hover { color: var(--color-danger); background: rgba(239, 68, 68, 0.1); }
+.icon-btn:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text-primary);
+}
+.icon-btn--danger:hover {
+  color: var(--color-danger);
+  background: rgba(239, 68, 68, 0.1);
+}
 
 .status-toggle {
-  width: 26px; height: 26px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   font-size: 1rem;
   line-height: 1;
   border: 1px solid var(--color-border);
   background: var(--color-surface-2);
 }
-.status-toggle--on { color: var(--color-success); border-color: var(--color-success); }
-.status-toggle--off { color: var(--color-text-muted); }
+.status-toggle--on {
+  color: var(--color-success);
+  border-color: var(--color-success);
+}
+.status-toggle--off {
+  color: var(--color-text-muted);
+}
 
 .flash {
   padding: 0.55rem 0.85rem;
@@ -583,12 +763,22 @@ onMounted(store.fetchAdmin);
   font-size: 0.85rem;
   margin-bottom: 1rem;
 }
-.flash--ok { background: rgba(34, 197, 94, 0.12); color: var(--color-success); border: 1px solid rgba(34, 197, 94, 0.3); }
-.flash--error { background: rgba(239, 68, 68, 0.12); color: var(--color-danger); border: 1px solid rgba(239, 68, 68, 0.3); }
+.flash--ok {
+  background: rgba(34, 197, 94, 0.12);
+  color: var(--color-success);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}
+.flash--error {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-danger);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
 
 /* Drawer (same UX as AdminLayout mobile menu) */
 .drawer-backdrop {
-  position: fixed; inset: 0; z-index: 1100;
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
   background: rgba(0, 0, 0, 0.6);
   backdrop-filter: blur(4px);
   display: flex;
@@ -612,8 +802,16 @@ onMounted(store.fetchAdmin);
   background: var(--color-surface-1);
   z-index: 1;
 }
-.drawer__head h2 { font-size: 1.05rem; font-weight: 600; }
-.drawer__body { padding: 1.25rem 1.5rem 2rem; display: flex; flex-direction: column; gap: 0.85rem; }
+.drawer__head h2 {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.drawer__body {
+  padding: 1.25rem 1.5rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
 .drawer__foot {
   display: flex;
   justify-content: flex-end;
@@ -626,9 +824,20 @@ onMounted(store.fetchAdmin);
   background: var(--color-surface-1);
 }
 
-.field { display: flex; flex-direction: column; gap: 0.3rem; }
-.field--toggle { flex-direction: row; align-items: center; gap: 0.6rem; cursor: pointer; }
-.field--toggle .field__label { cursor: pointer; }
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.field--toggle {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+.field--toggle .field__label {
+  cursor: pointer;
+}
 .field__checkbox {
   width: 18px;
   height: 18px;
@@ -636,7 +845,11 @@ onMounted(store.fetchAdmin);
   cursor: pointer;
   flex-shrink: 0;
 }
-.field__label { font-size: 0.8rem; color: var(--color-text-secondary); font-weight: 500; }
+.field__label {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
 .field__input {
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
@@ -648,14 +861,34 @@ onMounted(store.fetchAdmin);
   width: 100%;
   box-sizing: border-box;
 }
-.field__input:focus { outline: none; border-color: var(--color-accent); }
+.field__input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
 
-.row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-.row--3 { grid-template-columns: 1fr 1fr 1fr; }
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.row--3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
 
-.repeater { display: flex; flex-direction: column; gap: 0.4rem; }
-.repeater__row { display: grid; grid-template-columns: 1fr 2fr auto; gap: 0.5rem; align-items: center; }
-.repeater__row--3 { grid-template-columns: 80px 1.2fr 2fr auto; }
+.repeater {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.repeater__row {
+  display: grid;
+  grid-template-columns: 1fr 2fr auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+.repeater__row--3 {
+  grid-template-columns: 80px 1.2fr 2fr auto;
+}
 .link-btn {
   background: transparent;
   border: 1px dashed var(--color-border);
@@ -666,11 +899,19 @@ onMounted(store.fetchAdmin);
   cursor: pointer;
   align-self: start;
 }
-.link-btn:hover { color: var(--color-accent); border-color: var(--color-accent); }
+.link-btn:hover {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
 
-.image-uploader { display: flex; align-items: center; gap: 0.85rem; }
+.image-uploader {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
 .image-uploader__preview {
-  width: 96px; height: 96px;
+  width: 96px;
+  height: 96px;
   border: 1px dashed var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-2);
@@ -680,19 +921,31 @@ onMounted(store.fetchAdmin);
   flex-shrink: 0;
 }
 .image-uploader__preview--wide {
-  width: 160px; height: 90px;
+  width: 160px;
+  height: 90px;
 }
 .image-uploader__preview img {
-  width: 100%; height: 100%;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 .image-uploader__placeholder {
   font-size: 0.75rem;
   color: var(--color-text-muted);
 }
-.image-uploader__actions { display: flex; flex-direction: column; gap: 0.4rem; }
-.image-uploader__actions .btn { font-size: 0.8rem; padding: 0.4rem 0.8rem; width: fit-content; }
-.btn--ghost-btn { background: transparent; }
+.image-uploader__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.image-uploader__actions .btn {
+  font-size: 0.8rem;
+  padding: 0.4rem 0.8rem;
+  width: fit-content;
+}
+.btn--ghost-btn {
+  background: transparent;
+}
 
 .hint {
   font-size: 0.8rem;
@@ -707,15 +960,38 @@ onMounted(store.fetchAdmin);
   font-size: 0.85em;
 }
 
-.fade-enter-active, .fade-leave-active { transition: opacity 0.18s ease; }
-.fade-enter-active .drawer, .fade-leave-active .drawer { transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
-.fade-enter-from .drawer, .fade-leave-to .drawer { transform: translateX(100%); }
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.18s ease;
+}
+.fade-enter-active .drawer,
+.fade-leave-active .drawer {
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+.fade-enter-from .drawer,
+.fade-leave-to .drawer {
+  transform: translateX(100%);
+}
 
 @media (max-width: 600px) {
-  .row, .row--3 { grid-template-columns: 1fr; }
-  .repeater__row, .repeater__row--3 { grid-template-columns: 1fr; }
-  .block-row { grid-template-columns: 50px 1fr; }
-  .block-row__actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .row,
+  .row--3 {
+    grid-template-columns: 1fr;
+  }
+  .repeater__row,
+  .repeater__row--3 {
+    grid-template-columns: 1fr;
+  }
+  .block-row {
+    grid-template-columns: 50px 1fr;
+  }
+  .block-row__actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
 }
 </style>

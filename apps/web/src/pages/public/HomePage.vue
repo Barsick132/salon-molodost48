@@ -95,6 +95,8 @@ function isCtaStrip(b: BlockBase): b is BlockBase & { payload: CtaStripPayload }
 // All casts are gone — the type guards narrow `payload` to the right shape.
 const statsItems = (b: BlockBase): StatItem[] => (isStats(b) ? b.payload.items : []);
 const advItems = (b: BlockBase): AdvantageItem[] => (isAdvantages(b) ? b.payload.items : []);
+const advPayload = (b: BlockBase): AdvantagesPayload =>
+  isAdvantages(b) ? b.payload : { title: '', subtitle: '', description: '', items: [] };
 
 const EMPTY_HERO: HeroPayload = {
   eyebrow: '',
@@ -259,21 +261,14 @@ const heroImageUrl = computed(() => {
           <!-- Micro-context line under the buttons: gives the visitor
                a single-glance answer to «where and when» before they
                click anything. Low-contrast on purpose. -->
-          <p
-            v-if="
-              site.settings.loaded &&
-              (site.settings.contact.address || site.settings.contact.workingHours)
-            "
-            class="hero__meta"
-          >
+          <p v-if="site.settings.loaded && site.settings.contact.address" class="hero__meta">
             <template v-if="site.settings.contact.address">
               <span class="hero__meta-dot" aria-hidden="true">·</span>
               {{ site.settings.contact.address }}
             </template>
-            <template v-if="site.settings.contact.workingHours">
-              <span class="hero__meta-dot" aria-hidden="true">·</span>
-              {{ site.settings.contact.workingHours }}
-            </template>
+            <!-- Working hours are intentionally NOT shown in the hero
+                 banner — the operator asked to keep this line for the
+                 address only. The full schedule is on /contacts. -->
           </p>
         </div>
         <a
@@ -298,10 +293,12 @@ const heroImageUrl = computed(() => {
       <!-- ===== STATS ===== -->
       <section v-else-if="isStats(b)" class="stats">
         <div class="container">
-          <ul class="stats-row">
-            <li v-for="(s, i) in statsItems(b)" :key="i" class="stats-row__cell">
-              <div class="stats-row__value">{{ s.value }}</div>
-              <div class="stats-row__label">{{ s.label }}</div>
+          <ul class="stats-grid">
+            <li v-for="(s, i) in statsItems(b)" :key="i" class="stats-card">
+              <span class="stats-card__num">0{{ i + 1 }}</span>
+              <div class="stats-card__value">{{ s.value }}</div>
+              <div class="stats-card__label">{{ s.label }}</div>
+              <span class="stats-card__deco" aria-hidden="true" />
             </li>
           </ul>
         </div>
@@ -310,6 +307,18 @@ const heroImageUrl = computed(() => {
       <!-- ===== ADVANTAGES ===== -->
       <section v-else-if="isAdvantages(b)" class="advantages">
         <div class="container">
+          <div
+            v-if="advPayload(b).title || advPayload(b).subtitle || advPayload(b).description"
+            class="section-head section-head--center advantages__head"
+          >
+            <div v-if="advPayload(b).subtitle" class="section-tag">
+              {{ advPayload(b).subtitle }}
+            </div>
+            <h2 v-if="advPayload(b).title" class="section-title">{{ advPayload(b).title }}</h2>
+            <p v-if="advPayload(b).description" class="section-lead">
+              {{ advPayload(b).description }}
+            </p>
+          </div>
           <div class="feature-list">
             <article v-for="(a, i) in advItems(b)" :key="i" class="feature-row">
               <span class="feature-row__num">{{ String(i + 1).padStart(2, '0') }}</span>
@@ -940,46 +949,97 @@ const heroImageUrl = computed(() => {
   }
 }
 
-/* ============ STATS ============ */
+/* ============ STATS (redesigned: card grid with accent corner) ============ */
 .stats {
-  padding: 1rem 0 2rem;
+  padding: 2rem 0 2.5rem;
 }
-.stats-row {
+.stats-grid {
   list-style: none;
   margin: 0;
-  padding: 1.5rem;
+  padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 1rem;
-  background: var(--color-surface-1);
+}
+.stats-card {
+  position: relative;
+  padding: 1.5rem 1.4rem 1.3rem;
+  background: linear-gradient(160deg, var(--color-surface-2) 0%, var(--color-surface-1) 100%);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
+  overflow: hidden;
+  transition:
+    transform 200ms var(--ease-out, ease),
+    border-color 200ms var(--ease-out, ease);
 }
-.stats-row__cell {
-  padding: 0.5rem 1rem;
-  border-left: 2px solid var(--color-accent);
+.stats-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-border-strong);
 }
-.stats-row__cell:first-child {
-  border-left: none;
-}
-.stats-row__value {
+.stats-card__num {
+  display: block;
   font-family: var(--font-display);
-  font-size: clamp(1.6rem, 3vw, 2.4rem);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--color-text-primary);
-  margin-bottom: 0.2rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: var(--color-accent);
+  text-transform: uppercase;
+  margin-bottom: 0.85rem;
 }
-.stats-row__label {
+.stats-card__value {
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 5vw, 3.2rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--color-text-primary);
+  background: linear-gradient(
+    180deg,
+    var(--color-text-primary) 0%,
+    color-mix(in srgb, var(--color-text-primary) 65%, var(--color-accent)) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 0.5rem;
+}
+.stats-card__label {
   font-size: 0.85rem;
   color: var(--color-text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+}
+/* Accent corner mark — small triangle in the top-right of each card
+   so the section reads as a coherent set, not just four rectangles. */
+.stats-card__deco {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 32px;
+  height: 32px;
+  background: var(--color-accent);
+  clip-path: polygon(100% 0, 0 0, 100% 100%);
+  opacity: 0.85;
+}
+@media (max-width: 480px) {
+  .stats-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+  .stats-card {
+    padding: 1.1rem 1rem 1rem;
+  }
+  .stats-card__value {
+    font-size: 1.9rem;
+  }
 }
 
 /* ============ ADVANTAGES (feature rows) ============ */
 .advantages {
   padding: 3rem 0 2rem;
+}
+.advantages__head {
+  margin-bottom: 2rem;
 }
 .feature-list {
   display: flex;

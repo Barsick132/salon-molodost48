@@ -27,11 +27,12 @@ export type BlockBase = {
     enabled: boolean;
     order: number;
     payload: BlockPayloadByType[K];
-  }
+  };
 }[BlockType];
 
 export type HeroPayload = BlockPayloadByType['hero'];
 export type CtaStripPayload = BlockPayloadByType['cta-strip'];
+export type AdvantagesPayload = BlockPayloadByType['advantages'];
 export type StatItem = BlockPayloadByType['stats']['items'][number];
 export type AdvantageItem = BlockPayloadByType['advantages']['items'][number];
 

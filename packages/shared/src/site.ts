@@ -12,6 +12,12 @@ import {
   DEFAULT_ACCENT_COLOR,
   DEFAULT_WORKING_HOURS_TEXT,
 } from './constants.js';
+import { WorkingHours, DEFAULT_WORKING_HOURS } from './working-hours.js';
+
+// Re-export the working-hours types/helpers for any caller that pulls
+// the full type set from this module alone (e.g. the site test
+// importing DEFAULT_SITE_SETTINGS + DEFAULT_WORKING_HOURS together).
+export { WorkingHours, DEFAULT_WORKING_HOURS } from './working-hours.js';
 
 // ─────────────────────────────────────────────────────────────
 // Site settings — five grouped DTOs edited from admin.
@@ -32,11 +38,14 @@ export const ContactDto = z.object({
   servicesPhone: z.string().max(40).optional(),
   email: z.string().email().max(160).optional(),
   /**
-   * Single-line, free-form working-hours text. Examples:
-   *   "пн-пт 10:00–20:00, сб-вс выходной"
-   *   "Ежедневно 10:00–20:00"
+   * Structured working-hours schedule. Discriminated union (see
+   * `working-hours.ts`):
+   *   - `daily` mode: one {start,end} pair for every day.
+   *   - `weekly` mode: 7 per-day entries with optional isClosed flag.
+   * The admin form edits this directly; the renderer formats it to
+   * a short Russian string for the public site.
    */
-  workingHoursText: z.string().max(500).optional(),
+  workingHours: WorkingHours.optional(),
   socials: z.record(z.string(), z.string().url().or(z.literal(''))).optional(),
 });
 export type ContactDto = z.infer<typeof ContactDto>;
@@ -103,7 +112,7 @@ export const DEFAULT_SITE_SETTINGS = {
   address: DEFAULT_ADDRESS,
   phones: [...DEFAULT_PHONES],
   email: DEFAULT_EMAIL,
-  workingHoursText: DEFAULT_WORKING_HOURS_TEXT,
+  workingHours: DEFAULT_WORKING_HOURS,
   seoTitle: DEFAULT_SEO_TITLE,
   seoDescription: DEFAULT_SEO_DESCRIPTION,
   accentColor: DEFAULT_ACCENT_COLOR,

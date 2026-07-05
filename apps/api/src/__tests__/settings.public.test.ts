@@ -17,7 +17,7 @@ function row(overrides: Partial<SiteSettings> = {}): SiteSettings {
     address: 'г. Липецк, ул. Пушкина 4',
     phones: ['8 (904) 219-19-99'],
     email: 'support@molodost48.ru',
-    workingHoursText: 'пн-пт 10:00–20:00, сб-вс выходной',
+    workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
     socials: {},
     mapProvider: 'yandex',
     mapIframeUrl: '',
@@ -51,7 +51,11 @@ describe('api/routes/settings.public — safe() projection', () => {
     const r = safe(row());
     expect(r.brand).toEqual({ name: 'Молодость', tagline: 'Салон красоты бизнес-класса' });
     expect(r.contact.address).toBe('г. Липецк, ул. Пушкина 4');
-    expect(r.contact.workingHours).toBe('пн-пт 10:00–20:00, сб-вс выходной');
+    expect(r.contact.workingHours).toEqual({
+      mode: 'daily',
+      daily: { start: '10:00', end: '20:00' },
+    });
+    expect(r.contact.workingHoursDisplay).toBe('Ежедневно 10:00–20:00');
     expect(r.map).toEqual({ provider: 'yandex', iframeUrl: null, zoom: 15, hidden: false });
     expect(r.cta.label).toBe('Записаться онлайн');
     expect(r.cta.showInToolbar).toBe(true);

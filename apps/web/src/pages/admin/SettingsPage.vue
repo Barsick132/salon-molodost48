@@ -13,7 +13,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
-import { Btn, Field, Flash, IconBtn, ImageUploader } from '@/components/ui';
+import { Btn, Field, Flash, IconBtn, ImageUploader, Radio, Checkbox } from '@/components/ui';
 import {
   DEFAULT_DIKIDI_URL,
   DEFAULT_BOOKING_LABEL,
@@ -21,14 +21,13 @@ import {
   DEFAULT_BRAND_TAGLINE,
   DEFAULT_ACCENT_COLOR,
   DEFAULT_ADDRESS,
-  DEFAULT_WORKING_HOURS_TEXT,
+  DEFAULT_WORKING_HOURS,
+  DAYS_OF_WEEK,
+  formatWorkingHours,
+  makeDefaultWeekly,
+  type WorkingHours,
+  type DaySchedule,
 } from '@molodost/shared';
-
-// Working hours are a single free-form text field. Examples:
-//   "пн-пт 10:00–20:00, сб-вс выходной"
-//   "Ежедневно 10:00–20:00"
-//   "пн-сб 09:00–21:00, вс — выходной"
-const PLACEHOLDER_HOURS = DEFAULT_WORKING_HOURS_TEXT;
 
 // Mirror shared site state into this form so callers (e.g. a save
 // handler) can keep the Pinia store in sync with what was just PUT.
@@ -134,7 +133,10 @@ const contact = ref({
   // UI updates; we resolve it to the actual phone string at save time.
   servicesPhoneIndex: -1,
   email: '',
-  workingHours: PLACEHOLDER_HOURS,
+  // Structured working hours. The admin form picks either `daily`
+  // (one time for every day) or `weekly` (7 per-day entries with
+  // optional isClosed flag). See @molodost/shared → working-hours.
+  workingHours: structuredClone(DEFAULT_WORKING_HOURS) as WorkingHours,
   socials: { vk: '', telegram: '', whatsapp: '', instagram: '' } as Record<string, string>,
 });
 
@@ -207,7 +209,12 @@ async function loadAll() {
   const servicesPhoneStr = pub.contact.servicesPhone || '';
   contact.value.servicesPhoneIndex = servicesPhoneStr ? loadedPhones.indexOf(servicesPhoneStr) : -1;
   contact.value.email = pub.contact.email || '';
-  contact.value.workingHours = pub.contact.workingHours || PLACEHOLDER_HOURS;
+  // The API may have omitted workingHours during the first paint
+  // before the admin saved it once; fall back to the historical
+  // "daily 10:00-20:00" default in that case.
+  contact.value.workingHours =
+    (pub.contact.workingHours as WorkingHours | undefined) ??
+    structuredClone(DEFAULT_WORKING_HOURS);
   if (pub.contact.socials && Object.keys(pub.contact.socials).length) {
     contact.value.socials = {
       vk: '',
@@ -272,7 +279,7 @@ async function saveContact() {
       phones: cleanedPhones,
       servicesPhone,
       email: contact.value.email,
-      workingHoursText: contact.value.workingHours,
+      workingHours: contact.value.workingHours,
       socials: Object.fromEntries(
         Object.entries(contact.value.socials).filter(([, v]) => v.trim()),
       ),
@@ -328,6 +335,72 @@ function removePhone(i: number) {
     contact.value.servicesPhoneIndex = -1;
   } else if (contact.value.servicesPhoneIndex > i) {
     contact.value.servicesPhoneIndex -= 1;
+  }
+}
+
+/** Switch between 'daily' and 'weekly' in the form. */
+const hoursMode = computed<'daily' | 'weekly'>({
+  get: () => contact.value.workingHours.mode,
+  set: (v) => {
+    if (v === contact.value.workingHours.mode) return;
+    if (v === 'daily') {
+      // Collapse the current weekly schedule into one pair: prefer the
+      // first non-closed day's hours so the operator doesn't lose what
+      // they just typed in row 0.
+      const w = contact.value.workingHours as Extract<WorkingHours, { mode: 'weekly' }>;
+      const first = w.weekly.find((d) => !d.isClosed) ?? w.weekly[0];
+      const start = first?.start ?? '10:00';
+      const end = first?.end ?? '20:00';
+      contact.value.workingHours = { mode: 'daily', daily: { start, end } };
+    } else {
+      // Switch to weekly using the current daily pair as the seed.
+      const d = (contact.value.workingHours as Extract<WorkingHours, { mode: 'daily' }>).daily;
+      contact.value.workingHours = makeDefaultWeekly(d.start, d.end);
+    }
+  },
+});
+
+function setDaily(field: 'start' | 'end', value: string) {
+  if (contact.value.workingHours.mode !== 'daily') return;
+  contact.value.workingHours.daily[field] = value;
+}
+
+function setDayClosed(i: number, isClosed: boolean) {
+  if (contact.value.workingHours.mode !== 'weekly') return;
+  const day = contact.value.workingHours.weekly[i];
+  if (!day) return;
+  day.isClosed = isClosed;
+  if (isClosed) {
+    // Clear the time strings when closed so we never carry a stale
+    // pair. They become irrelevant for rendering (we emit "выходной")
+    // and Zod's DaySchedule doesn't require them when isClosed.
+    day.start = undefined;
+    day.end = undefined;
+  } else {
+    // Re-seed with a sensible default so the field has a value the
+    // operator can tweak.
+    day.start = day.start ?? '10:00';
+    day.end = day.end ?? '20:00';
+  }
+}
+
+function setDayTime(i: number, field: 'start' | 'end', value: string) {
+  if (contact.value.workingHours.mode !== 'weekly') return;
+  const day = contact.value.workingHours.weekly[i];
+  if (!day || day.isClosed) return;
+  day[field] = value;
+}
+
+/** Mass-edit inputs: a single time pair to apply to every open day. */
+const bulkStart = ref('10:00');
+const bulkEnd = ref('20:00');
+
+function applyBulk() {
+  if (contact.value.workingHours.mode !== 'weekly') return;
+  for (const day of contact.value.workingHours.weekly) {
+    if (day.isClosed) continue;
+    day.start = bulkStart.value;
+    day.end = bulkEnd.value;
   }
 }
 
@@ -523,14 +596,98 @@ onMounted(loadAll);
 
         <div class="field field--full">
           <span class="field__label">Часы работы</span>
-          <input
-            v-model="contact.workingHours"
-            class="field__input"
-            :placeholder="PLACEHOLDER_HOURS"
-          />
+
+          <!-- Mode picker: daily ↔ weekly. Radio uses the shared UI
+               primitive so the look matches the rest of the admin. -->
+          <div class="hours-mode">
+            <Radio v-model="hoursMode" value="daily" label="Ежедневно одинаково" />
+            <Radio v-model="hoursMode" value="weekly" label="По дням недели" />
+          </div>
+
+          <!-- DAILY block -->
+          <div v-if="contact.workingHours.mode === 'daily'" class="hours-block">
+            <div class="hours-block__times">
+              <Field label="Открытие">
+                <input
+                  type="time"
+                  class="field__input"
+                  :value="contact.workingHours.daily.start"
+                  @input="setDaily('start', ($event.target as HTMLInputElement).value)"
+                />
+              </Field>
+              <Field label="Закрытие">
+                <input
+                  type="time"
+                  class="field__input"
+                  :value="contact.workingHours.daily.end"
+                  @input="setDaily('end', ($event.target as HTMLInputElement).value)"
+                />
+              </Field>
+            </div>
+          </div>
+
+          <!-- WEEKLY block -->
+          <div v-else class="hours-block">
+            <div class="hours-week">
+              <div
+                v-for="(day, i) in (
+                  contact.workingHours as Extract<WorkingHours, { mode: 'weekly' }>
+                ).weekly"
+                :key="day.day"
+                class="hours-week__row"
+              >
+                <span class="hours-week__day">{{ DAYS_OF_WEEK[i] }}</span>
+                <Checkbox
+                  :model-value="day.isClosed"
+                  @update:model-value="(v: boolean) => setDayClosed(i, v)"
+                  label="выходной"
+                />
+                <div class="hours-week__times">
+                  <Field label="Открытие">
+                    <input
+                      type="time"
+                      class="field__input"
+                      :value="day.start"
+                      :disabled="day.isClosed"
+                      @input="setDayTime(i, 'start', ($event.target as HTMLInputElement).value)"
+                    />
+                  </Field>
+                  <Field label="Закрытие">
+                    <input
+                      type="time"
+                      class="field__input"
+                      :value="day.end"
+                      :disabled="day.isClosed"
+                      @input="setDayTime(i, 'end', ($event.target as HTMLInputElement).value)"
+                    />
+                  </Field>
+                </div>
+              </div>
+            </div>
+            <!-- Mass-edit shortcut: "apply same hours to every day".
+                 Fills weekly from the current daily pair if we're in
+                 weekly mode; otherwise ignored. -->
+            <div class="hours-bulk">
+              <span class="hours-bulk__label">Применить ко всем дням:</span>
+              <input
+                type="time"
+                class="field__input hours-bulk__time"
+                :value="bulkStart"
+                @input="bulkStart = ($event.target as HTMLInputElement).value"
+              />
+              <span class="hours-bulk__sep">–</span>
+              <input
+                type="time"
+                class="field__input hours-bulk__time"
+                :value="bulkEnd"
+                @input="bulkEnd = ($event.target as HTMLInputElement).value"
+              />
+              <Btn variant="primary" size="sm" @click="applyBulk">Применить</Btn>
+            </div>
+          </div>
+
           <span class="field__hint">
-            Одна строка в свободной форме. Примеры: «пн-пт 10:00–20:00, сб-вс выходной», «Ежедневно
-            10:00–20:00».
+            <strong>Предпросмотр:</strong> {{ formatWorkingHours(contact.workingHours) }}
           </span>
         </div>
 
@@ -891,6 +1048,102 @@ onMounted(loadAll);
   margin: 0;
   accent-color: var(--color-accent);
   cursor: pointer;
+}
+
+/* ── Working hours form ──
+   Two-line: mode picker (Radio) + either a single time pair (daily)
+   or 7 per-day rows with isClosed checkbox (weekly). */
+.hours-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.2rem;
+  margin-bottom: 0.6rem;
+}
+.hours-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.hours-block__times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+@media (max-width: 480px) {
+  .hours-block__times {
+    grid-template-columns: 1fr;
+  }
+}
+.hours-week {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.hours-week__row {
+  display: grid;
+  grid-template-columns: 36px auto 1fr;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+}
+.hours-week__row:focus-within {
+  border-color: var(--color-accent);
+}
+.hours-week__day {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.hours-week__times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.hours-week__times .field__input:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+@media (max-width: 600px) {
+  .hours-week__row {
+    grid-template-columns: 1fr;
+    gap: 0.4rem;
+  }
+  .hours-week__day {
+    text-align: left;
+  }
+  .hours-week__times {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.hours-bulk {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  background: var(--color-surface-2);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  flex-wrap: wrap;
+}
+.hours-bulk__label {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  flex: 1 1 100%;
+}
+.hours-bulk__time {
+  max-width: 110px;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.85rem;
+}
+.hours-bulk__sep {
+  color: var(--color-text-muted);
+  padding-bottom: 0.4rem;
 }
 .socials-list__label {
   font-size: 0.8rem;

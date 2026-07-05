@@ -10,7 +10,6 @@ import {
   DEFAULT_PHONES,
   DEFAULT_SEO_DESCRIPTION,
   DEFAULT_SEO_TITLE,
-  DEFAULT_WORKING_HOURS_TEXT,
 } from '../constants.js';
 import {
   BrandDto,
@@ -18,6 +17,7 @@ import {
   CtaDto,
   DEFAULT_SITE_SETTINGS,
   MapDto,
+  DEFAULT_WORKING_HOURS,
   VisibilityDto,
 } from '../site.js';
 
@@ -63,8 +63,30 @@ describe('shared/site — ContactDto', () => {
     expect(() => ContactDto.parse({ email: 'support@molodost48.ru' })).not.toThrow();
   });
 
-  it('rejects workingHoursText longer than 500 chars', () => {
-    expect(() => ContactDto.parse({ workingHoursText: 'x'.repeat(501) })).toThrow();
+  it('accepts a structured workingHours schedule (daily)', () => {
+    const r = ContactDto.parse({
+      workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
+    });
+    expect(r.workingHours).toEqual({ mode: 'daily', daily: { start: '10:00', end: '20:00' } });
+  });
+
+  it('rejects a malformed workingHours schedule (bad time format)', () => {
+    expect(() =>
+      ContactDto.parse({
+        workingHours: { mode: 'daily', daily: { start: '25:00', end: '20:00' } },
+      }),
+    ).toThrow();
+  });
+
+  it('rejects a weekly workingHours with the wrong number of days', () => {
+    expect(() =>
+      ContactDto.parse({
+        workingHours: {
+          mode: 'weekly',
+          weekly: [{ day: 0, isClosed: true }], // only 1, not 7
+        },
+      }),
+    ).toThrow();
   });
 
   it('accepts socials as a record of urls or empty strings', () => {
@@ -79,8 +101,8 @@ describe('shared/site — ContactDto', () => {
     expect(() => ContactDto.parse({ socials: { invalid: 'not a url' } })).toThrow();
   });
 
-  it('rejects workingHoursText with non-string value', () => {
-    expect(() => ContactDto.parse({ workingHoursText: 123 as unknown as string })).toThrow();
+  it('rejects a workingHours object with a non-existent mode', () => {
+    expect(() => ContactDto.parse({ workingHours: { mode: 'monthly' } })).toThrow();
   });
 });
 
@@ -206,7 +228,7 @@ describe('shared/site — DEFAULT_SITE_SETTINGS', () => {
     expect(DEFAULT_SITE_SETTINGS.address).toBe(DEFAULT_ADDRESS);
     expect(DEFAULT_SITE_SETTINGS.phones).toEqual([...DEFAULT_PHONES]);
     expect(DEFAULT_SITE_SETTINGS.email).toBe(DEFAULT_EMAIL);
-    expect(DEFAULT_SITE_SETTINGS.workingHoursText).toBe(DEFAULT_WORKING_HOURS_TEXT);
+    expect(DEFAULT_SITE_SETTINGS.workingHours).toEqual(DEFAULT_WORKING_HOURS);
     expect(DEFAULT_SITE_SETTINGS.seoTitle).toBe(DEFAULT_SEO_TITLE);
     expect(DEFAULT_SITE_SETTINGS.seoDescription).toBe(DEFAULT_SEO_DESCRIPTION);
     expect(DEFAULT_SITE_SETTINGS.accentColor).toBe(DEFAULT_ACCENT_COLOR);

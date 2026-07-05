@@ -3,7 +3,7 @@
  *
  * Single source of truth for:
  *  - brand (name, tagline)
- *  - contact (address, phones, email, workingHoursText, socials)
+ *  - contact (address, phones, email, workingHours, socials)
  *  - map (provider, iframeUrl, zoom, hidden)
  *  - cta (label, url, showIn*)
  *  - page & section visibility flags
@@ -22,7 +22,8 @@ import {
   DEFAULT_BRAND_TAGLINE,
   DEFAULT_ACCENT_COLOR,
   DEFAULT_ADDRESS,
-  DEFAULT_WORKING_HOURS_TEXT,
+  DEFAULT_WORKING_HOURS,
+  type WorkingHours,
 } from '@molodost/shared';
 import { applyAccentColor } from '@/utils/accent';
 
@@ -35,8 +36,14 @@ export interface SiteContact {
    */
   servicesPhone: string;
   email: string;
-  /** Free-form working-hours text, e.g. "пн-пт 10:00–20:00, сб-вс выходной". */
-  workingHours: string;
+  /**
+   * Structured working-hours schedule (see @molodost/shared →
+   * working-hours). The public site uses `workingHoursDisplay` for
+   * the rendered string; this field is what the admin form edits.
+   */
+  workingHours: WorkingHours;
+  /** Server-formatted short string, e.g. "пн-пт 10:00–20:00". */
+  workingHoursDisplay: string;
   socials: Record<string, string>;
 }
 export interface SiteMap {
@@ -82,7 +89,11 @@ const DEFAULTS: SiteSettings = {
     // form sets this explicitly via the "Для записи на услуги" radio.
     servicesPhone: '',
     email: '',
-    workingHours: DEFAULT_WORKING_HOURS_TEXT,
+    // Historical default: "10:00-20:00 daily". The admin form
+    // replaces this on first save; until then the public site
+    // renders the same string the operator used to type by hand.
+    workingHours: DEFAULT_WORKING_HOURS,
+    workingHoursDisplay: 'Ежедневно 10:00–20:00',
     socials: {},
   },
   map: {

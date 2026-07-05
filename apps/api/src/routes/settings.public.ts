@@ -8,6 +8,27 @@
 
 import type { FastifyPluginAsync } from 'fastify';
 import type { SiteSettings } from '@prisma/client';
+import {
+  WorkingHours,
+  formatWorkingHours,
+  DEFAULT_WORKING_HOURS,
+  type WorkingHours as WorkingHoursType,
+} from '@molodost/shared';
+
+/**
+ * Parse the JSONB column back into a typed WorkingHours. Falls back
+ * to the historical "10:00-20:00 daily" default when the column is
+ * missing the discriminator or fails validation — the admin form
+ * will overwrite it on the next save.
+ */
+function safeWorkingHours(raw: unknown): WorkingHoursType {
+  const r = WorkingHours.safeParse(raw);
+  return r.success ? r.data : DEFAULT_WORKING_HOURS;
+}
+
+function formatWorkingHoursSafe(raw: unknown): string {
+  return formatWorkingHours(safeWorkingHours(raw));
+}
 
 /**
  * Build the public, trimmed projection of SiteSettings returned by
@@ -28,8 +49,11 @@ export function safe(d: SiteSettings) {
       // means the services page falls back to the first phone.
       servicesPhone: d.servicesPhone,
       email: d.email,
-      // Free-form working-hours text. Public site displays it as-is.
-      workingHours: d.workingHoursText,
+      // Structured working-hours schedule (WorkingHours in
+      // @molodost/shared). The admin form edits this; the public
+      // contacts page renders `workingHoursDisplay` (pre-formatted).
+      workingHours: safeWorkingHours(d.workingHours),
+      workingHoursDisplay: formatWorkingHoursSafe(d.workingHours),
       socials: d.socials,
     },
     map: {

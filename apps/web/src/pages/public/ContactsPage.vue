@@ -126,9 +126,9 @@ function goToRoute() {
               </a>
             </div>
 
-            <div v-if="site.settings.contact.workingHours" class="block">
+            <div v-if="site.settings.contact.workingHoursDisplay" class="block">
               <div class="block__label">Часы работы</div>
-              <p class="working-hours">{{ site.settings.contact.workingHours }}</p>
+              <p class="working-hours">{{ site.settings.contact.workingHoursDisplay }}</p>
             </div>
 
             <div v-if="Object.keys(site.settings.contact.socials || {}).length" class="block">

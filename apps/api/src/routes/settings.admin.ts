@@ -73,8 +73,8 @@ const plugin: FastifyPluginAsync = async (app) => {
           ...(patch.phones !== undefined ? { phones: patch.phones } : {}),
           ...(patch.servicesPhone !== undefined ? { servicesPhone: patch.servicesPhone } : {}),
           ...(patch.email !== undefined ? { email: patch.email } : {}),
-          ...(patch.workingHoursText !== undefined
-            ? { workingHoursText: patch.workingHoursText }
+          ...(patch.workingHours !== undefined
+            ? { workingHours: patch.workingHours as object }
             : {}),
           ...(patch.socials !== undefined ? { socials: patch.socials } : {}),
         },
@@ -87,7 +87,7 @@ const plugin: FastifyPluginAsync = async (app) => {
           phones: updated.phones,
           servicesPhone: updated.servicesPhone,
           email: updated.email,
-          workingHoursText: updated.workingHoursText,
+          workingHours: updated.workingHours,
           socials: updated.socials,
         },
       };

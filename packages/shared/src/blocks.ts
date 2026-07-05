@@ -62,7 +62,20 @@ export const StatsBlock = z.object({
 });
 export type StatsBlock = z.infer<typeof StatsBlock>;
 
+/**
+ * Block of advantages (the "Why us" row under the hero).
+ *
+ * `title`, `subtitle` and `description` mirror the same trio the
+ * services / stats sections use, so the operator can give the
+ * section a heading, an optional secondary line, and a longer
+ * paragraph explaining what the advantages are about. The `items`
+ * array is the same as before — short icon + headline + body for
+ * each card.
+ */
 export const AdvantagesBlock = z.object({
+  title: z.string().max(200).default(''),
+  subtitle: z.string().max(200).default(''),
+  description: z.string().max(800).default(''),
   items: z.array(ItemIconTitleDesc).min(1).max(8),
 });
 export type AdvantagesBlock = z.infer<typeof AdvantagesBlock>;

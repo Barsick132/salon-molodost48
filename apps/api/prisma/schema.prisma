@@ -36,6 +36,10 @@ model SiteSettings {
   //   "пн-сб 09:00–21:00, вс — выходной"
   // The admin form shows a textarea with these examples as placeholders.
   workingHoursText String @default("пн-пт 10:00–20:00, сб-вс выходной")
+  // Structured schedule (WorkingHours in @molodost/shared). Stored as
+  // JSONB. The admin form edits this column directly; the renderer
+  // formats it as a short Russian string.
+  workingHours    Json   @default("{\"mode\":\"daily\",\"daily\":{\"start\":\"10:00\",\"end\":\"20:00\"}}")
   socials          Json   @default("{}")
 
   // ----- Map / location -----
