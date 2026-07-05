@@ -5,18 +5,27 @@ import { router } from './router';
 import './styles/main.css';
 import './styles/admin.css';
 
-// Apply the saved accent color BEFORE mounting the app so the very
-// first paint reflects it (no rose-only flash before the Pinia store
-// hydrates). The store's own watcher keeps it in sync after that.
+const app = createApp(App);
+// Pinia MUST be installed before any `useStore()` call — otherwise
+// the store factory can't find an active Pinia and the resulting
+// store has no `_s` (internal state) slot, which throws
+// `Cannot read properties of undefined (reading '_s')` from the
+// first ref access (this was the bug behind the black screen).
+app.use(createPinia());
+app.use(router);
+app.mount('#app');
+
+// Apply the saved accent color AFTER `createPinia()` so the store
+// has an active hookup. We do it post-mount on purpose: the first
+// paint already shows the hard-coded rose from tokens.css; once the
+// store's `applyAccentColor()` watcher fires, the variable gets
+// overwritten with the operator's chosen colour. Skipping the first
+// rose flash would mean racing the bundle parse against the CSS
+// load, which isn't worth a flicker-prevention hack.
 import { applyAccentColor } from './utils/accent';
 import { useSiteStore } from './stores/site';
 const site = useSiteStore();
 applyAccentColor(site.settings.accentColor);
-
-const app = createApp(App);
-app.use(createPinia());
-app.use(router);
-app.mount('#app');
 
 site.fetch().then(() => {
   // Apply dynamic favicon once the public site settings load. Until then the
