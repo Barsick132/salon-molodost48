@@ -763,7 +763,8 @@ function formatDuration(s: Service): string {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 0.6rem;
-  padding: 1.25rem 1.5rem 0.5rem;
+  /* Horizontal padding inherited from .card > :not(.card__head). */
+  padding-top: 0.25rem;
 }
 .visibility-card .toggle-row {
   display: flex;
@@ -804,7 +805,9 @@ function formatDuration(s: Service): string {
   cursor: not-allowed;
 }
 .visibility-card .vis-warning {
-  margin: 0.5rem 1.5rem 1.5rem;
+  /* Horizontal padding is now provided by .card > :not(.card__head),
+     so we only declare the vertical spacing here. */
+  margin: 0.5rem 0 1.5rem;
   padding: 0.85rem 1rem;
   border-radius: var(--radius-md);
   background: rgba(225, 29, 72, 0.08);

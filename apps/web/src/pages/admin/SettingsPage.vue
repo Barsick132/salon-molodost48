@@ -12,6 +12,7 @@
  */
 import { ref, computed, onMounted } from 'vue';
 import { api, ApiError } from '@/api/client';
+import { useSiteStore } from '@/stores/site';
 import { Btn, Field, Flash, IconBtn, ImageUploader } from '@/components/ui';
 import {
   DEFAULT_DIKIDI_URL,
@@ -28,6 +29,11 @@ import {
 //   "Ежедневно 10:00–20:00"
 //   "пн-сб 09:00–21:00, вс — выходной"
 const PLACEHOLDER_HOURS = DEFAULT_WORKING_HOURS_TEXT;
+
+// Mirror shared site state into this form so callers (e.g. a save
+// handler) can keep the Pinia store in sync with what was just PUT.
+// The store's own watcher applies any new accent color to <html>.
+const site = useSiteStore();
 
 // Accent colour presets for the picker UI. Each one is balanced for
 // the dark theme (saturation + lightness picked together) so nothing
@@ -227,6 +233,12 @@ async function saveBrand() {
   saving.value.brand = true;
   try {
     await api('/admin/site/brand', { method: 'PUT', body: brand.value });
+    // Mirror the saved accent back into the shared store so the watcher
+    // in useSiteStore applies it to <html> right now (live preview in
+    // the admin chrome and on the public site without a full refetch).
+    site.settings.accentColor = brand.value.accentColor;
+    site.settings.brand = { name: brand.value.brandName, tagline: brand.value.brandTagline };
+    site.settings.seo = { title: brand.value.seoTitle, description: brand.value.seoDescription };
     setMsg('brand', 'ok', 'Бренд сохранён');
   } catch (e) {
     setMsg('brand', 'error', e instanceof ApiError ? e.message : 'Не удалось');
@@ -789,7 +801,14 @@ onMounted(loadAll);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1rem;
-  padding: 1.25rem 1.5rem 1.5rem;
+  /* Horizontal padding is now provided by .card > :not(.card__head) so
+     every block in the settings area gets the same gutter. */
+  padding-top: 0.25rem;
+}
+@media (min-width: 701px) {
+  .grid {
+    padding-bottom: 0.25rem;
+  }
 }
 .grid--two {
   grid-template-columns: 1fr 1fr;

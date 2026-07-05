@@ -13,7 +13,7 @@
  */
 
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { api } from '@/api/client';
 import {
   DEFAULT_DIKIDI_URL,
@@ -24,6 +24,7 @@ import {
   DEFAULT_ADDRESS,
   DEFAULT_WORKING_HOURS_TEXT,
 } from '@molodost/shared';
+import { applyAccentColor } from '@/utils/accent';
 
 export interface SiteContact {
   address: string;
@@ -111,12 +112,22 @@ export const useSiteStore = defineStore('site', () => {
       const data = await api<Omit<SiteSettings, 'loaded'>>('/settings');
       settings.value = { ...settings.value, ...data, loaded: true };
       error.value = null;
+      applyAccentColor(settings.value.accentColor);
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'site settings load failed';
       // Still mark loaded so we don't refetch every render
       settings.value.loaded = true;
     }
   }
+
+  // Re-apply the accent color if anything in the store mutates it
+  // (e.g. SettingsPage admin saves the new value before the next
+  // /api/settings fetch returns). Without this watch, the live
+  // preview wouldn't update until the next full refetch.
+  watch(
+    () => settings.value.accentColor,
+    (hex) => applyAccentColor(hex),
+  );
 
   return { settings, error, fetch };
 });

@@ -28,6 +28,21 @@
   border-radius: var(--radius-lg);
   overflow: hidden;
 }
+/* Every direct child of .card gets the same horizontal padding so
+   inputs / lists / pickers never glue themselves to the borders.
+   Vertical padding is left to the individual sections because some
+   of them compose multi-row grids (Brand's .grid has its own
+   padding-bottom) and the spacing should be hand-tuned per type. */
+.card > :not(.card__head) {
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+.card > :not(.card__head):first-child {
+  padding-top: 1.5rem;
+}
+.card > :last-child {
+  padding-bottom: 1.5rem;
+}
 .card__head {
   display: flex;
   align-items: center;
@@ -169,6 +184,12 @@
   }
   .card__head h2 { font-size: 0.95rem; }
   .card__head p { font-size: 0.75rem; }
+  /* Tighter horizontal padding so 360-px viewports don't crush fields
+     against the card border. */
+  .card > :not(.card__head) {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
   .flash {
     margin: 0 1rem;
     font-size: 0.8rem;
