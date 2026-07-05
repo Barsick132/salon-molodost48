@@ -42,7 +42,13 @@ const mapIframeSrc = computed(() => {
   if (!m || m.hidden) return '';
   if (m.provider === 'custom') return m.iframeUrl || '';
   // yandex (default): free map-widget by address query
-  const q = encodeURIComponent(site.settings.contact.address || '');
+  // Include brand name first (comma-separated) so Yandex can match a
+  // known POI directly; fall back to the address alone when the brand
+  // name isn't set yet (first paint / pre-fetch state).
+  const address = (site.settings.contact.address || '').trim();
+  const brandName = (site.settings.brand.name || '').trim();
+  const query = [brandName, address].filter(Boolean).join(', ');
+  const q = encodeURIComponent(query);
   const z = m.zoom ?? 15;
   return `https://yandex.ru/map-widget/v1/?text=${q}&z=${z}`;
 });
@@ -86,8 +92,8 @@ function goToRoute() {
         <div class="eyebrow">Контакты</div>
         <h1>Будем рады видеть вас в гостях.</h1>
         <p class="lead">
-          Уютная студия в самом центре Липецка. Запишитесь заранее — мы
-          подготовим для вас идеальный момент.
+          Уютная студия в самом центре Липецка. Запишитесь заранее — мы подготовим для вас идеальный
+          момент.
         </p>
       </div>
     </section>
@@ -138,7 +144,10 @@ function goToRoute() {
             </div>
 
             <div class="block block--cta">
-              <a :href="`tel:${(site.settings.contact.phones[0] || '').replace(/[^\d+]/g, '')}`" class="cta-call">
+              <a
+                :href="`tel:${(site.settings.contact.phones[0] || '').replace(/[^\d+]/g, '')}`"
+                class="cta-call"
+              >
                 Позвонить
               </a>
             </div>
@@ -164,7 +173,6 @@ function goToRoute() {
                 referrerpolicy="no-referrer-when-downgrade"
                 title="Карта проезда"
               />
-
             </div>
             <div v-else class="map-placeholder">
               <p>Адрес ещё не добавлен. Заполните раздел «Контакты» в админке.</p>
@@ -181,7 +189,9 @@ function goToRoute() {
           <div class="modal">
             <header class="modal__head">
               <h2>Построить маршрут</h2>
-              <button class="icon-btn" @click="showRouteModal = false" aria-label="Закрыть">✕</button>
+              <button class="icon-btn" @click="showRouteModal = false" aria-label="Закрыть">
+                ✕
+              </button>
             </header>
             <div class="modal__body">
               <p class="modal__hint">Откуда вам удобнее добраться?</p>
@@ -213,11 +223,19 @@ function goToRoute() {
 </template>
 
 <style scoped>
-.contact-page { padding-bottom: 5rem; }
-.contact-page--hidden { padding: 6rem 0; text-align: center; color: var(--color-text-muted); }
+.contact-page {
+  padding-bottom: 5rem;
+}
+.contact-page--hidden {
+  padding: 6rem 0;
+  text-align: center;
+  color: var(--color-text-muted);
+}
 
 /* HERO */
-.contact-hero { padding: 4rem 0 2rem; }
+.contact-hero {
+  padding: 4rem 0 2rem;
+}
 .eyebrow {
   font-size: 0.8rem;
   text-transform: uppercase;
@@ -233,10 +251,16 @@ function goToRoute() {
   margin-bottom: 1rem;
   max-width: 720px;
 }
-.lead { color: var(--color-text-secondary); font-size: 1.1rem; max-width: 560px; }
+.lead {
+  color: var(--color-text-secondary);
+  font-size: 1.1rem;
+  max-width: 560px;
+}
 
 /* GRID */
-.contact-main { padding: 2rem 0 4rem; }
+.contact-main {
+  padding: 2rem 0 4rem;
+}
 .contact-grid {
   display: grid;
   grid-template-columns: minmax(280px, 360px) 1fr;
@@ -254,7 +278,11 @@ function goToRoute() {
   gap: 1.25rem;
   align-self: start;
 }
-.block + .block { border-top: 1px solid var(--color-border); padding-top: 1.25rem; margin-top: 0.25rem; }
+.block + .block {
+  border-top: 1px solid var(--color-border);
+  padding-top: 1.25rem;
+  margin-top: 0.25rem;
+}
 .block__label {
   font-size: 0.7rem;
   text-transform: uppercase;
@@ -263,7 +291,11 @@ function goToRoute() {
   margin-bottom: 0.5rem;
   font-weight: 600;
 }
-.address { font-size: 1.05rem; line-height: 1.4; margin-bottom: 0.75rem; }
+.address {
+  font-size: 1.05rem;
+  line-height: 1.4;
+  margin-bottom: 0.75rem;
+}
 
 .route-btn {
   display: inline-flex;
@@ -276,12 +308,24 @@ function goToRoute() {
   background: var(--color-surface-2);
   color: var(--color-text-primary);
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
-.route-btn:hover { border-color: var(--color-accent); color: var(--color-accent); }
-.route-btn--small { font-size: 0.75rem; padding: 0.3rem 0.7rem; }
+.route-btn:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.route-btn--small {
+  font-size: 0.75rem;
+  padding: 0.3rem 0.7rem;
+}
 
-.phones { display: flex; flex-direction: column; gap: 0.45rem; }
+.phones {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
 .phones a {
   font-size: 1.1rem;
   font-weight: 600;
@@ -289,7 +333,9 @@ function goToRoute() {
   color: var(--color-text-primary);
   text-decoration: none;
 }
-.phones a:hover { color: var(--color-accent); }
+.phones a:hover {
+  color: var(--color-accent);
+}
 
 .email {
   font-size: 0.95rem;
@@ -298,19 +344,35 @@ function goToRoute() {
   text-decoration-color: var(--color-border);
   text-underline-offset: 3px;
 }
-.email:hover { color: var(--color-accent); text-decoration-color: var(--color-accent); }
+.email:hover {
+  color: var(--color-accent);
+  text-decoration-color: var(--color-accent);
+}
 
-.hours { display: flex; flex-direction: column; gap: 0.35rem; }
+.hours {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
 .hours-row {
   display: flex;
   justify-content: space-between;
   font-size: 0.875rem;
   color: var(--color-text-secondary);
 }
-.hours-row--today { color: var(--color-text-primary); font-weight: 600; }
-.hours-row--off .hours-row__time { color: var(--color-text-muted); }
+.hours-row--today {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+.hours-row--off .hours-row__time {
+  color: var(--color-text-muted);
+}
 
-.socials { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.socials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 .social {
   display: inline-flex;
   align-items: center;
@@ -323,7 +385,10 @@ function goToRoute() {
   text-transform: capitalize;
   color: var(--color-text-secondary);
 }
-.social:hover { color: var(--color-accent); border-color: var(--color-accent); }
+.social:hover {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
 .social__icon {
   display: inline-grid;
   place-items: center;
@@ -336,7 +401,10 @@ function goToRoute() {
   font-weight: 700;
 }
 
-.block--cta { border-top: none !important; padding-top: 0.25rem; }
+.block--cta {
+  border-top: none !important;
+  padding-top: 0.25rem;
+}
 .cta-call {
   display: inline-flex;
   justify-content: center;
@@ -348,7 +416,9 @@ function goToRoute() {
   font-weight: 600;
   text-decoration: none;
 }
-.cta-call:hover { background: var(--color-accent-hover); }
+.cta-call:hover {
+  background: var(--color-accent-hover);
+}
 
 /* MAP */
 .map-wrap {
@@ -368,15 +438,24 @@ function goToRoute() {
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface-2);
 }
-.map-address { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
+.map-address {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
 .map-address__dot {
-  width: 8px; height: 8px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--color-accent);
   box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.2);
 }
 
-.map-iframe { position: relative; flex: 1; }
+.map-iframe {
+  position: relative;
+  flex: 1;
+}
 .map-iframe iframe {
   display: block;
   width: 100%;
@@ -384,7 +463,9 @@ function goToRoute() {
   min-height: 480px;
   border: none;
 }
-.map-custom-marker { display: none; } /* Custom marker shown via iframe-built svg */
+.map-custom-marker {
+  display: none;
+} /* Custom marker shown via iframe-built svg */
 
 .map-placeholder {
   flex: 1;
@@ -397,10 +478,13 @@ function goToRoute() {
 
 /* MODAL */
 .modal-backdrop {
-  position: fixed; inset: 0; z-index: 1100;
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
   background: rgba(0, 0, 0, 0.7);
   backdrop-filter: blur(4px);
-  display: grid; place-items: center;
+  display: grid;
+  place-items: center;
   padding: 1rem;
 }
 .modal {
@@ -411,26 +495,55 @@ function goToRoute() {
   border-radius: var(--radius-lg);
 }
 .modal__head {
-  display: flex; align-items: center; justify-content: space-between;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 1.25rem 1.5rem;
   border-bottom: 1px solid var(--color-border);
 }
-.modal__head h2 { font-size: 1.125rem; font-weight: 600; }
+.modal__head h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
 .icon-btn {
-  width: 32px; height: 32px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--color-text-secondary);
 }
-.icon-btn:hover { color: var(--color-text-primary); background: var(--color-surface-2); }
+.icon-btn:hover {
+  color: var(--color-text-primary);
+  background: var(--color-surface-2);
+}
 
-.modal__body { padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
-.modal__hint { color: var(--color-text-secondary); font-size: 0.875rem; }
-.modal__target { font-size: 0.875rem; color: var(--color-text-secondary); padding-top: 0.5rem; border-top: 1px solid var(--color-border); }
+.modal__body {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.modal__hint {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+.modal__target {
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--color-border);
+}
 
-.field { display: flex; flex-direction: column; gap: 0.35rem; }
-.field__label { font-size: 0.8rem; color: var(--color-text-secondary); }
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.field__label {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
 .field__input {
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
@@ -440,11 +553,19 @@ function goToRoute() {
   font-family: inherit;
   font-size: 0.95rem;
 }
-.field__input:focus { outline: none; border-color: var(--color-accent); }
-.field__hint { font-size: 0.75rem; color: var(--color-text-muted); }
+.field__input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.field__hint {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
 
 .modal__foot {
-  display: flex; justify-content: flex-end; gap: 0.5rem;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
   padding: 1rem 1.5rem;
   border-top: 1px solid var(--color-border);
 }
@@ -463,13 +584,26 @@ function goToRoute() {
   border-color: var(--color-accent);
   color: white;
 }
-.btn--primary:hover { background: var(--color-accent-hover); }
+.btn--primary:hover {
+  background: var(--color-accent-hover);
+}
 
-.fade-enter-active, .fade-leave-active { transition: opacity 0.18s ease; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.18s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
 
 @media (max-width: 800px) {
-  .contact-grid { grid-template-columns: 1fr; }
-  .map-wrap, .map-iframe iframe { min-height: 360px; }
+  .contact-grid {
+    grid-template-columns: 1fr;
+  }
+  .map-wrap,
+  .map-iframe iframe {
+    min-height: 360px;
+  }
 }
 </style>

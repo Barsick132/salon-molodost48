@@ -22,6 +22,14 @@ import {
 export const ContactDto = z.object({
   address: z.string().min(1).max(300).optional(),
   phones: z.array(z.string().max(40)).max(10).optional(),
+  /**
+   * One of `phones` is shown as the booking phone in the bottom CTA
+   * of the public Services module ("Не нашли подходящую услугу?").
+   * Empty string means: fall back to the first non-empty phone. The
+   * value must match an entry in `phones` exactly (we don't normalise
+   * — the admin already formats each phone the way it should display).
+   */
+  servicesPhone: z.string().max(40).optional(),
   email: z.string().email().max(160).optional(),
   /**
    * Single-line, free-form working-hours text. Examples:
@@ -60,7 +68,10 @@ export const BrandDto = z.object({
   brandTagline: z.string().max(300).optional(),
   seoTitle: z.string().max(300).optional(),
   seoDescription: z.string().max(1000).optional(),
-  accentColor: z.string().regex(/^#[0-9A-Fa-f]{3,8}$/).optional(),
+  accentColor: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{3,8}$/)
+    .optional(),
   logoUrl: z.string().max(500).optional(),
   faviconUrl: z.string().max(500).optional(),
 });

@@ -29,6 +29,11 @@ import { applyAccentColor } from '@/utils/accent';
 export interface SiteContact {
   address: string;
   phones: string[];
+  /**
+   * One of `phones`, shown in the bottom CTA of the public Services
+   * module. Empty string means "fall back to the first phone".
+   */
+  servicesPhone: string;
   email: string;
   /** Free-form working-hours text, e.g. "пн-пт 10:00–20:00, сб-вс выходной". */
   workingHours: string;
@@ -72,6 +77,10 @@ const DEFAULTS: SiteSettings = {
   contact: {
     address: DEFAULT_ADDRESS,
     phones: [],
+    // Empty default — the public ServicesPage falls back to the
+    // first phone when nothing is picked. The SettingsPage admin
+    // form sets this explicitly via the "Для записи на услуги" radio.
+    servicesPhone: '',
     email: '',
     workingHours: DEFAULT_WORKING_HOURS_TEXT,
     socials: {},

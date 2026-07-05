@@ -12,9 +12,28 @@ import { useRouter } from 'vue-router';
 import { api } from '@/api/client';
 import type { Service } from '@molodost/shared';
 import { useSiteStore } from '@/stores/site';
+import { pickBookingPhone, phoneToTel } from '@/utils/phone';
 
 const site = useSiteStore();
 const router = useRouter();
+
+/**
+ * Phone rendered in the bottom CTA ("Не нашли подходящую услугу?").
+ * The admin picks one number out of the contact list via the
+ * "Для записи на услуги" radio next to each phone row in SettingsPage;
+ * we use that exact string. If nothing is set we fall back to the
+ * first non-empty phone, then to nothing (button hides).
+ */
+const servicesBookingDisplay = computed(() =>
+  pickBookingPhone(site.settings.contact.servicesPhone, site.settings.contact.phones),
+);
+
+/**
+ * Convert the display phone ("8 (474) 271-93-80") into the `tel:`
+ * href ("tel:+74742719380"). Russian local numbers starting with 8
+ * need the leading 8 replaced with +7 for international click-to-call.
+ */
+const servicesBookingTel = computed(() => phoneToTel(servicesBookingDisplay.value));
 
 // When the Services module is off (SiteSettings.servicesPageEnabled === false)
 // the public ServicesPage shouldn't render. We redirect to the catch-all
@@ -304,7 +323,9 @@ function registerReveal(el: unknown) {
         <h2>Не нашли подходящую услугу?</h2>
         <p>Позвоните или напишите — подберём решение для вашей задачи.</p>
         <div class="cta-bottom__buttons">
-          <a href="tel:+74742719380" class="bottom-link">8 (474) 271-93-80</a>
+          <a v-if="servicesBookingTel" :href="servicesBookingTel" class="bottom-link">{{
+            servicesBookingDisplay
+          }}</a>
           <a :href="site.settings.cta.url" class="bottom-link bottom-link--accent">
             {{ site.settings.cta.label }}
           </a>

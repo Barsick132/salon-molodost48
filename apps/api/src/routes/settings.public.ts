@@ -24,6 +24,9 @@ export function safe(d: SiteSettings) {
     contact: {
       address: d.address,
       phones: d.phones,
+      // Picked in the admin "Контакты" form (one of `phones`); empty
+      // means the services page falls back to the first phone.
+      servicesPhone: d.servicesPhone,
       email: d.email,
       // Free-form working-hours text. Public site displays it as-is.
       workingHours: d.workingHoursText,

@@ -121,15 +121,18 @@ async function clearImage(field: 'logo' | 'favicon') {
   else brand.value.faviconUrl = '';
 }
 
-// Contact — shortAddress + fullAddress both render in the template but the
-// DB stores a single `address` (see settings.public.ts → safe()). The
-// loadAll mapping pulls one value into both; saveContact collapses them
-// back to one. Empty initialisers are filled by loadAll; if the request
-// fails the user sees the field as blank rather than a stale default.
+// Contact — single `address` field. The DB schema (ContactDto in
+// @molodost/shared) and the public projection both expose a single
+// string; no need for a separate short/long pair any more. The
+// `servicesPhone` is the phone shown in the bottom CTA of the public
+// Services page; the value must match an entry in `phones` exactly.
 const contact = ref({
-  shortAddress: '',
-  fullAddress: '',
+  address: '',
   phones: [''],
+  // Index of the phone that's selected as the booking phone. -1 means
+  // none / fall back to the first phone. Stored as an index for cheap
+  // UI updates; we resolve it to the actual phone string at save time.
+  servicesPhoneIndex: -1,
   email: '',
   workingHours: PLACEHOLDER_HOURS,
   socials: { vk: '', telegram: '', whatsapp: '', instagram: '' } as Record<string, string>,
@@ -166,13 +169,19 @@ const accentPresets = ACCENT_PRESETS;
 
 // Map preview iframe src. Yandex has a free map-widget generator that
 // takes a query string. When provider = "yandex" we point the iframe
-// at the address — no coords, no API key. When provider = "custom"
-// we just embed the user-supplied iframe URL. Hidden -> no iframe.
+// at the brand name + address (comma-separated) so Yandex can match
+// the POI directly when the brand is a known place on Yandex Maps.
+// Falls back to address only when the brand name is empty.
+// provider = "custom" → use the user-supplied iframe URL. Hidden →
+// no iframe.
 const mapPreviewSrc = computed(() => {
   const m = map_.value;
   if (m.provider === 'hidden') return '';
   if (m.provider === 'custom') return m.iframeUrl || '';
-  const q = encodeURIComponent(contact.value.shortAddress || contact.value.fullAddress || '');
+  const address = contact.value.address?.trim() ?? '';
+  const brandName = brand.value.brandName?.trim() ?? '';
+  const query = [brandName, address].filter(Boolean).join(', ');
+  const q = encodeURIComponent(query);
   const z = m.zoom ?? 15;
   return `https://yandex.ru/map-widget/v1/?text=${q}&z=${z}`;
 });
@@ -188,14 +197,15 @@ async function loadAll() {
   brand.value.faviconUrl = pub.faviconUrl || '';
 
   // API exposes a single `address` field (see settings.public.ts → safe()).
-  // The form renders two inputs (short + full) so the admin can keep a
-  // briefer label for the map/header vs. a longer one for the contacts card,
-  // but on load both fields start from the same DB value. `fullAddress` is
-  // only ever populated by the UI; if the API ever adds a separate field
-  // we'll prefer that.
-  contact.value.shortAddress = pub.contact.address;
-  contact.value.fullAddress = pub.contact.fullAddress ?? pub.contact.address;
-  contact.value.phones = pub.contact.phones?.length ? pub.contact.phones : [''];
+  // The form uses a single input — both the map iframe and the contacts
+  // card share the same string.
+  contact.value.address = pub.contact.address || '';
+  const loadedPhones = pub.contact.phones?.length ? pub.contact.phones : [''];
+  contact.value.phones = loadedPhones;
+  // Resolve servicesPhoneIndex: the API returns the chosen phone string,
+  // not its index — match it back to the loaded phones array.
+  const servicesPhoneStr = pub.contact.servicesPhone || '';
+  contact.value.servicesPhoneIndex = servicesPhoneStr ? loadedPhones.indexOf(servicesPhoneStr) : -1;
   contact.value.email = pub.contact.email || '';
   contact.value.workingHours = pub.contact.workingHours || PLACEHOLDER_HOURS;
   if (pub.contact.socials && Object.keys(pub.contact.socials).length) {
@@ -250,13 +260,17 @@ async function saveBrand() {
 async function saveContact() {
   saving.value.contact = true;
   try {
-    // The schema only stores a single `address` field. We prefer the long
-    // form (fullAddress) when present, falling back to shortAddress. Extra
-    // inputs are kept for UX but are not persisted separately.
-    const address = contact.value.fullAddress?.trim() || contact.value.shortAddress?.trim() || '';
+    const cleanedPhones = contact.value.phones.map((p) => p.trim()).filter(Boolean);
+    // Resolve the selected servicesPhone string. If the saved index is
+    // out of bounds (e.g. admin just deleted that row) we fall back to
+    // the first cleaned phone; if no phones remain we send empty.
+    const idx = contact.value.servicesPhoneIndex;
+    const servicesPhone =
+      idx >= 0 && idx < cleanedPhones.length ? cleanedPhones[idx]! : (cleanedPhones[0] ?? '');
     const body: Record<string, unknown> = {
-      address,
-      phones: contact.value.phones.map((p) => p.trim()).filter(Boolean),
+      address: contact.value.address?.trim() || '',
+      phones: cleanedPhones,
+      servicesPhone,
       email: contact.value.email,
       workingHoursText: contact.value.workingHours,
       socials: Object.fromEntries(
@@ -307,6 +321,14 @@ function addPhone() {
 function removePhone(i: number) {
   contact.value.phones.splice(i, 1);
   if (!contact.value.phones.length) contact.value.phones.push('');
+  // If the deleted phone was the booking phone, drop the selection so
+  // saveContact falls back to the first phone instead of sending a
+  // stale string that's no longer in the list.
+  if (contact.value.servicesPhoneIndex === i) {
+    contact.value.servicesPhoneIndex = -1;
+  } else if (contact.value.servicesPhoneIndex > i) {
+    contact.value.servicesPhoneIndex -= 1;
+  }
 }
 
 function addSocial() {
@@ -405,7 +427,11 @@ onMounted(loadAll);
           <h2>Бренд</h2>
           <p>Название, слоган, логотип, SEO</p>
         </div>
+        <Btn variant="primary" :loading="saving.brand" @click="saveBrand">
+          {{ saving.brand ? 'Сохраняем…' : 'Сохранить' }}
+        </Btn>
       </header>
+      <Flash v-if="message.brand" :type="message.brand.type">{{ message.brand.text }}</Flash>
 
       <!-- Logo + Favicon uploaders -->
       <div class="grid grid--two">
@@ -459,21 +485,12 @@ onMounted(loadAll);
       <Flash v-if="message.contact" :type="message.contact.type">{{ message.contact.text }}</Flash>
 
       <div class="grid">
-        <Field label="Короткий адрес (для карты и шапки)">
+        <Field label="Адрес">
           <input
-            v-model="contact.shortAddress"
+            v-model="contact.address"
             class="field__input"
             :placeholder="DEFAULT_ADDRESS"
-          />
-        </Field>
-        <Field
-          label="Полный адрес (для карточки)"
-          hint="В базе хранится один адрес — длинная форма перезаписывает короткую при сохранении. Оставьте одно поле пустым, если вариант совпадает."
-        >
-          <input
-            v-model="contact.fullAddress"
-            class="field__input"
-            :placeholder="DEFAULT_ADDRESS"
+            hint="Этот же адрес подставляется в Яндекс.Карты вместе с названием салона."
           />
         </Field>
         <Field label="Email">
@@ -485,9 +502,22 @@ onMounted(loadAll);
           <div class="phones">
             <div v-for="(p, i) in contact.phones" :key="i" class="phones__row">
               <input v-model="contact.phones[i]" class="field__input" placeholder="8 (4742) ..." />
+              <label class="phones__booking" :title="'Показывать в блоке «Услуги»'">
+                <input
+                  type="radio"
+                  name="servicesPhone"
+                  :checked="contact.servicesPhoneIndex === i"
+                  @change="contact.servicesPhoneIndex = i"
+                />
+                <span>Для записи на услуги</span>
+              </label>
               <IconBtn danger aria-label="Удалить телефон" @click="removePhone(i)">✕</IconBtn>
             </div>
             <button type="button" class="link-btn" @click="addPhone">+ телефон</button>
+            <span class="field__hint">
+              Этот телефон показывается в нижней кнопке модуля «Услуги» («Не нашли подходящую
+              услугу?»). Если ничего не выбрано — берётся первый номер сверху.
+            </span>
           </div>
         </div>
 
@@ -830,10 +860,37 @@ onMounted(loadAll);
   display: flex;
   gap: 0.4rem;
   align-items: center;
+  flex-wrap: wrap;
 }
 .phones__row .field__input,
 .socials-list__row .field__input {
-  flex: 1;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+/* Inline label/radio that marks a phone as the booking phone for the
+   public Services module. Sits between the input and the delete icon,
+   wraps below on narrow viewports so it never pushes the X off-screen. */
+.phones__booking {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  white-space: nowrap;
+  user-select: none;
+}
+.phones__booking:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong);
+}
+.phones__booking input[type='radio'] {
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
 }
 .socials-list__label {
   font-size: 0.8rem;

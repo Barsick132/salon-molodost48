@@ -43,6 +43,18 @@ describe('shared/site — ContactDto', () => {
     expect(() => ContactDto.parse({ phones: ['x'.repeat(41)] })).toThrow();
   });
 
+  it('accepts a servicesPhone string up to 40 chars (matches a phones entry)', () => {
+    expect(ContactDto.parse({ servicesPhone: '8 (474) 271-93-80' }).servicesPhone).toBe(
+      '8 (474) 271-93-80',
+    );
+    // Empty is the "fall back to first phone" signal.
+    expect(ContactDto.parse({ servicesPhone: '' }).servicesPhone).toBe('');
+  });
+
+  it('rejects servicesPhone longer than 40 chars', () => {
+    expect(() => ContactDto.parse({ servicesPhone: 'x'.repeat(41) })).toThrow();
+  });
+
   it('rejects an invalid email', () => {
     expect(() => ContactDto.parse({ email: 'not-an-email' })).toThrow();
     expect(() => ContactDto.parse({ email: '' })).toThrow();

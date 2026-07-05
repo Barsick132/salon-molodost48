@@ -26,6 +26,9 @@ model SiteSettings {
 
   address String  @default("г. Липецк, ул. Пушкина 4, пом. 6")
   phones  String[] @default(["8 (904) 219-19-99", "8 (474) 271-93-80"])
+  // One of `phones` is rendered in the bottom CTA of the public
+  // services module. Empty means "fall back to the first phone".
+  servicesPhone String @default("")
   email   String  @default("support@molodost48.ru")
   // Single-line working hours, free-form text. Examples:
   //   "пн-пт 10:00–20:00, сб-вс выходной"
