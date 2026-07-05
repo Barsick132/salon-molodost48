@@ -11,10 +11,23 @@
  */
 import { computed } from 'vue';
 import { useSiteStore } from '@/stores/site';
+import {
+  DEFAULT_WORKING_HOURS,
+  formatWorkingHours,
+} from '@molodost/shared';
 
 const site = useSiteStore();
 const phones = computed(() => site.settings.contact.phones.filter(Boolean));
-const hours = computed(() => site.settings.contact.workingHours ?? '');
+// Prefer the API's pre-formatted string ("Ежедневно 10:00–20:00" or
+// "пн-пт 10:00–20:00, сб-вс выходной"). If the field is missing for
+// any reason (older cache, partial response, etc.) we compute it
+// client-side from the structured schedule — never render the raw
+// JSON shape, which would expose the implementation to a visitor.
+const hours = computed(() => {
+  const display = site.settings.contact.workingHoursDisplay;
+  if (display && typeof display === 'string') return display;
+  return formatWorkingHours(site.settings.contact.workingHours ?? DEFAULT_WORKING_HOURS);
+});
 const socials = computed(() => {
   const raw = site.settings.contact.socials || {};
   return Object.entries(raw).filter(([, url]) => !!url);
