@@ -888,8 +888,8 @@ function formatDuration(s: Service): string {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 0.6rem;
-  /* Horizontal padding inherited from .card > :not(.card__head). */
-  padding-top: 0.25rem;
+  /* Vertical padding handled by .card > :not(.card__head) so the
+     grid sits the same distance from the head as any other section. */
 }
 .visibility-card .toggle-row {
   display: flex;
@@ -930,9 +930,9 @@ function formatDuration(s: Service): string {
   cursor: not-allowed;
 }
 .visibility-card .vis-warning {
-  /* Horizontal padding is now provided by .card > :not(.card__head),
-     so we only declare the vertical spacing here. */
-  margin: 0.5rem 0 1.5rem;
+  /* Horizontal padding inherited from .card > :not(.card__head).
+     Vertical rhythm comes from the global rules; we only declare
+     the warning's own internal padding and rounded corners here. */
   padding: 0.85rem 1rem;
   border-radius: var(--radius-md);
   background: rgba(225, 29, 72, 0.08);

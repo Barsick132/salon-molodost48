@@ -293,12 +293,14 @@ const heroImageUrl = computed(() => {
       <!-- ===== STATS ===== -->
       <section v-else-if="isStats(b)" class="stats">
         <div class="container">
-          <ul class="stats-grid">
-            <li v-for="(s, i) in statsItems(b)" :key="i" class="stats-card">
-              <span class="stats-card__num">0{{ i + 1 }}</span>
-              <div class="stats-card__value">{{ s.value }}</div>
-              <div class="stats-card__label">{{ s.label }}</div>
-              <span class="stats-card__deco" aria-hidden="true" />
+          <ul class="stats-row">
+            <li v-for="(s, i) in statsItems(b)" :key="i" class="stats-cell">
+              <span class="stats-cell__value" aria-hidden="true">{{ s.value }}</span>
+              <span class="stats-cell__divider" aria-hidden="true" />
+              <span class="stats-cell__label">
+                <span class="stats-cell__index">0{{ i + 1 }}</span>
+                {{ s.label }}
+              </span>
             </li>
           </ul>
         </div>
@@ -950,88 +952,121 @@ const heroImageUrl = computed(() => {
   }
 }
 
-/* ============ STATS (redesigned: card grid with accent corner) ============ */
+/* ============ STATS (typographic row, no card backgrounds) ============
+   Each figure is a giant italic serif number (Cormorant Garamond
+   Italic, our brand wordmark font) sitting above a slim label.
+   Cells are separated by hairline vertical rules so the row reads
+   as one cohesive band but every figure still has its own column.
+   On phones (<480px) the row collapses to a 2x2 grid and the
+   vertical rules become horizontal separators. */
 .stats {
-  padding: 2rem 0 2.5rem;
+  padding: 2.5rem 0 3rem;
 }
-.stats-grid {
+.stats-row {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 1rem 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0;
 }
-.stats-card {
+.stats-cell {
   position: relative;
-  padding: 1.5rem 1.4rem 1.3rem;
-  background: linear-gradient(160deg, var(--color-surface-2) 0%, var(--color-surface-1) 100%);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  transition:
-    transform 200ms var(--ease-out, ease),
-    border-color 200ms var(--ease-out, ease);
+  padding: 1.4rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.65rem;
 }
-.stats-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--color-border-strong);
-}
-.stats-card__num {
-  display: block;
-  font-family: var(--font-display);
-  font-size: 0.78rem;
-  font-weight: 500;
-  letter-spacing: 0.18em;
-  color: var(--color-accent);
-  text-transform: uppercase;
-  margin-bottom: 0.85rem;
-}
-.stats-card__value {
-  font-family: var(--font-display);
-  font-size: clamp(2.4rem, 5vw, 3.2rem);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1;
-  color: var(--color-text-primary);
+/* Hairline divider between cells, fades at the ends so it doesn't
+   start abruptly against the rounded container. */
+.stats-cell + .stats-cell::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 1.2rem;
+  bottom: 1.2rem;
+  width: 1px;
   background: linear-gradient(
     180deg,
-    var(--color-text-primary) 0%,
-    color-mix(in srgb, var(--color-text-primary) 65%, var(--color-accent)) 100%
+    transparent 0%,
+    var(--color-border-strong) 30%,
+    var(--color-border-strong) 70%,
+    transparent 100%
   );
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  margin-bottom: 0.5rem;
 }
-.stats-card__label {
-  font-size: 0.85rem;
-  color: var(--color-text-secondary);
-  letter-spacing: 0.02em;
-  line-height: 1.4;
+.stats-cell__value {
+  font-family: var(--font-brand);
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(2.8rem, 6vw, 4.6rem);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--color-text-primary);
+  /* Lining numerals + tabular figures so 4-digit values don't
+     reflow when the number changes. */
+  font-feature-settings: 'lnum' 1, 'tnum' 1;
+  transition: color 220ms var(--ease-out, ease);
 }
-/* Accent corner mark — small triangle in the top-right of each card
-   so the section reads as a coherent set, not just four rectangles. */
-.stats-card__deco {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 32px;
-  height: 32px;
+.stats-cell:hover .stats-cell__value {
+  color: var(--color-accent);
+}
+.stats-cell__divider {
+  display: block;
+  width: 28px;
+  height: 1px;
   background: var(--color-accent);
-  clip-path: polygon(100% 0, 0 0, 100% 100%);
-  opacity: 0.85;
+  opacity: 0.7;
+}
+.stats-cell__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  max-width: 18ch;
+}
+.stats-cell__index {
+  font-size: 0.66rem;
+  letter-spacing: 0.22em;
+  color: var(--color-text-muted);
+  font-weight: 500;
 }
 @media (max-width: 480px) {
-  .stats-grid {
+  /* Collapse to 2x2 grid; the dividers become horizontal rules
+     that sit below each row pair. */
+  .stats-row {
     grid-template-columns: 1fr 1fr;
-    gap: 0.6rem;
+    gap: 1.6rem 0;
   }
-  .stats-card {
-    padding: 1.1rem 1rem 1rem;
+  .stats-cell + .stats-cell::before {
+    display: none;
   }
-  .stats-card__value {
-    font-size: 1.9rem;
+  .stats-cell:nth-child(2n)::after {
+    content: '';
+    position: absolute;
+    top: 1.2rem;
+    bottom: 1.2rem;
+    right: -1px;
+    width: 1px;
+    background: var(--color-border);
+  }
+  .stats-cell:nth-child(n + 3)::before {
+    content: '';
+    position: absolute;
+    left: 15%;
+    right: 15%;
+    top: -0.8rem;
+    height: 1px;
+    background: var(--color-border);
+  }
+  .stats-cell__value {
+    font-size: clamp(2.2rem, 9vw, 3rem);
   }
 }
 

@@ -33,13 +33,21 @@
    Vertical padding is left to the individual sections because some
    of them compose multi-row grids (Brand's .grid has its own
    padding-bottom) and the spacing should be hand-tuned per type. */
+/* Every direct child of a card gets the same horizontal gutter and
+   a uniform vertical rhythm, so a Flash status / extra section /
+   visibility card etc. never glues itself to the card header. */
 .card > :not(.card__head) {
   padding-left: 1.5rem;
   padding-right: 1.5rem;
+  padding-top: 0.85rem;
+  padding-bottom: 0.85rem;
 }
+/* The first body block sits a notch further from the head. */
 .card > :not(.card__head):first-child {
   padding-top: 1.5rem;
 }
+/* The last child gets a slightly bigger bottom so the card breathes
+   into whatever follows it. */
 .card > :last-child {
   padding-bottom: 1.5rem;
 }

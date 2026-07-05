@@ -995,18 +995,12 @@ onMounted(loadAll);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1rem;
-  /* Horizontal padding is now provided by .card > :not(.card__head) so
-     every block in the settings area gets the same gutter. */
-  padding-top: 0.25rem;
-}
-@media (min-width: 701px) {
-  .grid {
-    padding-bottom: 0.25rem;
-  }
+  /* Horizontal + vertical padding all inherited from
+     .card > :not(.card__head) so this grid sits at the same rhythm
+     as every other admin section. */
 }
 .grid--two {
   grid-template-columns: 1fr 1fr;
-  padding-bottom: 0.5rem;
 }
 
 .image-uploader__preview--sq {
