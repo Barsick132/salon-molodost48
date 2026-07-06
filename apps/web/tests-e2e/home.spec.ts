@@ -57,8 +57,10 @@ test.describe('Главная страница (публичная)', () => {
 
   test('contact info рендерится в hero meta', async ({ page }) => {
     await page.goto('/');
+    // Hero meta shows the address. Working hours used to live here
+    // too but were moved to SiteFooter in round 5 because the long
+    // string broke the hero layout on mobile.
     const meta = page.locator('section.hero .hero__meta');
     await expect(meta).toContainText('г. Липецк, ул. Пушкина, 4');
-    await expect(meta).toContainText('пн-пт 10:00–20:00');
   });
 });
