@@ -228,11 +228,9 @@ async function saveService() {
 }
 
 async function deleteService(svc: Service) {
-  const ok = await dialog.confirm({
+  const ok = await dialog.confirmDanger({
     title: 'Удалить услугу?',
     message: `«${svc.name}» будет удалена без возможности восстановления.`,
-    confirmLabel: 'Удалить',
-    variant: 'danger',
   });
   if (!ok) return;
   try {
@@ -346,11 +344,9 @@ async function deleteCategory(cat: Category) {
     cat.serviceCount > 0
       ? `Удалить категорию «${cat.name}» и ${cat.serviceCount} услуг в ней?`
       : `Удалить категорию «${cat.name}»?`;
-  const ok = await dialog.confirm({
+  const ok = await dialog.confirmDanger({
     title: 'Удалить категорию?',
     message,
-    confirmLabel: 'Удалить',
-    variant: 'danger',
   });
   if (!ok) return;
   try {

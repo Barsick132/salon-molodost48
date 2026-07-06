@@ -104,10 +104,25 @@ function answer(value: boolean): void {
   if (r) r(value);
 }
 
+/**
+ * Shorthand for the most common confirmation pattern: "Are you sure
+ * you want to delete X?" with a red confirm button.
+ */
+function confirmDanger(opts: { title: string; message: string; confirmLabel?: string }): Promise<boolean> {
+  return openConfirm({
+    title: opts.title,
+    message: opts.message,
+    confirmLabel: opts.confirmLabel ?? 'Удалить',
+    cancelLabel: 'Отмена',
+    variant: 'danger',
+  });
+}
+
 export function useDialog() {
   return {
     state,
     confirm: openConfirm,
+    confirmDanger,
     alert: openAlert,
     answer,
   };

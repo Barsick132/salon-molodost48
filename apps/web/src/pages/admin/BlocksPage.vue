@@ -158,11 +158,9 @@ async function toggleEnabled(b: BlockBase) {
 }
 
 async function deleteBlock(b: BlockBase) {
-  const ok = await dialog.confirm({
+  const ok = await dialog.confirmDanger({
     title: 'Удалить блок?',
     message: `Блок «${TYPE_LABEL[b.type]}» будет удалён без возможности восстановления.`,
-    confirmLabel: 'Удалить',
-    variant: 'danger',
   });
   if (!ok) return;
   try {
@@ -253,12 +251,11 @@ async function save() {
 }
 
 async function resetDefaults() {
-  const ok = await dialog.confirm({
+  const ok = await dialog.confirmDanger({
     title: 'Сбросить все блоки?',
     message:
       'Все текущие блоки будут удалены и заменены дефолтным набором из 4 блоков. Изменения нельзя отменить.',
     confirmLabel: 'Сбросить',
-    variant: 'danger',
   });
   if (!ok) return;
   try {

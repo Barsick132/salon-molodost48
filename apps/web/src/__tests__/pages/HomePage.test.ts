@@ -22,6 +22,7 @@ import { api } from '../../api/client.js';
 import HomePage from '../../pages/public/HomePage.vue';
 import { useSiteStore, type SiteSettings } from '../../stores/site.js';
 import { useBlocksStore } from '../../stores/blocks.js';
+import { makeTestSiteSettings } from '../fixtures/site-settings';
 
 const mockedApi = vi.mocked(api);
 
@@ -57,26 +58,11 @@ function mountHome(
 
   // Pre-seed the site store so computed values resolve.
   const site = useSiteStore();
-  const partial: Partial<SiteSettings> = {
-    loaded: true,
+  const partial = makeTestSiteSettings({
     brand: { name: 'Молодость', tagline: 'Премиум' },
-    contact: {
-      address: 'г. Липецк, ул. Пушкина 4',
-      phones: ['+7 (904) 000-00-00'],
-      servicesPhone: '',
-      email: 'support@molodost48.ru',
-      workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
-      workingHoursDisplay: 'Ежедневно 10:00–20:00',
-      socials: {},
-    },
-    map: { provider: 'yandex', iframeUrl: null, zoom: 15, hidden: false },
     cta: {
-      label: 'Записаться онлайн',
-      url: 'https://dikidi.ru/#widget=212727',
-      showInToolbar: true,
       showInHero: opts.ctaShowInHero ?? true,
       showInCtaStripBlock: opts.ctaShowInCtaStripBlock ?? true,
-      showInFooter: true,
     },
     pages: {
       servicesEnabled: opts.pageServicesEnabled ?? true,
@@ -84,15 +70,9 @@ function mountHome(
       servicesInNavEnabled: opts.servicesInNavEnabled ?? true,
     },
     servicesSection: {
-      subtitle: 'Услуги',
-      title: 'Полный спектр.',
       description: 'От стрижки до комплексного ухода — всё в одном месте.',
     },
-    seo: { title: '', description: '' },
-    accentColor: '#E11D48',
-    logoUrl: null,
-    faviconUrl: null,
-  };
+  });
   site.settings = partial as SiteSettings;
 
   // Pre-seed blocks store so we don't wait for fetchPublic in each test.

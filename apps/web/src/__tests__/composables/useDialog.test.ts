@@ -24,6 +24,26 @@ describe('useDialog — confirm()', () => {
     expect(dialog.state.value.open).toBe(false);
   });
 
+  it('confirmDanger() defaults to danger variant + Russian "Удалить" + "Отмена"', async () => {
+    const dialog = useDialog();
+    const p = dialog.confirmDanger({ title: 't', message: 'm' });
+    await nextTick();
+    expect(dialog.state.value.variant).toBe('danger');
+    expect(dialog.state.value.confirmLabel).toBe('Удалить');
+    expect(dialog.state.value.cancelLabel).toBe('Отмена');
+    dialog.answer(false);
+    await p;
+  });
+
+  it('confirmDanger() honours a custom confirmLabel', async () => {
+    const dialog = useDialog();
+    const p = dialog.confirmDanger({ title: 't', message: 'm', confirmLabel: 'Сбросить' });
+    await nextTick();
+    expect(dialog.state.value.confirmLabel).toBe('Сбросить');
+    dialog.answer(true);
+    await p;
+  });
+
   it('resolves false on cancel', async () => {
     const dialog = useDialog();
     const p = dialog.confirm({ title: 't', message: 'm' });

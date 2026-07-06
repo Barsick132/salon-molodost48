@@ -21,6 +21,7 @@ vi.mock('../../api/client.js', () => ({
 import { api } from '../../api/client.js';
 import ServicesPage from '../../pages/public/ServicesPage.vue';
 import { useSiteStore, type SiteSettings } from '../../stores/site.js';
+import { makeEmptyTestSiteSettings } from '../fixtures/site-settings';
 
 const mockedApi = vi.mocked(api);
 
@@ -44,38 +45,10 @@ async function mountServicesPage(opts: { servicesEnabled: boolean }) {
   // since `await router.push({ name: 'services' })` is queued and runs
   // in the same microtask as onMounted, the order matters.
   const site = useSiteStore();
-  const partial: Partial<SiteSettings> = {
-    loaded: true,
-    brand: { name: 'Молодость', tagline: '' },
-    contact: {
-      address: '',
-      phones: [],
-      servicesPhone: '',
-      email: '',
-      workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
-      workingHoursDisplay: '',
-      socials: {},
-    },
-    map: { provider: 'yandex', iframeUrl: null, zoom: 15, hidden: false },
-    cta: {
-      label: 'L',
-      url: 'U',
-      showInToolbar: true,
-      showInHero: true,
-      showInCtaStripBlock: true,
-      showInFooter: true,
-    },
-    pages: {
-      servicesEnabled: opts.servicesEnabled,
-      servicesInNavEnabled: true,
-      homeServicesSectionEnabled: true,
-    },
-    servicesSection: { subtitle: 'Услуги', title: 'Полный спектр.', description: '' },
-    seo: { title: '', description: '' },
-    accentColor: '#E11D48',
-    logoUrl: null,
-    faviconUrl: null,
-  };
+  const partial = makeEmptyTestSiteSettings();
+  partial.cta.label = 'L';
+  partial.cta.url = 'U';
+  partial.pages.servicesEnabled = opts.servicesEnabled;
   site.settings = partial as SiteSettings;
 
   // Now mount and navigate.

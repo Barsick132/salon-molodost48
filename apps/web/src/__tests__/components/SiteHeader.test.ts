@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import SiteHeader from '../../components/public/SiteHeader.vue';
 import { useSiteStore, type SiteSettings } from '../../stores/site.js';
+import { makeEmptyTestSiteSettings } from '../fixtures/site-settings';
 
 function mountHeader(
   opts: {
@@ -25,38 +26,9 @@ function mountHeader(
 
   // Seed the site store so computed-driven nav link visibility works.
   const site = useSiteStore();
-  const partial: Partial<SiteSettings> = {
-    loaded: true,
-    brand: { name: 'Молодость', tagline: '' },
-    contact: {
-      address: '',
-      phones: [],
-      servicesPhone: '',
-      email: '',
-      workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
-      workingHoursDisplay: '',
-      socials: {},
-    },
-    map: { provider: 'yandex', iframeUrl: null, zoom: 15, hidden: false },
-    cta: {
-      label: 'Записаться онлайн',
-      url: 'https://dikidi.ru/#widget=212727',
-      showInToolbar: true,
-      showInHero: true,
-      showInCtaStripBlock: true,
-      showInFooter: true,
-    },
-    pages: {
-      servicesEnabled: opts.servicesEnabled ?? true,
-      servicesInNavEnabled: opts.servicesInNavEnabled ?? true,
-      homeServicesSectionEnabled: true,
-    },
-    servicesSection: { subtitle: 'Услуги', title: 'Полный спектр.', description: '' },
-    seo: { title: '', description: '' },
-    accentColor: '#E11D48',
-    logoUrl: null,
-    faviconUrl: null,
-  };
+  const partial = makeEmptyTestSiteSettings();
+  partial.pages.servicesEnabled = opts.servicesEnabled ?? true;
+  partial.pages.servicesInNavEnabled = opts.servicesInNavEnabled ?? true;
   site.settings = partial as SiteSettings;
   return router.push({ name: 'home' }).then(() => w);
 }

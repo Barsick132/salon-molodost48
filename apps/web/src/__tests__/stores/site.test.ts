@@ -25,6 +25,61 @@ import { useSiteStore, type SiteSettings } from '../../stores/site.js';
 
 const mockedApi = vi.mocked(api);
 
+/**
+ * Helpers used by the tests below. They produce a full public
+ * SiteSettings-shaped object with sensible defaults; the test
+ * overrides only the fields it cares about. Keeps the test
+ * bodies focused on what's actually under test.
+ */
+function serverSettings(overrides: Record<string, any> = {}): any {
+  const defaults = {
+    brand: { name: '', tagline: '' },
+    contact: {
+      address: '',
+      phones: [],
+      servicesPhone: '',
+      email: '',
+      workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
+      workingHoursDisplay: '',
+      socials: {},
+    },
+    map: { provider: 'yandex', iframeUrl: null, zoom: 15, hidden: false },
+    cta: {
+      label: 'L',
+      url: 'U',
+      showInToolbar: true,
+      showInHero: true,
+      showInCtaStripBlock: true,
+      showInFooter: true,
+    },
+    pages: {
+      servicesEnabled: true,
+      homeServicesSectionEnabled: true,
+      servicesInNavEnabled: true,
+    },
+    servicesSection: { subtitle: 'Услуги', title: 'Полный спектр.', description: '' },
+    seo: { title: '', description: '' },
+    accentColor: '#E11D48',
+    logoUrl: null,
+    faviconUrl: null,
+  };
+  // Deep-merge: tests can override any nested key without losing
+  // siblings (e.g. { cta: { showInCtaStripBlock: false } } keeps
+  // the other CTA flags).
+  return {
+    ...defaults,
+    ...overrides,
+    contact: { ...defaults.contact, ...(overrides.contact || {}) },
+    map:     { ...defaults.map,     ...(overrides.map     || {}) },
+    cta:     { ...defaults.cta,     ...(overrides.cta     || {}) },
+    pages:   { ...defaults.pages,   ...(overrides.pages   || {}) },
+  };
+}
+function emptyServerSettings(overrides: Record<string, any> = {}): any {
+  return serverSettings(overrides);
+}
+
+
 describe('web/stores/site — useSiteStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -47,34 +102,21 @@ describe('web/stores/site — useSiteStore', () => {
 
   it('fetches settings and merges them into the store', async () => {
     const serverData: Omit<SiteSettings, 'loaded'> = {
-      brand: { name: 'Салон', tagline: 'Премиум' },
-      contact: {
-        address: 'г. Липецк',
-        phones: ['+7 (904) 000-00-00'],
-        email: 'a@b.co',
-        workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
-        workingHoursDisplay: 'Ежедневно 10:00–20:00',
-        socials: { vk: 'https://vk.com/x' },
-      },
-      map: { provider: 'yandex', iframeUrl: null, zoom: 17, hidden: false },
-      cta: {
-        label: 'Записаться онлайн',
-        url: 'https://dikidi.ru/#widget=212727',
-        showInToolbar: true,
-        showInHero: true,
-        showInCtaStripBlock: false,
-        showInFooter: false,
-      },
-      pages: {
-        servicesEnabled: true,
-        homeServicesSectionEnabled: true,
-        servicesInNavEnabled: true,
-      },
-      servicesSection: { subtitle: 'Услуги', title: 'Полный спектр.', description: '' },
-      seo: { title: 'Title', description: 'Desc' },
-      accentColor: '#E11D48',
-      logoUrl: '/media/logo.svg',
-      faviconUrl: '/media/favicon.svg',
+      ...serverSettings({
+        brand: { name: 'Салон', tagline: 'Премиум' },
+        contact: {
+          address: 'г. Липецк',
+          phones: ['+7 (904) 000-00-00'],
+          email: 'a@b.co',
+          workingHoursDisplay: 'Ежедневно 10:00–20:00',
+          socials: { vk: 'https://vk.com/x' },
+        },
+        map: { zoom: 17 },
+        cta: { showInCtaStripBlock: false, showInFooter: false },
+        seo: { title: 'Title', description: 'Desc' },
+        logoUrl: '/media/logo.svg',
+        faviconUrl: '/media/favicon.svg',
+      })
     };
     mockedApi.mockResolvedValueOnce(serverData);
 
@@ -91,35 +133,7 @@ describe('web/stores/site — useSiteStore', () => {
 
   it('does not re-fetch when already loaded (unless force=true)', async () => {
     mockedApi.mockResolvedValueOnce({
-      brand: { name: 'X', tagline: 'Y' },
-      contact: {
-        address: '',
-        phones: [],
-        servicesPhone: '',
-        email: '',
-        workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
-        workingHoursDisplay: '',
-        socials: {},
-      },
-      map: { provider: 'yandex', iframeUrl: null, zoom: 15, hidden: false },
-      cta: {
-        label: 'L',
-        url: 'U',
-        showInToolbar: true,
-        showInHero: true,
-        showInCtaStripBlock: true,
-        showInFooter: true,
-      },
-      pages: {
-        servicesEnabled: true,
-        homeServicesSectionEnabled: true,
-        servicesInNavEnabled: true,
-      },
-      servicesSection: { subtitle: 'Услуги', title: 'Полный спектр.', description: '' },
-      seo: { title: '', description: '' },
-      accentColor: '#000000',
-      logoUrl: null,
-      faviconUrl: null,
+      ...emptyServerSettings({ accentColor: '#000000' })
     });
 
     const store = useSiteStore();
@@ -130,35 +144,7 @@ describe('web/stores/site — useSiteStore', () => {
 
   it('re-fetches when force=true is passed', async () => {
     mockedApi.mockResolvedValue({
-      brand: { name: 'X', tagline: 'Y' },
-      contact: {
-        address: '',
-        phones: [],
-        servicesPhone: '',
-        email: '',
-        workingHours: { mode: 'daily', daily: { start: '10:00', end: '20:00' } },
-        workingHoursDisplay: '',
-        socials: {},
-      },
-      map: { provider: 'yandex', iframeUrl: null, zoom: 15, hidden: false },
-      cta: {
-        label: 'L',
-        url: 'U',
-        showInToolbar: true,
-        showInHero: true,
-        showInCtaStripBlock: true,
-        showInFooter: true,
-      },
-      pages: {
-        servicesEnabled: true,
-        homeServicesSectionEnabled: true,
-        servicesInNavEnabled: true,
-      },
-      servicesSection: { subtitle: 'Услуги', title: 'Полный спектр.', description: '' },
-      seo: { title: '', description: '' },
-      accentColor: '#000000',
-      logoUrl: null,
-      faviconUrl: null,
+      ...emptyServerSettings({ accentColor: '#000000' })
     });
 
     const store = useSiteStore();
