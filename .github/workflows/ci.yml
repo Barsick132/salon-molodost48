@@ -48,13 +48,13 @@ jobs:
           node-version: 24
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @molodost/shared test --run --reporter=basic
+      - run: pnpm --filter @molodost/shared test -- --run --reporter=basic
 
       - name: API unit tests (no DB)
-        run: MOLODOST_TEST_MODE=1 pnpm --filter @molodost/api test --run --reporter=basic
+        run: MOLODOST_TEST_MODE=1 pnpm --filter @molodost/api test -- --run --reporter=basic
 
       - name: Web unit tests
-        run: pnpm --filter @molodost/web test --run --reporter=basic
+        run: pnpm --filter @molodost/web test -- --run --reporter=basic
 
   coverage:
     runs-on: ubuntu-latest
