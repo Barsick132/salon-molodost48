@@ -13,6 +13,7 @@ import { ref, computed } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { useRouter, useRoute } from 'vue-router';
 
+const isSites = import.meta.env.MODE === 'sites';
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
@@ -49,7 +50,13 @@ async function submit() {
       <div class="login-bg__glow" />
     </div>
 
-    <form class="login-card" @submit.prevent="submit" novalidate>
+    <section v-if="isSites" class="login-card">
+      <h1>Управление сайтом</h1>
+      <p class="login-lead">Вход доступен владельцу «Молодости» через ChatGPT.</p>
+      <a class="submit" href="/signin-with-chatgpt?return_to=%2Fadmin" target="_top">Войти через ChatGPT</a>
+      <RouterLink to="/">Вернуться на главную</RouterLink>
+    </section>
+    <form v-else class="login-card" @submit.prevent="submit" novalidate>
       <div class="login-brand">
         <span class="login-brand__dot" />
         <span class="login-brand__text">Молодость · admin</span>
@@ -124,7 +131,7 @@ async function submit() {
       </p>
     </form>
 
-    <p class="footer-note">Защищено JWT-cookie сессией · rate-limit 8/мин</p>
+    <p v-if="!isSites" class="footer-note">Защищено JWT-cookie сессией · rate-limit 8/мин</p>
   </div>
 </template>
 

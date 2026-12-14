@@ -41,31 +41,30 @@ export const useBlocksStore = defineStore('blocks', () => {
   const loading = ref(false);
   const error = ref<string | null>(null);
 
-  async function fetchPublic() {
+  // A late admin response must not replace the public list after navigation.
+  let latestRequest = 0;
+  let currentPath: string | undefined;
+
+  async function load(path: '/blocks' | '/admin/blocks') {
+    const request = ++latestRequest;
+    if (currentPath && currentPath !== path) blocks.value = [];
+    currentPath = path;
     loading.value = true;
     error.value = null;
     try {
-      const res = await api<{ blocks: BlockBase[] }>('/blocks');
-      blocks.value = res.blocks;
+      const res = await api<{ blocks: BlockBase[] }>(path);
+      if (request === latestRequest) blocks.value = res.blocks;
     } catch (e) {
-      error.value = e instanceof Error ? e.message : 'failed to fetch blocks';
+      if (request === latestRequest) {
+        error.value = e instanceof Error ? e.message : 'failed to fetch blocks';
+      }
     } finally {
-      loading.value = false;
+      if (request === latestRequest) loading.value = false;
     }
   }
 
-  async function fetchAdmin() {
-    loading.value = true;
-    error.value = null;
-    try {
-      const res = await api<{ blocks: BlockBase[] }>('/admin/blocks');
-      blocks.value = res.blocks;
-    } catch (e) {
-      error.value = e instanceof Error ? e.message : 'failed to fetch blocks';
-    } finally {
-      loading.value = false;
-    }
-  }
+  const fetchPublic = () => load('/blocks');
+  const fetchAdmin = () => load('/admin/blocks');
 
   return { blocks, loading, error, fetchPublic, fetchAdmin };
 });

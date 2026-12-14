@@ -252,12 +252,7 @@ async function saveBrand() {
   saving.value.brand = true;
   try {
     await api('/admin/site/brand', { method: 'PUT', body: brand.value });
-    // Mirror the saved accent back into the shared store so the watcher
-    // in useSiteStore applies it to <html> right now (live preview in
-    // the admin chrome and on the public site without a full refetch).
-    site.settings.accentColor = brand.value.accentColor;
-    site.settings.brand = { name: brand.value.brandName, tagline: brand.value.brandTagline };
-    site.settings.seo = { title: brand.value.seoTitle, description: brand.value.seoDescription };
+    await site.fetch(true);
     setMsg('brand', 'ok', 'Бренд сохранён');
   } catch (e) {
     setMsg('brand', 'error', e instanceof ApiError ? e.message : 'Не удалось');
@@ -287,6 +282,7 @@ async function saveContact() {
       ),
     };
     await api('/admin/site/contact', { method: 'PUT', body });
+    await site.fetch(true);
     setMsg('contact', 'ok', 'Контакты сохранены');
   } catch (e) {
     setMsg('contact', 'error', e instanceof ApiError ? e.message : 'Не удалось');
@@ -304,6 +300,7 @@ async function saveMap() {
       zoom: map_.value.zoom,
     };
     await api('/admin/site/map', { method: 'PUT', body });
+    await site.fetch(true);
     setMsg('map', 'ok', 'Настройки карты сохранены');
   } catch (e) {
     setMsg('map', 'error', e instanceof ApiError ? e.message : 'Не удалось');
@@ -316,6 +313,7 @@ async function saveCta() {
   saving.value.cta = true;
   try {
     await api('/admin/site/cta', { method: 'PUT', body: cta.value });
+    await site.fetch(true);
     setMsg('cta', 'ok', 'Кнопка «Записаться онлайн» обновлена');
   } catch (e) {
     setMsg('cta', 'error', e instanceof ApiError ? e.message : 'Не удалось');

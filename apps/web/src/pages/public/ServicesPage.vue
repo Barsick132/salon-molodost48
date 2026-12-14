@@ -3,11 +3,9 @@
  * ServicesPage — публичный прайс-лист.
  *
  * Загружает /api/services, рендерит категории как табы,
- * услуги внутри категории — accordion с ценой и временем.
- *
- * Анимации: IntersectionObserver fade-up при появлении.
+ * подсвечивает активную категорию при прокрутке.
  */
-import { onMounted, onUnmounted, ref, computed, watch } from 'vue';
+import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '@/api/client';
 import type { Service } from '@molodost/shared';
@@ -45,7 +43,6 @@ const servicesBookingTel = computed(() => phoneToTel(servicesBookingDisplay.valu
 // re-seeded wholesale in tests (and on a hot settings update in prod)
 // — both replace `site.settings`, which only watchEffect observes
 // transparently without explicit deep tracking.
-import { watchEffect } from 'vue';
 watchEffect(() => {
   if (site.settings.loaded && !site.settings.pages.servicesEnabled) {
     router.replace({ name: 'not-found' });
@@ -65,6 +62,7 @@ interface CategoryWithServices {
 
 const categories = ref<CategoryWithServices[]>([]);
 const activeSlug = ref<string>('');
+const categorySections = ref<HTMLElement[]>([]);
 const loading = ref(true);
 const error = ref('');
 const query = ref('');
@@ -115,17 +113,13 @@ function formatDuration(s: Service): string | null {
 
 function setActive(slug: string) {
   activeSlug.value = slug;
-  const el = document.getElementById(`cat-${slug}`);
+  const el = categorySections.value.find((section) => section.id === `cat-${slug}`);
   if (el) {
     const offset = 100; // sticky header + tabs
     const top = el.getBoundingClientRect().top + window.scrollY - offset;
     window.scrollTo({ top, behavior: 'smooth' });
   }
 }
-
-// Reveal animation
-const reveals = ref<HTMLElement[]>([]);
-let observer: IntersectionObserver | null = null;
 
 onMounted(async () => {
   // Module is disabled — the watchEffect above already triggered the
@@ -141,54 +135,38 @@ onMounted(async () => {
   try {
     const res = await api<{ categories: CategoryWithServices[] }>('/services');
     categories.value = res.categories;
-    if (res.categories.length > 0) {
-      activeSlug.value = res.categories[0]?.slug ?? '';
-    }
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Не удалось загрузить услуги';
   } finally {
     loading.value = false;
   }
-
-  // Scroll spy for active tab
-  const observer2 = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          const slug = (entry.target as HTMLElement).id.replace('cat-', '');
-          activeSlug.value = slug;
-        }
-      }
-    },
-    { rootMargin: '-150px 0px -60% 0px', threshold: 0 },
-  );
-  for (const c of categories.value) {
-    const el = document.getElementById(`cat-${c.slug}`);
-    if (el) observer2.observe(el);
-  }
-
-  // Reveal observer
-  observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible');
-          observer?.unobserve(entry.target);
-        }
-      }
-    },
-    { threshold: 0.05 },
-  );
-  for (const el of reveals.value) observer.observe(el);
 });
 
-onUnmounted(() => observer?.disconnect());
+// Vue updates the section refs after fetching the catalogue and on every filter change.
+watch(
+  filtered,
+  (visible, _, onCleanup) => {
+    if (!visible.some((cat) => cat.slug === activeSlug.value)) {
+      activeSlug.value = visible[0]?.slug ?? '';
+    }
+    if (!visible.length || typeof IntersectionObserver === 'undefined') return;
 
-function registerReveal(el: unknown) {
-  if (el instanceof HTMLElement && !reveals.value.includes(el)) {
-    reveals.value.push(el);
-  }
-}
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) activeSlug.value = entry.target.id.replace(/^cat-/, '');
+        }
+      },
+      { rootMargin: '-150px 0px -60% 0px', threshold: 0 },
+    );
+    for (const el of categorySections.value) observer.observe(el);
+    onCleanup(() => {
+      observer.disconnect();
+      observer.takeRecords();
+    });
+  },
+  { flush: 'post' },
+);
 </script>
 
 <template>
@@ -199,13 +177,13 @@ function registerReveal(el: unknown) {
         <div class="hero-glow"></div>
       </div>
       <div class="container hero-inner">
-        <div class="eyebrow" :ref="registerReveal">
+        <div class="eyebrow">
           <span class="dot"></span>
           Прайс-лист · обновлено
           {{ new Date().toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }) }}
         </div>
-        <h1 class="hero-title" :ref="registerReveal">Услуги и <em>цены</em>.</h1>
-        <p class="hero-lead" :ref="registerReveal">
+        <h1 class="hero-title">Услуги и <em>цены</em>.</h1>
+        <p class="hero-lead">
           Полный спектр услуг салона «Молодость» — от стрижки до SPA.
           <span v-if="totalServices > 0">
             {{ totalServices }} услуг в {{ categories.length }} категориях.</span
@@ -216,7 +194,7 @@ function registerReveal(el: unknown) {
           </span>
         </p>
 
-        <div class="search-wrap" :ref="registerReveal">
+        <div class="search-wrap">
           <svg
             class="search-icon"
             width="16"
@@ -278,7 +256,7 @@ function registerReveal(el: unknown) {
         :id="`cat-${cat.slug}`"
         :key="cat.slug"
         class="category"
-        :ref="registerReveal"
+        ref="categorySections"
       >
         <div class="container">
           <header class="category-head">
@@ -694,10 +672,7 @@ function registerReveal(el: unknown) {
   border-color: var(--color-accent-hover);
 }
 
-/* ===== REVEAL ===== */
-/* Removed initial opacity:0 / translateY20 to avoid invisible content
-   if IntersectionObserver doesn't fire (e.g. very tall content scrolled
-   into view before observer attaches). Hero still gets fade-in via .hero-inner animation below. */
+/* ===== HERO ANIMATION ===== */
 .hero-inner {
   animation: heroIn 0.7s var(--ease-out);
 }

@@ -17,7 +17,7 @@
  *
  *   • `Reset defaults` wipes everything and re-seeds the canonical demo set.
  */
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { useDialog } from '@/composables/useDialog';
 import {
@@ -31,6 +31,7 @@ import {
   type AdvantagesPayload,
 } from '@/stores/blocks';
 import { Field } from '@/components/ui';
+import { orderedIdsAfterMove } from '@/utils/reorder';
 
 const store = useBlocksStore();
 const dialog = useDialog();
@@ -125,27 +126,32 @@ function flash(type: 'ok' | 'error', text: string) {
   }, 4000);
 }
 
-async function moveUp(b: BlockBase) {
-  const list = sortedBlocks.value;
-  const idx = list.findIndex((x) => x.id === b.id);
-  if (idx <= 0) return;
-  const reordered = [list[idx - 1]!, b, ...list.slice(idx + 1)];
-  await api('/admin/blocks/reorder', {
-    method: 'POST',
-    body: { orderedIds: reordered.map((r) => r.id) },
-  }).catch((e) => flash('error', e instanceof ApiError ? e.message : 'reorder fail'));
-  await store.fetchAdmin();
+// Do not start an admin refresh after navigation back to the public homepage.
+let disposed = false;
+onBeforeUnmount(() => {
+  disposed = true;
+});
+
+async function refreshBlocks() {
+  if (!disposed) await store.fetchAdmin();
 }
-async function moveDown(b: BlockBase) {
-  const list = sortedBlocks.value;
-  const idx = list.findIndex((x) => x.id === b.id);
-  if (idx === -1 || idx === list.length - 1) return;
-  const reordered = [...list.slice(0, idx), list[idx + 1]!, b, ...list.slice(idx + 2)];
-  await api('/admin/blocks/reorder', {
-    method: 'POST',
-    body: { orderedIds: reordered.map((r) => r.id) },
-  }).catch((e) => flash('error', e instanceof ApiError ? e.message : 'reorder fail'));
-  await store.fetchAdmin();
+
+const reordering = ref(false);
+
+async function moveBlock(block: BlockBase, direction: -1 | 1) {
+  if (reordering.value || store.loading || store.error) return;
+  const orderedIds = orderedIdsAfterMove(sortedBlocks.value, block.id, direction);
+  if (!orderedIds) return;
+
+  reordering.value = true;
+  try {
+    await api('/admin/blocks/reorder', { method: 'POST', body: { orderedIds } });
+  } catch (e) {
+    flash('error', e instanceof ApiError ? e.message : 'Не удалось изменить порядок блоков');
+  } finally {
+    await refreshBlocks();
+    reordering.value = false;
+  }
 }
 
 async function toggleEnabled(b: BlockBase) {
@@ -165,7 +171,7 @@ async function deleteBlock(b: BlockBase) {
   if (!ok) return;
   try {
     await api(`/admin/blocks/${b.id}`, { method: 'DELETE' });
-    await store.fetchAdmin();
+    await refreshBlocks();
     flash('ok', 'Блок удалён');
   } catch (e) {
     flash('error', e instanceof ApiError ? e.message : 'Не удалось');
@@ -241,7 +247,7 @@ async function save() {
       });
       flash('ok', 'Блок создан');
     }
-    await store.fetchAdmin();
+    await refreshBlocks();
     closeEdit();
   } catch (e) {
     formError.value = e instanceof ApiError ? e.message : 'Не удалось сохранить';
@@ -260,7 +266,7 @@ async function resetDefaults() {
   if (!ok) return;
   try {
     await api('/admin/blocks/reset-defaults', { method: 'POST' });
-    await store.fetchAdmin();
+    await refreshBlocks();
     flash('ok', 'Дефолтные блоки восстановлены');
   } catch (e) {
     flash('error', e instanceof ApiError ? e.message : 'Не удалось');
@@ -288,7 +294,7 @@ const summary = (b: BlockBase): string => {
   return '';
 };
 
-onMounted(store.fetchAdmin);
+onMounted(refreshBlocks);
 </script>
 
 <template>
@@ -309,6 +315,10 @@ onMounted(store.fetchAdmin);
     <div v-if="message" :class="['flash', `flash--${message.type}`]">{{ message.text }}</div>
 
     <div v-if="store.loading" class="alert">Загружаем…</div>
+    <div v-else-if="store.error" class="alert">
+      {{ store.error }}
+      <button class="btn" @click="refreshBlocks">Повторить</button>
+    </div>
     <div v-else-if="!sortedBlocks.length" class="alert">
       Блоков пока нет. Нажмите «Сбросить к дефолтам».
     </div>
@@ -321,8 +331,14 @@ onMounted(store.fetchAdmin);
         :class="{ 'block-row--off': !b.enabled }"
       >
         <div class="block-row__order">
-          <button :disabled="idx === 0" @click="moveUp(b)" title="Выше">↑</button>
-          <button :disabled="idx === sortedBlocks.length - 1" @click="moveDown(b)" title="Ниже">
+          <button :disabled="reordering || idx === 0" @click="moveBlock(b, -1)" title="Выше">
+            ↑
+          </button>
+          <button
+            :disabled="reordering || idx === sortedBlocks.length - 1"
+            @click="moveBlock(b, 1)"
+            title="Ниже"
+          >
             ↓
           </button>
         </div>

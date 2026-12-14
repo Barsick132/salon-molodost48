@@ -65,6 +65,7 @@ describe('web/pages/public/ServicesPage \u2014 module gate', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.clearAllMocks();
     document.body.innerHTML = '';
   });
@@ -116,6 +117,52 @@ describe('web/pages/public/ServicesPage \u2014 module gate', () => {
     const w = await mountServicesPage({ servicesEnabled: true });
     await flushPromises();
     expect(w.text()).toContain('\u0421\u0442\u0440\u0438\u0436\u043a\u0438');
+  });
+
+  it('tracks only rendered categories across searches and disconnects on unmount', async () => {
+    const observed = new Set<Element>();
+    let intersect: (target: Element) => void;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+          intersect = (target) => callback([{ target, isIntersecting: true }]);
+        }
+        observe(target: Element) {
+          observed.add(target);
+        }
+        disconnect() {
+          observed.clear();
+        }
+        takeRecords() {
+          return [];
+        }
+      },
+    );
+    mockedApi.mockResolvedValueOnce({
+      categories: [
+        { slug: 'hair', name: 'Стрижки', services: [{ id: '1', name: 'Каре' }] },
+        { slug: 'nails', name: 'Маникюр', services: [{ id: '2', name: 'Гель' }] },
+      ],
+    });
+    const w = await mountServicesPage({ servicesEnabled: true });
+    const hair = w.get('#cat-hair').element;
+    const nails = w.get('#cat-nails').element;
+    expect(observed.size).toBe(2);
+    expect(observed.has(nails)).toBe(true);
+    intersect!(nails);
+    await w.vm.$nextTick();
+    expect(w.get('.tab--active').text()).toContain('Маникюр');
+
+    await w.get('.search-input').setValue('каре');
+    expect(observed.size).toBe(1);
+    expect(observed.has(hair)).toBe(true);
+    expect(w.get('.tab--active').text()).toContain('Стрижки');
+
+    await w.get('.search-clear').trigger('click');
+    expect(observed.has(w.get('#cat-nails').element)).toBe(true);
+    w.unmount();
+    expect(observed.size).toBe(0);
   });
 
   it('redirects reactively if servicesEnabled flips to false at runtime', async () => {

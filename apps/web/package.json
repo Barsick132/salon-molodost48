@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "build:sites": "tsc -p sites/tsconfig.json && node sites/build.mjs",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
     "lint": "echo 'lint: vue-tsc --noEmit' && vue-tsc --noEmit",

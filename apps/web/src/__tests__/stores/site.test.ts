@@ -142,6 +142,27 @@ describe('web/stores/site — useSiteStore', () => {
     expect(mockedApi).toHaveBeenCalledTimes(1);
   });
 
+  it('shares an unfinished settings request across concurrent callers', async () => {
+    const store = useSiteStore();
+    mockedApi.mockResolvedValueOnce(serverSettings());
+    await Promise.all([store.fetch(), store.fetch()]);
+    expect(mockedApi).toHaveBeenCalledTimes(1);
+    expect(store.settings.loaded).toBe(true);
+  });
+
+  it('does not let an older response overwrite a forced refresh', async () => {
+    const store = useSiteStore();
+    let finish!: (value: unknown) => void;
+    mockedApi.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const first = store.fetch();
+    mockedApi.mockResolvedValueOnce(serverSettings({ accentColor: '#123456' }));
+    await store.fetch(true);
+    finish(serverSettings({ accentColor: '#abcdef' }));
+    await first;
+    expect(store.settings.accentColor).toBe('#123456');
+    expect(store.error).toBeNull();
+  });
+
   it('re-fetches when force=true is passed', async () => {
     mockedApi.mockResolvedValue({
       ...emptyServerSettings({ accentColor: '#000000' })

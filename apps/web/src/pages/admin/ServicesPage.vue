@@ -15,6 +15,7 @@ import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
 import { useDialog } from '@/composables/useDialog';
 import { Field, Btn, Flash } from '@/components/ui';
+import { orderedIdsAfterMove, serviceOrderAfterMove } from '@/utils/reorder';
 
 interface Category {
   id: string;
@@ -119,6 +120,11 @@ const loading = ref(true);
 const error = ref('');
 const filterCategoryId = ref<string>('');
 const showInactive = ref(false);
+const reordering = ref(false);
+const refreshing = ref(false);
+const orderDisabled = computed(
+  () => loading.value || refreshing.value || reordering.value || !!error.value,
+);
 
 // ====== Services-section heading copy (the "Услуги" preview on the
 // landing page). Pulled from /api/settings on mount, persisted via
@@ -218,7 +224,7 @@ async function saveService() {
     } else {
       await api('/admin/services', { method: 'POST', body });
     }
-    await loadServices();
+    await loadCatalog();
     closeEdit();
   } catch (e) {
     editingError.value = e instanceof ApiError ? e.message : 'Не удалось сохранить';
@@ -235,7 +241,7 @@ async function deleteService(svc: Service) {
   if (!ok) return;
   try {
     await api(`/admin/services/${svc.id}`, { method: 'DELETE' });
-    await loadServices();
+    await loadCatalog();
   } catch (e) {
     void dialog.alert({
       title: 'Не удалось удалить',
@@ -259,35 +265,34 @@ async function toggleServiceActive(svc: Service) {
   }
 }
 
-// ====== Reorder services ======
-async function moveServiceUp(svc: Service) {
-  const idx = filteredServices.value.findIndex((s) => s.id === svc.id);
-  if (idx <= 0) return;
-  const prev = filteredServices.value[idx - 1];
-  if (!prev) return;
-  const reordered = [prev, svc, ...filteredServices.value.slice(idx + 1)];
-  filteredServices.value = reordered;
-  await api('/admin/services/reorder', {
-    method: 'POST',
-    body: { categoryId: svc.categoryId, orderedIds: reordered.map((s) => s.id) },
-  }).catch(() => loadServices());
+// The API expects complete lists, even when the table hides some services.
+async function saveOrder(path: string, orderedIds: string[] | null, categoryId?: string) {
+  if (orderDisabled.value || !orderedIds) return;
+  reordering.value = true;
+  try {
+    await api(path, {
+      method: 'POST',
+      body: categoryId ? { categoryId, orderedIds } : { orderedIds },
+    });
+  } catch (e) {
+    void dialog.alert({
+      title: 'Не удалось изменить порядок',
+      message: e instanceof ApiError ? e.message : 'Проверьте подключение и повторите попытку.',
+    });
+  } finally {
+    await loadCatalog();
+    reordering.value = false;
+  }
 }
-async function moveServiceDown(svc: Service) {
-  const idx = filteredServices.value.findIndex((s) => s.id === svc.id);
-  if (idx === -1 || idx === filteredServices.value.length - 1) return;
-  const next = filteredServices.value[idx + 1];
-  if (!next) return;
-  const reordered = [
-    ...filteredServices.value.slice(0, idx),
-    next,
-    svc,
-    ...filteredServices.value.slice(idx + 2),
-  ];
-  filteredServices.value = reordered;
-  await api('/admin/services/reorder', {
-    method: 'POST',
-    body: { categoryId: svc.categoryId, orderedIds: reordered.map((s) => s.id) },
-  }).catch(() => loadServices());
+
+function moveService(svc: Service, direction: -1 | 1) {
+  const ids = serviceOrderAfterMove(services.value, svc, direction, showInactive.value);
+  return saveOrder('/admin/services/reorder', ids, svc.categoryId);
+}
+
+function moveCategory(cat: Category, direction: -1 | 1) {
+  const ids = orderedIdsAfterMove(categories.value, cat.id, direction);
+  return saveOrder('/admin/services/categories/reorder', ids);
 }
 
 // ====== Categories ======
@@ -315,7 +320,7 @@ async function createCategory() {
       },
     });
     newCategory.value = { name: '', slug: '', icon: '', description: '', isActive: true };
-    await loadCategories();
+    await loadCatalog();
   } catch (e) {
     categoryError.value = e instanceof ApiError ? e.message : 'Не удалось создать';
   } finally {
@@ -351,8 +356,7 @@ async function deleteCategory(cat: Category) {
   if (!ok) return;
   try {
     await api(`/admin/services/categories/${cat.id}`, { method: 'DELETE' });
-    await loadCategories();
-    await loadServices();
+    await loadCatalog();
   } catch (e) {
     void dialog.alert({
       title: 'Не удалось удалить',
@@ -361,56 +365,30 @@ async function deleteCategory(cat: Category) {
   }
 }
 
-async function moveCategoryUp(cat: Category) {
-  const idx = categories.value.findIndex((c) => c.id === cat.id);
-  if (idx <= 0) return;
-  const prev = categories.value[idx - 1];
-  if (!prev) return;
-  const reordered = [prev, cat, ...categories.value.slice(idx + 1)];
-  categories.value = reordered;
-  await api('/admin/services/categories/reorder', {
-    method: 'POST',
-    body: { orderedIds: reordered.map((c) => c.id) },
-  }).catch(() => loadCategories());
-}
-async function moveCategoryDown(cat: Category) {
-  const idx = categories.value.findIndex((c) => c.id === cat.id);
-  if (idx === -1 || idx === categories.value.length - 1) return;
-  const next = categories.value[idx + 1];
-  if (!next) return;
-  const reordered = [
-    ...categories.value.slice(0, idx),
-    next,
-    cat,
-    ...categories.value.slice(idx + 2),
-  ];
-  categories.value = reordered;
-  await api('/admin/services/categories/reorder', {
-    method: 'POST',
-    body: { orderedIds: reordered.map((c) => c.id) },
-  }).catch(() => loadCategories());
-}
-
-// ====== Loaders ======
-async function loadCategories() {
+// Keep rows and category counts from the same refresh. Local filtering never
+// drops inactive IDs from a reorder request or races a slower filter request.
+let lastLoad = 0;
+async function loadCatalog() {
+  const request = ++lastLoad;
+  refreshing.value = true;
   try {
-    const res = await api<{ categories: Category[] }>('/admin/services/categories');
-    categories.value = res.categories;
+    const [groups, list] = await Promise.all([
+      api<{ categories: Category[] }>('/admin/services/categories'),
+      api<{ services: Service[] }>('/admin/services', { query: { includeInactive: true } }),
+    ]);
+    if (request !== lastLoad) return;
+    categories.value = groups.categories;
+    services.value = list.services;
+    if (!groups.categories.some((cat) => cat.id === filterCategoryId.value && cat.isActive)) {
+      filterCategoryId.value = '';
+    }
+    error.value = '';
   } catch (e) {
-    error.value = e instanceof ApiError ? e.message : 'Не удалось загрузить категории';
-  }
-}
-
-async function loadServices() {
-  try {
-    const qs = new URLSearchParams();
-    if (filterCategoryId.value) qs.set('categoryId', filterCategoryId.value);
-    if (showInactive.value) qs.set('includeInactive', 'true');
-    const path = `/admin/services${qs.toString() ? '?' + qs : ''}`;
-    const res = await api<{ services: Service[] }>(path);
-    services.value = res.services;
-  } catch (e) {
-    error.value = e instanceof ApiError ? e.message : 'Не удалось загрузить услуги';
+    if (request === lastLoad) {
+      error.value = e instanceof ApiError ? e.message : 'Не удалось загрузить каталог';
+    }
+  } finally {
+    if (request === lastLoad) refreshing.value = false;
   }
 }
 
@@ -437,13 +415,18 @@ onMounted(async () => {
   sectionForm.value.description = site.settings.servicesSection.description ?? '';
   Object.assign(sectionInitial.value, sectionForm.value);
 
-  await Promise.all([loadCategories(), loadServices()]);
+  await loadCatalog();
   loading.value = false;
 });
 
 // ====== Computed ======
-// filteredServices — просто services (фильтрация уже на сервере)
-const filteredServices = services;
+const filteredServices = computed(() =>
+  services.value.filter(
+    (svc) =>
+      (!filterCategoryId.value || svc.categoryId === filterCategoryId.value) &&
+      (showInactive.value || svc.isActive),
+  ),
+);
 
 function formatPrice(s: Service): string {
   const from = s.priceFrom ?? 0;
@@ -468,7 +451,7 @@ function formatDuration(s: Service): string {
     <header class="page-head">
       <div>
         <h1>Услуги и цены</h1>
-        <p class="page-sub">{{ categories.length }} категорий, {{ services.length }} услуг</p>
+        <p class="page-sub">{{ categories.length }} категорий, {{ filteredServices.length }} услуг</p>
       </div>
       <div class="tab-switch">
         <button
@@ -612,7 +595,10 @@ function formatDuration(s: Service): string {
       </div>
     </section>
 
-    <div v-if="error" class="alert alert--error">{{ error }}</div>
+    <div v-if="error" class="alert alert--error">
+      {{ error }}
+      <button class="btn" :disabled="refreshing" @click="loadCatalog">Повторить</button>
+    </div>
     <div v-if="loading" class="alert">Загружаем…</div>
 
     <!-- ===== SERVICES TAB ===== -->
@@ -621,7 +607,7 @@ function formatDuration(s: Service): string {
         <div class="filters">
           <label class="filter">
             <span>Категория</span>
-            <select v-model="filterCategoryId" @change="loadServices">
+            <select v-model="filterCategoryId">
               <option value="">Все</option>
               <option v-for="c in categories.filter((c) => c.isActive)" :key="c.id" :value="c.id">
                 {{ c.icon }} {{ c.name }}
@@ -629,7 +615,7 @@ function formatDuration(s: Service): string {
             </select>
           </label>
           <label class="filter filter--check">
-            <input type="checkbox" v-model="showInactive" @change="loadServices" />
+            <input type="checkbox" v-model="showInactive" />
             <span>Показывать неактивные</span>
           </label>
         </div>
@@ -660,10 +646,16 @@ function formatDuration(s: Service): string {
           >
             <td class="col-order">
               <div class="order-controls">
-                <button :disabled="idx === 0" @click="moveServiceUp(svc)" title="Выше">↑</button>
                 <button
-                  :disabled="idx === filteredServices.length - 1"
-                  @click="moveServiceDown(svc)"
+                  :disabled="orderDisabled || filteredServices[idx - 1]?.categoryId !== svc.categoryId"
+                  @click="moveService(svc, -1)"
+                  title="Выше"
+                >
+                  ↑
+                </button>
+                <button
+                  :disabled="orderDisabled || filteredServices[idx + 1]?.categoryId !== svc.categoryId"
+                  @click="moveService(svc, 1)"
                   title="Ниже"
                 >
                   ↓
@@ -731,16 +723,16 @@ function formatDuration(s: Service): string {
           <div class="cat-card__actions">
             <button
               class="icon-btn"
-              :disabled="idx === 0"
-              @click="moveCategoryUp(cat)"
+              :disabled="orderDisabled || idx === 0"
+              @click="moveCategory(cat, -1)"
               title="Выше"
             >
               ↑
             </button>
             <button
               class="icon-btn"
-              :disabled="idx === categories.length - 1"
-              @click="moveCategoryDown(cat)"
+              :disabled="orderDisabled || idx === categories.length - 1"
+              @click="moveCategory(cat, 1)"
               title="Ниже"
             >
               ↓

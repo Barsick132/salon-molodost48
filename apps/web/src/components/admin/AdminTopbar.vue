@@ -15,6 +15,7 @@ defineEmits<{
   (e: 'openDrawer'): void;
 }>();
 
+const isSites = import.meta.env.MODE === 'sites';
 const auth = useAuthStore();
 </script>
 
@@ -34,7 +35,8 @@ const auth = useAuthStore();
     <div class="grow" />
     <div class="user">
       <span class="user__email">{{ auth.user?.email }}</span>
-      <button class="user__logout" @click="auth.logout()">Выйти</button>
+      <a v-if="isSites" href="/signout-with-chatgpt?return_to=%2F" target="_top" class="user__logout">Выйти</a>
+      <button v-else class="user__logout" @click="auth.logout()">Выйти</button>
     </div>
   </header>
 </template>

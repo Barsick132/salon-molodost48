@@ -66,6 +66,47 @@ describe('web/stores/blocks — useBlocksStore', () => {
     expect(mockedApi).toHaveBeenCalledWith('/admin/blocks');
   });
 
+  it('clears the admin list when switching to public blocks', async () => {
+    const store = useBlocksStore();
+    mockedApi.mockResolvedValueOnce({ blocks: [{ id: 'private', enabled: false }] });
+    await store.fetchAdmin();
+    expect(store.blocks).toHaveLength(1);
+    mockedApi.mockRejectedValueOnce(new Error('offline'));
+    const pending = store.fetchPublic();
+    expect(store.blocks).toEqual([]);
+    await pending;
+    expect(store.blocks).toEqual([]);
+    expect(store.error).toBe('offline');
+  });
+
+  it('ignores a late admin response after the public list has loaded', async () => {
+    const store = useBlocksStore();
+    let finish!: (value: unknown) => void;
+    mockedApi.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const admin = store.fetchAdmin();
+    mockedApi.mockResolvedValueOnce({ blocks: [{ id: 'public' }] });
+    await store.fetchPublic();
+    finish({ blocks: [{ id: 'private' }] });
+    await admin;
+    expect(store.blocks).toEqual([{ id: 'public' }]);
+    expect(store.loading).toBe(false);
+  });
+
+  it('keeps the newest request loading when an older one fails', async () => {
+    const store = useBlocksStore();
+    let finish!: (value: unknown) => void;
+    mockedApi.mockRejectedValueOnce(new Error('stale'));
+    const stale = store.fetchAdmin();
+    mockedApi.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const pending = store.fetchPublic();
+    await stale;
+    expect(store.loading).toBe(true);
+    expect(store.error).toBeNull();
+    finish({ blocks: [] });
+    await pending;
+    expect(store.loading).toBe(false);
+  });
+
   it('toggles loading on/off during the request', async () => {
     let resolve: (v: { blocks: unknown[] }) => void;
     mockedApi.mockImplementationOnce(
