@@ -1,0 +1,320 @@
+import {
+  BlockPayloadByType,
+  BrandDto,
+  ContactDto,
+  CreateBlock,
+  CtaDto,
+  DEFAULT_SITE_SETTINGS,
+  formatWorkingHours,
+  MapDto,
+  ReorderBlocks,
+  ServicesSectionDto,
+  UpdateBlock,
+  VisibilityDto,
+} from '@molodost/shared';
+import type { BlockBase } from '../src/stores/blocks';
+import type { SiteSettings } from '../src/stores/site';
+import { HttpError } from './http';
+
+type Settings = Omit<SiteSettings, 'loaded'>;
+
+export function defaultSettings(): Settings {
+  const d = DEFAULT_SITE_SETTINGS;
+  return {
+    brand: { name: d.brandName, tagline: d.brandTagline },
+    contact: {
+      address: d.address,
+      phones: [...d.phones],
+      servicesPhone: '',
+      email: d.email,
+      workingHours: structuredClone(d.workingHours),
+      workingHoursDisplay: formatWorkingHours(d.workingHours),
+      socials: {},
+    },
+    map: {
+      provider: d.mapProvider,
+      iframeUrl: d.mapIframeUrl || null,
+      zoom: d.mapZoom,
+      hidden: d.mapHidden,
+    },
+    cta: {
+      label: d.ctaLabel,
+      url: d.ctaUrl,
+      showInToolbar: d.ctaShowInToolbar,
+      showInHero: d.ctaShowInHero,
+      showInCtaStripBlock: d.ctaShowInCtaStripBlock,
+      showInFooter: d.ctaShowInFooter,
+    },
+    pages: {
+      servicesEnabled: d.servicesPageEnabled,
+      homeServicesSectionEnabled: d.homeServicesSectionEnabled,
+      servicesInNavEnabled: d.servicesInNavEnabled,
+    },
+    servicesSection: { ...d.servicesSection },
+    seo: { title: d.seoTitle, description: d.seoDescription },
+    accentColor: d.accentColor,
+    logoUrl: null,
+    faviconUrl: null,
+  };
+}
+
+// Preserve the flat admin endpoint while the stored settings use the public DTO.
+function adminSettings(s: Settings) {
+  const { workingHoursDisplay, ...contact } = s.contact;
+  return {
+    id: 'singleton',
+    ...contact,
+    brandName: s.brand.name,
+    brandTagline: s.brand.tagline,
+    logoUrl: s.logoUrl ?? '',
+    faviconUrl: s.faviconUrl ?? '',
+    accentColor: s.accentColor,
+    seoTitle: s.seo.title,
+    seoDescription: s.seo.description,
+    servicesPageEnabled: s.pages.servicesEnabled,
+    homeServicesSectionEnabled: s.pages.homeServicesSectionEnabled,
+    servicesInNavEnabled: s.pages.servicesInNavEnabled,
+    servicesSectionTitle: s.servicesSection.title,
+    servicesSectionSubtitle: s.servicesSection.subtitle,
+    servicesSectionDescription: s.servicesSection.description,
+    mapProvider: s.map.provider,
+    mapIframeUrl: s.map.iframeUrl ?? '',
+    mapZoom: s.map.zoom,
+    mapHidden: s.map.hidden,
+    ctaLabel: s.cta.label,
+    ctaUrl: s.cta.url,
+    ctaShowInToolbar: s.cta.showInToolbar,
+    ctaShowInHero: s.cta.showInHero,
+    ctaShowInCtaStripBlock: s.cta.showInCtaStripBlock,
+    ctaShowInFooter: s.cta.showInFooter,
+  };
+}
+
+function checkUrl(value: string | undefined, kind: 'link' | 'media' | 'external') {
+  if (!value) return;
+  if (kind === 'media' && /^\/media\/[\w-]+\.[a-z0-9]+$/i.test(value)) return;
+  if (kind === 'link' && /^(?:#|\/(?![\\/])|tel:\+?[\d ()-]+$|mailto:[^\s@]+@[^\s@]+$)/i.test(value)
+    && !/[\u0000-\u001f]/.test(value)) return;
+  if (/^https:\/\//i.test(value)) {
+    try {
+      const url = new URL(value);
+      if (!url.username && !url.password) return;
+    } catch {
+      // Invalid URLs get the same validation response as unsupported protocols.
+    }
+  }
+  throw new HttpError(400, 'invalid_url', 'Проверьте адрес ссылки или изображения');
+}
+
+export function settingsRoute(settings: Settings, url: URL, method: string, body: unknown): unknown {
+  const path = url.pathname;
+  if (method === 'GET' && path === '/api/settings') return settings;
+  if (method === 'GET' && path === '/api/admin/site') return adminSettings(settings);
+  if (method !== 'PUT') throw new HttpError(405, 'method_not_allowed', 'Метод не поддерживается');
+
+  switch (path) {
+    case '/api/admin/site/contact': {
+      const patch = ContactDto.parse(body);
+      for (const href of Object.values(patch.socials ?? {})) checkUrl(href, 'external');
+      const contact = { ...settings.contact, ...patch };
+      if (!contact.phones.includes(contact.servicesPhone)) contact.servicesPhone = '';
+      if (contact.workingHours.mode === 'weekly' && contact.workingHours.weekly.some((d, i) => d.day !== i)) {
+        throw new HttpError(400, 'invalid_days', 'Укажите дни недели с понедельника по воскресенье');
+      }
+      contact.workingHoursDisplay = formatWorkingHours(contact.workingHours);
+      settings.contact = contact;
+      return { ok: true, contact };
+    }
+    case '/api/admin/site/map': {
+      const patch = MapDto.parse(body);
+      checkUrl(patch.iframeUrl, 'external');
+      const map = { ...settings.map, ...patch };
+      if (patch.provider !== undefined) map.hidden = patch.hidden ?? patch.provider === 'hidden';
+      map.iframeUrl ||= null;
+      if (map.provider === 'custom' && !map.iframeUrl) {
+        throw new HttpError(400, 'invalid_map', 'Укажите ссылку на карту');
+      }
+      settings.map = map;
+      return { ok: true, map };
+    }
+    case '/api/admin/site/visibility': {
+      const { servicesPageEnabled, ...patch } = VisibilityDto.parse(body);
+      Object.assign(settings.pages, patch);
+      if (servicesPageEnabled !== undefined) settings.pages.servicesEnabled = servicesPageEnabled;
+      return { ok: true };
+    }
+    case '/api/admin/site/services-section': {
+      Object.assign(settings.servicesSection, ServicesSectionDto.parse(body));
+      return { ok: true, servicesSection: settings.servicesSection };
+    }
+    case '/api/admin/site/brand': {
+      const p = BrandDto.parse(body);
+      checkUrl(p.logoUrl, 'media');
+      checkUrl(p.faviconUrl, 'media');
+      settings.brand.name = p.brandName ?? settings.brand.name;
+      settings.brand.tagline = p.brandTagline ?? settings.brand.tagline;
+      settings.seo.title = p.seoTitle ?? settings.seo.title;
+      settings.seo.description = p.seoDescription ?? settings.seo.description;
+      settings.accentColor = p.accentColor ?? settings.accentColor;
+      if (p.logoUrl !== undefined) settings.logoUrl = p.logoUrl || null;
+      if (p.faviconUrl !== undefined) settings.faviconUrl = p.faviconUrl || null;
+      return { ok: true };
+    }
+    case '/api/admin/site/cta': {
+      const p = CtaDto.parse(body);
+      checkUrl(p.ctaUrl, 'link');
+      const c = settings.cta;
+      c.label = p.ctaLabel ?? c.label;
+      c.url = p.ctaUrl ?? c.url;
+      c.showInToolbar = p.ctaShowInToolbar ?? c.showInToolbar;
+      c.showInHero = p.ctaShowInHero ?? c.showInHero;
+      c.showInCtaStripBlock = p.ctaShowInCtaStripBlock ?? c.showInCtaStripBlock;
+      c.showInFooter = p.ctaShowInFooter ?? c.showInFooter;
+      return { ok: true };
+    }
+    default:
+      throw new HttpError(404, 'not_found', 'Раздел не найден');
+  }
+}
+
+function makeBlock(id: string, data: CreateBlock): BlockBase {
+  const { type, payload, enabled, order } = data;
+  const meta = { id, enabled, order };
+  switch (type) {
+    case 'hero': {
+      const hero = BlockPayloadByType.hero.parse(payload);
+      checkUrl(hero.secondaryCtaHref, 'link');
+      checkUrl(hero.imageUrl, 'media');
+      return { ...meta, type, payload: hero };
+    }
+    case 'stats':
+      return { ...meta, type, payload: BlockPayloadByType.stats.parse(payload) };
+    case 'advantages':
+      return { ...meta, type, payload: BlockPayloadByType.advantages.parse(payload) };
+    case 'cta-strip':
+      return { ...meta, type, payload: BlockPayloadByType['cta-strip'].parse(payload) };
+  }
+}
+
+// Stable IDs allow editing an initial block before the first write to D1.
+export function defaultBlocks(): BlockBase[] {
+  const initial: Pick<CreateBlock, 'type' | 'payload'>[] = [
+    {
+      type: 'hero',
+      payload: {
+        eyebrow: 'Липецк · с 2013',
+        titleBefore: 'Молодость — это не возраст.',
+        titleAccent: 'Это состояние.',
+        lead: 'Стрижки, уход, маникюр, косметология. В самом центре Липецка — тихий двор, без спешки.',
+        secondaryCtaLabel: 'Как нас найти',
+        secondaryCtaHref: '/contacts',
+        textAlignHorizontal: 'left',
+      },
+    },
+    {
+      type: 'stats',
+      payload: {
+        items: [
+          { value: '12+', label: 'лет на рынке' },
+          { value: '15 000+', label: 'довольных клиентов' },
+          { value: '8', label: 'мастеров' },
+          { value: '4.9', label: 'средний рейтинг' },
+        ],
+      },
+    },
+    {
+      type: 'advantages',
+      payload: {
+        items: [
+          {
+            icon: 'tag',
+            title: 'Без скрытых платежей',
+            description: 'Цена в прайсе — окончательная. Без доплат и навязанных услуг.',
+          },
+          {
+            icon: 'shield',
+            title: 'Стерильные инструменты',
+            description: 'Трёхступенчатая стерилизация после каждого клиента.',
+          },
+          {
+            icon: 'clock',
+            title: 'Гибкий график',
+            description: 'Онлайн-запись в пару кликов в любое время суток.',
+          },
+          {
+            icon: 'coffee',
+            title: 'Уютная атмосфера',
+            description: 'Чай, кофе, спокойная музыка и ни одного телефонного звонка.',
+          },
+        ],
+      },
+    },
+    {
+      type: 'cta-strip',
+      payload: {
+        eyebrow: 'Запись',
+        title: 'Готовы записаться?',
+        lead: 'Выберите услугу, мастера и удобное время — займёт меньше минуты.',
+      },
+    },
+  ];
+  return initial.map((item, order) =>
+    makeBlock('default-' + item.type, { ...item, enabled: true, order }),
+  );
+}
+
+const adminBlocks = '/api/admin/blocks';
+
+export function blocksRoute(blocks: BlockBase[], url: URL, method: string, body: unknown): unknown {
+  const path = url.pathname;
+  if (method === 'GET' && (path === '/api/blocks' || path === adminBlocks)) {
+    const sorted = [...blocks].sort((a, b) => a.order - b.order);
+    if (path === adminBlocks) return { blocks: sorted };
+    return { blocks: sorted.filter((b) => b.enabled).map(({ enabled, ...block }) => block) };
+  }
+  if (method === 'POST' && path === adminBlocks) {
+    const block = makeBlock(crypto.randomUUID(), CreateBlock.parse(body));
+    blocks.push(block);
+    return { block };
+  }
+  if (method === 'POST' && path === adminBlocks + '/reset-defaults') {
+    blocks.splice(0, blocks.length, ...defaultBlocks());
+    return { ok: true, blocks };
+  }
+  if (method === 'POST' && path === adminBlocks + '/reorder') {
+    const { orderedIds } = ReorderBlocks.parse(body);
+    const order = new Map(orderedIds.map((id, index) => [id, index]));
+    if (orderedIds.length !== blocks.length || order.size !== blocks.length ||
+        blocks.some((b) => !order.has(b.id))) {
+      throw new HttpError(400, 'invalid_order', 'Укажите каждый блок ровно один раз');
+    }
+    for (const block of blocks) block.order = order.get(block.id)!;
+    return { ok: true };
+  }
+
+  const id = path.match(/^\/api\/admin\/blocks\/([^/]+)$/)?.[1];
+  const index = blocks.findIndex((b) => b.id === id);
+  const current = blocks[index];
+  if (!current) throw new HttpError(404, 'not_found', 'Блок не найден');
+  if (method === 'DELETE') {
+    blocks.splice(index, 1);
+    return { ok: true };
+  }
+  if (method !== 'PATCH') throw new HttpError(405, 'method_not_allowed', 'Метод не поддерживается');
+
+  const patch = UpdateBlock.parse(body);
+  const type = patch.type ?? current.type;
+  const payload = patch.payload;
+  if (payload !== undefined && (!payload || typeof payload !== 'object' || Array.isArray(payload))) {
+    throw new HttpError(400, 'invalid_payload', 'Неверный формат блока');
+  }
+  // Merge before applying schema defaults so a partial edit never clears the image.
+  const block = makeBlock(current.id, {
+    type,
+    enabled: patch.enabled ?? current.enabled,
+    order: patch.order ?? current.order,
+    payload: type === current.type ? { ...current.payload, ...payload } : payload,
+  });
+  blocks[index] = block;
+  return { block };
+}

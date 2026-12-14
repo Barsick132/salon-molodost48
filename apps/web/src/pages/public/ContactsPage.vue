@@ -39,7 +39,7 @@ function socialIcon(key: string): string {
 
 const mapIframeSrc = computed(() => {
   const m = site.settings.map;
-  if (!m || m.hidden) return '';
+  if (!m || m.hidden || m.provider === 'hidden') return '';
   if (m.provider === 'custom') return m.iframeUrl || '';
   // yandex (default): free map-widget by address query
   // Include brand name first (comma-separated) so Yandex can match a
@@ -154,7 +154,7 @@ function goToRoute() {
           </aside>
 
           <!-- ================= MAP ================= -->
-          <div class="map-wrap">
+          <div v-if="mapIframeSrc" class="map-wrap">
             <div class="map-toolbar">
               <div class="map-address">
                 <span class="map-address__dot" />
@@ -165,7 +165,7 @@ function goToRoute() {
               </button>
             </div>
 
-            <div v-if="mapIframeSrc" class="map-iframe">
+            <div class="map-iframe">
               <iframe
                 :src="mapIframeSrc"
                 loading="lazy"
@@ -173,9 +173,6 @@ function goToRoute() {
                 referrerpolicy="no-referrer-when-downgrade"
                 title="Карта проезда"
               />
-            </div>
-            <div v-else class="map-placeholder">
-              <p>Адрес ещё не добавлен. Заполните раздел «Контакты» в админке.</p>
             </div>
           </div>
         </div>
@@ -265,6 +262,12 @@ function goToRoute() {
   display: grid;
   grid-template-columns: minmax(280px, 360px) 1fr;
   gap: 2rem;
+}
+
+.contact-card:only-child {
+  grid-column: 1 / -1;
+  width: min(100%, 640px);
+  justify-self: center;
 }
 
 /* CARD */
@@ -466,15 +469,6 @@ function goToRoute() {
 .map-custom-marker {
   display: none;
 } /* Custom marker shown via iframe-built svg */
-
-.map-placeholder {
-  flex: 1;
-  display: grid;
-  place-items: center;
-  padding: 2rem;
-  text-align: center;
-  color: var(--color-text-muted);
-}
 
 /* MODAL */
 .modal-backdrop {

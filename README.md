@@ -3,13 +3,33 @@
 Корпоративный сайт + админка для салона красоты «Молодость» (бывш. FASHION PRO), г. Липецк.
 Полностью настраивается из админки без передеплоя — контент, контакты, карта, логотип, обложка, услуги, видимость разделов.
 
-## Архитектура
+## Рабочая версия в Sites
+
+Основная ветка проекта — `main`. Сборка для Sites использует Vue 3, Pinia, Vue Router и Cloudflare Worker. Приложение обслуживает страницы, API и медиа на одном домене. На этапе подготовки сайт закрыт. Настройка доступа и публикация описаны в [руководстве по Sites](docs/SITES.md).
+
+- `/`, `/services`, `/contacts` — главная, прайс и контакты.
+- `/admin` — управление услугами, блоками и настройками через аккаунт владельца ChatGPT.
+- `apps/web/sites/` — Worker, сборка и тесты релиза. Схемы данных находятся в `packages/shared`.
+- `drizzle/` — миграции D1. В R2 хранятся загруженные фотографии и логотипы.
+
+Для сборки нужны Node.js 24 и pnpm 9.15.9.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+node apps/web/sites/smoke.mjs
+```
+
+## Архивная версия на VPS
+
+Остальная часть раздела описывает прежний стек и режим локальной разработки с Fastify. В сборке Sites нет PostgreSQL, nginx и локальных паролей администраторов.
+
 
 - **Frontend**: Vue 3 + Vite + Pinia + Vue Router 4 (TypeScript). SPA, без SSR.
 - **Backend**: Node.js 22 LTS (Fastify 4 + Prisma 5).
 - **DB**: PostgreSQL 16 (нативно, без Docker в проде).
 - **Хранилище**: локальная папка `uploads/` + отдача через nginx (`/media/*`).
-- **CI/CD**: GitHub Actions → SSH → деплой-скрипт на сервере.
+- **CI/CD**: сценарии SSH оставлены для ручного запуска в архивной конфигурации.
 
 ## Маршруты
 
@@ -150,14 +170,9 @@ pnpm --filter @molodost/api run dev      # backend :3000
 pnpm --filter @molodost/web run dev      # frontend :5173
 ```
 
-## Деплой
+## Публикация
 
-Push в `main` → GitHub Actions:
-1. `ci` — typecheck на Node 24
-2. `deploy-api` — SSH на сервер, `git reset --hard origin/main`, `pnpm install`, `prisma generate`, `prisma migrate deploy`, `systemctl restart molodost48-api`
-3. `deploy-web` — `vite build`, scp `dist/` на сервер
-
-Сервер: Ubuntu 22.04, nginx, systemd, fail2ban, 1 GB RAM. API ограничен 384 MB через `MemoryMax`.
+Порядок работы с Sites описан в [docs/SITES.md](docs/SITES.md). Автоматический деплой на VPS отключён в обоих workflow.
 
 ## Дефолтные данные
 

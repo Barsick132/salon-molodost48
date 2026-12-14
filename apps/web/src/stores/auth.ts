@@ -1,16 +1,20 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
-import { api } from '@/api/client';
+import { api, ApiError } from '@/api/client';
 import type { AdminUser } from '@molodost/shared';
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<AdminUser | null>(null);
   const isAuthenticated = computed(() => user.value !== null);
 
+  const accessDenied = ref(false);
+
   async function check() {
+    accessDenied.value = false;
     try {
       user.value = await api<AdminUser>('/admin/auth/me');
-    } catch {
+    } catch (e) {
+      accessDenied.value = e instanceof ApiError && e.status === 403;
       user.value = null;
     }
   }
@@ -53,5 +57,5 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = res.user;
   }
 
-  return { user, isAuthenticated, check, login, logout, changePassword, requestEmailChange, updateProfile };
+  return { user, isAuthenticated, accessDenied, check, login, logout, changePassword, requestEmailChange, updateProfile };
 });

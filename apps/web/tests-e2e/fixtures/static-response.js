@@ -114,7 +114,7 @@ const server = http.createServer((req, res) => {
     );
     return;
   }
-  if (req.method === 'GET' && req.url === '/api/admin/services') {
+  if (req.method === 'GET' && req.url?.split('?')[0] === '/api/admin/services') {
     const flat = SERVICES.flatMap((c) =>
       c.services.map((s) => ({
         ...s,

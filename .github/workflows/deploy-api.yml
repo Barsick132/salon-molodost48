@@ -1,8 +1,7 @@
 name: deploy-api
 
 on:
-  push:
-    branches: [main]
+  # Legacy VPS is retired. Never deploy automatically from main.
   workflow_dispatch:
 
 concurrency:

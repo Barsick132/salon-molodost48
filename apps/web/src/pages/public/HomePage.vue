@@ -6,23 +6,12 @@
  * each one by `type`. The services preview is always rendered after the
  * advantages block (when services page is enabled) — it's data, not content.
  */
-import { onMounted, ref, computed, useTemplateRef } from 'vue';
+import { onMounted, ref, computed, watch } from 'vue';
 import { useSiteStore } from '@/stores/site';
-import { useBlocksStore, type BlockBase } from '@/stores/blocks';
-import type { BlockPayloadByType } from '@molodost/shared';
+import { useBlocksStore } from '@/stores/blocks';
 import { api } from '@/api/client';
-import {
-  isKnownAdvantageIcon,
-  renderAdvantageIcon as _renderAdvantageIcon,
-} from '@/utils/advantage-icons';
+import { renderAdvantageIcon } from '@/utils/advantage-icons';
 import type { ServiceCategorySummary } from '@/types/services';
-
-type HeroPayload = BlockPayloadByType['hero'];
-type StatsPayload = BlockPayloadByType['stats'];
-type AdvantagesPayload = BlockPayloadByType['advantages'];
-type CtaStripPayload = BlockPayloadByType['cta-strip'];
-type StatItem = StatsPayload['items'][number];
-type AdvantageItem = AdvantagesPayload['items'][number];
 
 const site = useSiteStore();
 const blocksStore = useBlocksStore();
@@ -53,17 +42,9 @@ const showServicesSection = computed(
     site.settings.pages.homeServicesSectionEnabled,
 );
 
-// The hero's secondary CTA is currently used as the "Услуги и цены"
-// link from the admin. Hide it whenever the Services module is off so
-// the landing page never deep-links to a disabled page.
-const secondaryCtaHiddenByServices = computed(() => {
-  // We only suppress the CTA when it points to /services. Other links
-  // (e.g. /contacts) are unaffected.
-  const hero = blocks.value.find(isHero);
-  const href = hero ? heroPayload(hero).secondaryCtaHref : '';
-  const pointsAtServices = href === '/services' || href.startsWith('/services/');
-  return pointsAtServices && !site.settings.pages.servicesEnabled;
-});
+function hideServicesLink(href = '') {
+  return !site.settings.pages.servicesEnabled && (href === '/services' || href.startsWith('/services/'));
+}
 
 // Find index where to insert services — after the advantages block (if any),
 // otherwise after stats. If no blocks at all, services goes first.
@@ -77,53 +58,6 @@ const servicesInsertAfter = computed(() => {
   }
   return idx;
 });
-
-function isHero(b: BlockBase): b is BlockBase & { payload: HeroPayload } {
-  return b.type === 'hero';
-}
-function isStats(b: BlockBase): b is BlockBase & { payload: StatsPayload } {
-  return b.type === 'stats';
-}
-function isAdvantages(b: BlockBase): b is BlockBase & { payload: AdvantagesPayload } {
-  return b.type === 'advantages';
-}
-function isCtaStrip(b: BlockBase): b is BlockBase & { payload: CtaStripPayload } {
-  return b.type === 'cta-strip';
-}
-
-// Helpers to safely pull items from a block's payload in templates (vue-tsc-friendly).
-// All casts are gone — the type guards narrow `payload` to the right shape.
-const statsItems = (b: BlockBase): StatItem[] => (isStats(b) ? b.payload.items : []);
-const advItems = (b: BlockBase): AdvantageItem[] => (isAdvantages(b) ? b.payload.items : []);
-const advPayload = (b: BlockBase): AdvantagesPayload =>
-  isAdvantages(b) ? b.payload : { title: '', subtitle: '', description: '', items: [] };
-
-const EMPTY_HERO: HeroPayload = {
-  eyebrow: '',
-  titleBefore: '',
-  titleAccent: '',
-  title: '',
-  lead: '',
-  secondaryCtaLabel: '',
-  secondaryCtaHref: '',
-  imageUrl: '',
-  textAlign: 'center',
-  showScrollCue: true,
-  showOverlay: true,
-  textAlignHorizontal: 'center',
-};
-const heroPayload = (b: BlockBase): HeroPayload => (isHero(b) ? b.payload : EMPTY_HERO);
-
-const EMPTY_CTA: CtaStripPayload = { eyebrow: '', title: '', lead: '' };
-const ctaPayload = (b: BlockBase): CtaStripPayload => (isCtaStrip(b) ? b.payload : EMPTY_CTA);
-
-// Map semantic icon names → inline SVG path fragments.
-// Admins edit the icon by typing a short keyword: tag / shield / clock / coffee / star / etc.
-// Implementation lives in @/utils/advantage-icons.
-const renderAdvantageIcon = _renderAdvantageIcon;
-function isKnownIcon(key: string): boolean {
-  return isKnownAdvantageIcon(key);
-}
 
 // Map a hero block's CTA href → the actual link.
 // If admin left the href empty / '#', fall back to the central CTA URL
@@ -165,32 +99,29 @@ function scrollPastHero() {
   window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' });
 }
 
-// Always fetch services on mount, independent of whether the visibility flags
-// have loaded yet. If the section ends up disabled we still waste one HTTP
-// round-trip, but we never get stuck in a skeleton forever.
-const servicesFetched = ref(false);
-async function loadServices() {
-  if (servicesFetched.value) return;
-  servicesFetched.value = true;
-  try {
-    const res = await api<{ categories: ServiceCategorySummary[] }>('/services');
-    servicesLive.value = res.categories;
-  } catch {
-    /* keep empty */
-  } finally {
-    servicesLoading.value = false;
-  }
-}
+onMounted(() => blocksStore.fetchPublic());
 
-onMounted(async () => {
-  await Promise.all([blocksStore.fetchPublic(), loadServices()]);
-});
-
-// ----- hero overlay: samples the photo and chooses a gradient + text tone -----
-const heroImageUrl = computed(() => {
-  const hero = blocks.value.find(isHero);
-  return hero ? (heroPayload(hero).imageUrl ?? null) : null;
-});
+// Wait for the visibility settings. A disabled preview needs no catalogue request.
+watch(
+  showServicesSection,
+  async (visible, _, onCleanup) => {
+    if (!visible) return;
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    servicesLoading.value = true;
+    try {
+      const { categories } = await api<{ categories: ServiceCategorySummary[] }>('/services', {
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) servicesLive.value = categories;
+    } catch {
+      if (!controller.signal.aborted) servicesLive.value = [];
+    } finally {
+      if (!controller.signal.aborted) servicesLoading.value = false;
+    }
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -199,48 +130,48 @@ const heroImageUrl = computed(() => {
     <template v-for="(b, idx) in blocks" :key="b.id">
       <!-- ===== HERO ===== -->
       <section
-        v-if="isHero(b)"
+        v-if="b.type === 'hero'"
         :class="[
           'hero',
-          `hero--${heroPayload(b).textAlign || 'center'}`,
-          `hero--h-${heroPayload(b).textAlignHorizontal || 'center'}`,
+          `hero--${b.payload.textAlign || 'center'}`,
+          `hero--h-${b.payload.textAlignHorizontal || 'center'}`,
         ]"
-        :data-h-align="heroPayload(b).textAlignHorizontal || 'center'"
+        :data-h-align="b.payload.textAlignHorizontal || 'center'"
       >
-        <div v-if="heroPayload(b).imageUrl" class="hero__bg">
-          <img :src="heroPayload(b).imageUrl" alt="" />
+        <div v-if="b.payload.imageUrl" class="hero__bg">
+          <img :src="b.payload.imageUrl" alt="" />
           <div
-            v-if="heroPayload(b).showOverlay !== false"
+            v-if="b.payload.showOverlay !== false"
             class="hero__bg-overlay"
             aria-hidden="true"
           ></div>
         </div>
         <div class="hero__inner container">
-          <div v-if="heroPayload(b).eyebrow" class="hero__eyebrow">
-            {{ heroPayload(b).eyebrow }}
+          <div v-if="b.payload.eyebrow" class="hero__eyebrow">
+            {{ b.payload.eyebrow }}
           </div>
           <h1 class="hero__title">
-            <span v-if="heroPayload(b).titleBefore" class="hero__title-before">{{
-              heroPayload(b).titleBefore
+            <span v-if="b.payload.titleBefore" class="hero__title-before">{{
+              b.payload.titleBefore
             }}</span
             ><span
-              v-if="heroPayload(b).titleBefore && heroPayload(b).titleAccent"
+              v-if="b.payload.titleBefore && b.payload.titleAccent"
               aria-hidden="true"
               class="hero__title-sep"
             >
             </span
-            ><span v-if="heroPayload(b).titleAccent" class="hero__title-accent">{{
-              heroPayload(b).titleAccent
+            ><span v-if="b.payload.titleAccent" class="hero__title-accent">{{
+              b.payload.titleAccent
             }}</span>
             <span
               v-if="
-                !heroPayload(b).titleBefore && !heroPayload(b).titleAccent && heroPayload(b).title
+                !b.payload.titleBefore && !b.payload.titleAccent && b.payload.title
               "
               class="hero__title-before"
-              >{{ heroPayload(b).title }}</span
+              >{{ b.payload.title }}</span
             >
           </h1>
-          <p v-if="heroPayload(b).lead" class="hero__lead">{{ heroPayload(b).lead }}</p>
+          <p v-if="b.payload.lead" class="hero__lead">{{ b.payload.lead }}</p>
           <div class="hero__cta">
             <a
               v-if="site.settings.cta.label && site.settings.cta.showInHero"
@@ -250,11 +181,11 @@ const heroImageUrl = computed(() => {
               {{ site.settings.cta.label }}
             </a>
             <a
-              v-if="heroPayload(b).secondaryCtaLabel && !secondaryCtaHiddenByServices"
-              :href="resolveCta(heroPayload(b).secondaryCtaHref)"
+              v-if="b.payload.secondaryCtaLabel && !hideServicesLink(b.payload.secondaryCtaHref)"
+              :href="resolveCta(b.payload.secondaryCtaHref)"
               class="hero__cta-secondary"
             >
-              {{ heroPayload(b).secondaryCtaLabel }} →
+              {{ b.payload.secondaryCtaLabel }} →
             </a>
           </div>
 
@@ -272,7 +203,7 @@ const heroImageUrl = computed(() => {
           </p>
         </div>
         <a
-          v-if="heroPayload(b).showScrollCue"
+          v-if="b.payload.showScrollCue"
           href="#"
           class="hero__scroll-cue"
           @click.prevent="scrollPastHero"
@@ -291,10 +222,10 @@ const heroImageUrl = computed(() => {
       </section>
 
       <!-- ===== STATS ===== -->
-      <section v-else-if="isStats(b)" class="stats">
+      <section v-else-if="b.type === 'stats'" class="stats">
         <div class="container">
           <ul class="stats-row">
-            <li v-for="(s, i) in statsItems(b)" :key="i" class="stats-cell">
+            <li v-for="(s, i) in b.payload.items" :key="i" class="stats-cell">
               <span class="stats-cell__value" aria-hidden="true">{{ s.value }}</span>
               <span class="stats-cell__divider" aria-hidden="true" />
               <span class="stats-cell__label">
@@ -307,26 +238,26 @@ const heroImageUrl = computed(() => {
       </section>
 
       <!-- ===== ADVANTAGES ===== -->
-      <section v-else-if="isAdvantages(b)" class="advantages">
+      <section v-else-if="b.type === 'advantages'" class="advantages">
         <div class="container">
           <div
-            v-if="advPayload(b).title || advPayload(b).subtitle || advPayload(b).description"
+            v-if="b.payload.title || b.payload.subtitle || b.payload.description"
             class="section-head section-head--center advantages__head"
           >
-            <div v-if="advPayload(b).subtitle" class="section-tag">
-              {{ advPayload(b).subtitle }}
+            <div v-if="b.payload.subtitle" class="section-tag">
+              {{ b.payload.subtitle }}
             </div>
-            <h2 v-if="advPayload(b).title" class="section-title">{{ advPayload(b).title }}</h2>
-            <p v-if="advPayload(b).description" class="section-lead">
-              {{ advPayload(b).description }}
+            <h2 v-if="b.payload.title" class="section-title">{{ b.payload.title }}</h2>
+            <p v-if="b.payload.description" class="section-lead">
+              {{ b.payload.description }}
             </p>
           </div>
           <div class="feature-list">
-            <article v-for="(a, i) in advItems(b)" :key="i" class="feature-row">
+            <article v-for="(a, i) in b.payload.items" :key="i" class="feature-row">
               <span class="feature-row__num">{{ String(i + 1).padStart(2, '0') }}</span>
               <div
                 class="feature-row__icon"
-                v-html="isKnownIcon(a.icon) ? renderAdvantageIcon(a.icon, 26) : ''"
+                v-html="renderAdvantageIcon(a.icon, 26)"
               />
               <div class="feature-row__body">
                 <h3 class="feature-row__title">{{ a.title }}</h3>
@@ -339,13 +270,13 @@ const heroImageUrl = computed(() => {
       </section>
 
       <!-- ===== CTA STRIP ===== -->
-      <section v-else-if="isCtaStrip(b)" class="cta-strip">
+      <section v-else-if="b.type === 'cta-strip'" class="cta-strip">
         <div class="container">
           <div class="cta-strip__inner">
             <div class="cta-strip__text">
-              <div v-if="ctaPayload(b).eyebrow" class="eyebrow">{{ ctaPayload(b).eyebrow }}</div>
-              <h2>{{ ctaPayload(b).title }}</h2>
-              <p v-if="ctaPayload(b).lead">{{ ctaPayload(b).lead }}</p>
+              <div v-if="b.payload.eyebrow" class="eyebrow">{{ b.payload.eyebrow }}</div>
+              <h2>{{ b.payload.title }}</h2>
+              <p v-if="b.payload.lead">{{ b.payload.lead }}</p>
             </div>
             <a
               v-if="site.settings.cta.label && site.settings.cta.showInCtaStripBlock"
@@ -360,7 +291,7 @@ const heroImageUrl = computed(() => {
 
       <!-- ===== SERVICES (inserted after advantages/stats) ===== -->
       <section
-        v-if="site.settings.loaded && showServicesSection && idx === servicesInsertAfter"
+        v-if="showServicesSection && idx === servicesInsertAfter"
         class="services"
       >
         <div class="container services__inner">

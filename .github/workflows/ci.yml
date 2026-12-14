@@ -35,6 +35,20 @@ jobs:
       - run: pnpm --filter @molodost/api run typecheck
       - run: pnpm --filter @molodost/web run typecheck
 
+      - name: Build and verify Sites Worker
+        run: |
+          pnpm run build:sites
+          node apps/web/sites/smoke.mjs
+
+      - name: Archive the tested release for Sites
+        uses: actions/upload-artifact@v4
+        with:
+          name: sites-release
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
   unit-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -115,6 +129,11 @@ jobs:
       # apps/web/tests-e2e/fixtures/static-response.js).
       - name: Install Chromium for Playwright
         run: pnpm --filter @molodost/web exec playwright install --with-deps chromium
+
+      - name: Test the bundled Sites app in Chromium
+        run: |
+          pnpm run build:sites
+          node apps/web/sites/smoke.mjs --browser
 
       - name: Build web (e2e mode) + run Playwright
         run: pnpm --filter @molodost/web run test:e2e

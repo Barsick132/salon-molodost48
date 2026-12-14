@@ -366,6 +366,18 @@ describe('web/pages/public/HomePage \u2014 visibility logic (component)', () => 
     expect(w.find('section.services').exists()).toBe(false);
   });
 
+  it('waits for a visible section before requesting services', async () => {
+    const w = await mountHome({ homeServicesSectionEnabled: false });
+    expect(mockedApi.mock.calls.map(([path]) => path)).not.toContain('/services');
+    useSiteStore().settings.pages.homeServicesSectionEnabled = true;
+    await flushPromises();
+    const calls = mockedApi.mock.calls.filter(([path]) => path === '/services');
+    expect(calls).toHaveLength(1);
+    const signal = calls[0]?.[1]?.signal;
+    w.unmount();
+    expect(signal?.aborted).toBe(true);
+  });
+
   it('hides the services preview entirely when settings are still loading', async () => {
     const w = await mountHome({
       blocks: [

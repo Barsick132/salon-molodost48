@@ -9,7 +9,7 @@
  *  - page & section visibility flags
  *  - seo meta
  *
- * Loaded once on app boot from PublicLayout. Cached for ~60s at the API.
+ * Loaded on app boot from main.ts. Cached for ~60s at the API.
  */
 
 import { defineStore } from 'pinia';
@@ -136,18 +136,32 @@ export const useSiteStore = defineStore('site', () => {
   const settings = ref<SiteSettings>(JSON.parse(JSON.stringify(DEFAULTS)));
   const error = ref<string | null>(null);
 
+  // Boot and admin views can request settings during the same navigation.
+  let pending: Promise<void> | undefined;
+
   async function fetch(force = false) {
-    if (settings.value.loaded && !force) return;
-    try {
-      const data = await api<Omit<SiteSettings, 'loaded'>>('/settings');
-      settings.value = { ...settings.value, ...data, loaded: true };
-      error.value = null;
-      applyAccentColor(settings.value.accentColor);
-    } catch (e) {
-      error.value = e instanceof Error ? e.message : 'site settings load failed';
-      // Still mark loaded so we don't refetch every render
-      settings.value.loaded = true;
+    if (!force) {
+      if (pending) return pending;
+      if (settings.value.loaded) return;
     }
+
+    const request: Promise<void> = api<Omit<SiteSettings, 'loaded'>>('/settings')
+      .then((data) => {
+        if (pending !== request) return;
+        settings.value = { ...settings.value, ...data, loaded: true };
+        error.value = null;
+      })
+      .catch((e: unknown) => {
+        if (pending !== request) return;
+        error.value = e instanceof Error ? e.message : 'site settings load failed';
+        settings.value.loaded = true;
+      })
+      .finally(() => {
+        if (pending === request) pending = undefined;
+      });
+
+    pending = request;
+    return request;
   }
 
   // Re-apply the accent color if anything in the store mutates it
