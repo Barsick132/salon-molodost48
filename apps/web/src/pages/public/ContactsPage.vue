@@ -39,7 +39,7 @@ function socialIcon(key: string): string {
 
 const mapIframeSrc = computed(() => {
   const m = site.settings.map;
-  if (!m || m.hidden) return '';
+  if (!m || m.hidden || m.provider === 'hidden') return '';
   if (m.provider === 'custom') return m.iframeUrl || '';
   // yandex (default): free map-widget by address query
   // Include brand name first (comma-separated) so Yandex can match a

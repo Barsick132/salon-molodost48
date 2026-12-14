@@ -50,6 +50,10 @@ const change = (path, method, body, headers = owner) => fetchSite('/api/admin/' 
   method, headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 });
 
+if (process.argv.includes('--browser')) {
+  const { checkBrowser } = await import('./browser.mjs');
+  await checkBrowser(fetchSite, owner);
+}
 const html = await (await fetchSite('/')).text();
 assert.match(html, /<div id="app">/);
 for (const page of ['/services', '/contacts', '/admin/services', '/admin/login']) {

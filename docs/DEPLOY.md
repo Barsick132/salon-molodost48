@@ -1,3 +1,5 @@
+> Архивная конфигурация VPS. Актуальная сборка и публикация описаны в [Sites](SITES.md).
+
 # Деплой molodost48
 
 ## Архитектура прод-стека
@@ -77,7 +79,7 @@ certbot --nginx -d molodost48.ru -d www.molodost48.ru
 
 ## Авто-деплой
 
-Push в `main` → workflows `deploy-api.yml` + `deploy-web.yml` запускаются параллельно → build → atomic swap → restart.
+Автозапуск удалён. Оба архивных workflow поддерживают только ручной запуск.
 
 ## Бэкапы
 

@@ -52,7 +52,10 @@ async function submit() {
 
     <section v-if="isSites" class="login-card">
       <h1>Управление сайтом</h1>
-      <p class="login-lead">Вход доступен владельцу «Молодости» через ChatGPT.</p>
+      <p v-if="auth.accessDenied" class="login-lead" role="alert">
+        У этого аккаунта нет доступа. Войдите с учётной записью владельца сайта.
+      </p>
+      <p v-else class="login-lead">Вход доступен владельцу «Молодости» через ChatGPT.</p>
       <a class="submit" href="/signin-with-chatgpt?return_to=%2Fadmin" target="_top">Войти через ChatGPT</a>
       <RouterLink to="/">Вернуться на главную</RouterLink>
     </section>

@@ -129,6 +129,7 @@ export function settingsRoute(settings: Settings, url: URL, method: string, body
       const patch = MapDto.parse(body);
       checkUrl(patch.iframeUrl, 'external');
       const map = { ...settings.map, ...patch };
+      if (patch.provider !== undefined) map.hidden = patch.hidden ?? patch.provider === 'hidden';
       map.iframeUrl ||= null;
       if (map.provider === 'custom' && !map.iframeUrl) {
         throw new HttpError(400, 'invalid_map', 'Укажите ссылку на карту');

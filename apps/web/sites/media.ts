@@ -1,7 +1,7 @@
 import { HttpError, json } from './http';
 
 export interface Bucket {
-  put(key: string, file: ReadableStream, options: { httpMetadata: { contentType: string } }): Promise<unknown>;
+  put(key: string, file: ArrayBuffer, options: { httpMetadata: { contentType: string } }): Promise<unknown>;
   get(key: string): Promise<{ body: ReadableStream; httpEtag: string } | null>;
   delete(key: string): Promise<void>;
 }
@@ -28,7 +28,7 @@ export async function upload(request: Request, bucket: Bucket) {
   if (!ext) throw new HttpError(415, 'unsupported_type', 'Выберите JPEG, PNG, WebP или SVG');
 
   const storedAs = crypto.randomUUID() + '.' + ext;
-  await bucket.put(storedAs, file.stream(), { httpMetadata: { contentType: file.type } });
+  await bucket.put(storedAs, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
   return json({ url: '/media/' + storedAs, storedAs, filename: file.name, size: file.size, mime: file.type });
 }
 

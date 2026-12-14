@@ -130,6 +130,11 @@ jobs:
       - name: Install Chromium for Playwright
         run: pnpm --filter @molodost/web exec playwright install --with-deps chromium
 
+      - name: Test the bundled Sites app in Chromium
+        run: |
+          pnpm run build:sites
+          node apps/web/sites/smoke.mjs --browser
+
       - name: Build web (e2e mode) + run Playwright
         run: pnpm --filter @molodost/web run test:e2e
 

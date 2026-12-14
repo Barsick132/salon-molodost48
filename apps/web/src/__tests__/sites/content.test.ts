@@ -38,6 +38,15 @@ describe('Sites settings', () => {
     expect(defaultSettings().servicesSection.title).not.toBe('Цены');
   });
 
+  it('hides and restores the map when the admin changes provider', () => {
+    const settings = defaultSettings();
+    const endpoint = url('/api/admin/site/map');
+    settingsRoute(settings, endpoint, 'PUT', { provider: 'hidden' });
+    expect(settings.map.hidden).toBe(true);
+    settingsRoute(settings, endpoint, 'PUT', { provider: 'yandex' });
+    expect(settings.map.hidden).toBe(false);
+  });
+
   it('updates the displayed schedule and clears removed booking numbers', () => {
     const settings = defaultSettings();
     const update = (patch: unknown) =>
