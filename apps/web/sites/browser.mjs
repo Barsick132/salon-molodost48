@@ -58,6 +58,15 @@ export async function checkBrowser(fetchSite, owner) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await expect(page.locator('header .brand__text')).toHaveText('Проверка сохранения');
+    const hidden = await fetchSite('/api/admin/site/map', {
+      method: 'PUT',
+      headers: { ...owner, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'hidden' }),
+    });
+    expect(hidden.status).toBe(200);
+    await page.goto('/contacts');
+    await expect(page.locator('.contact-card .address')).toBeVisible();
+    await expect(page.locator('.map-wrap')).toHaveCount(0);
     expect(errors).toEqual([]);
     console.log('Sites browser check passed for public routes, owner access and persistent edits.');
   } finally {
