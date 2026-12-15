@@ -1,7 +1,24 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_PALETTES, paletteIssue, resolvePalettes, UpdatePalettes } from '../palettes.js';
+import {
+  contrast,
+  DEFAULT_PALETTES,
+  paletteIssue,
+  readableInk,
+  resolvePalettes,
+  UpdatePalettes,
+} from '../palettes.js';
 
 describe('Site palettes', () => {
+  it.each([
+    ['#1c131b', '#fffaf8'],
+    ['#ffb2c4', '#26131e'],
+    ['#757575', '#ffffff'],
+    ['#767676', '#000000'],
+  ])('keeps button text readable on %s, including midtones', (background, expected) => {
+    expect(readableInk(background)).toBe(expected);
+    expect(contrast(background, expected)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('accepts both defaults and returns isolated objects', () => {
     const palettes = resolvePalettes({});
     expect(UpdatePalettes.parse({ palettes }).palettes).toEqual(DEFAULT_PALETTES);
