@@ -1,19 +1,3 @@
-/**
- * Accent color application — keeps `--color-accent` and
- * `--color-accent-hover` in sync with the value the admin saved.
- *
- * The admin form in SettingsPage lets the operator pick any HEX
- * colour. The previous code stored that value in the Pinia store
- * but never wrote it to the CSS variable on <html> \u2014 so the live
- * site kept the hard-coded rose #E11D48 from tokens.css regardless
- * of what the admin picked.
- *
- * This helper writes the chosen colour to the document root so the
- * next layout/paint cycle uses it everywhere `var(--color-accent)`
- * appears. The hover variant uses CSS `color-mix()` to derive a
- * lighter shade automatically \u2014 one less thing for admins to
- * tweak.
- */
 import { DEFAULT_ACCENT_COLOR } from '@molodost/shared';
 
 /**
@@ -25,6 +9,14 @@ export function applyAccentColor(hex: string | undefined | null): void {
   if (typeof document === 'undefined') return;
   const value = sanitizeHex(hex) ?? DEFAULT_ACCENT_COLOR;
   const root = document.documentElement;
+  const rgb =
+    value.length < 6 ? [...value.slice(1, 4)].map((c) => c + c) : value.slice(1, 7).match(/../g)!;
+  const [r, g, b] = rgb.map((component) => {
+    const n = parseInt(component, 16) / 255;
+    return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  root.style.setProperty('--on-accent', luminance > 0.179 ? '#000' : '#fff');
   // The hover variant is derived in CSS via `color-mix()` so we don't
   // have to compute it here. We still keep `--color-accent-hover` as
   // a fallback token for any consumer that doesn't use color-mix.
@@ -49,7 +41,7 @@ export function resetAccentColor(): void {
 export function sanitizeHex(input: unknown): string | null {
   if (typeof input !== 'string') return null;
   const s = input.trim().replace(/^#/, '').toLowerCase();
-  if (!/^[0-9a-f]{3,8}$/.test(s)) return null;
+  if (!/^(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(s)) return null;
   return `#${s}`;
 }
 
@@ -68,13 +60,13 @@ export function deriveLighter(hex: string, amount: number): string {
   const v = sanitizeHex(hex);
   if (v === null) return hex;
   let h = v.slice(1);
+  if (h.length === 4) h = h.slice(0, 3);
   if (h.length === 3) {
     h = h
       .split('')
       .map((c) => c + c)
       .join('');
   }
-  if (h.length === 4) h = h.slice(0, 3); // ignore alpha for lighten
   if (h.length === 8) h = h.slice(0, 6); // same
   if (h.length !== 6) return hex;
   const r = parseInt(h.slice(0, 2), 16);

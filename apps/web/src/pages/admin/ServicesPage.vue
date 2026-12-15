@@ -10,18 +10,21 @@
  *
  * Использует /api/admin/services/* (auth required).
  */
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, computed, nextTick } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
 import { useDialog } from '@/composables/useDialog';
-import { Field, Btn, Flash } from '@/components/ui';
+import { Field, Btn, Flash, ImageUploader } from '@/components/ui';
 import { orderedIdsAfterMove, serviceOrderAfterMove } from '@/utils/reorder';
+
+import { countServices, formatPrice, formatDuration } from '@/types/services';
 
 interface Category {
   id: string;
   name: string;
   slug: string;
   icon: string;
+  imageUrl?: string;
   description: string;
   order: number;
   isActive: boolean;
@@ -80,24 +83,19 @@ const visibilityDirty = computed(
 );
 
 async function saveVisibility() {
-  if (visibilitySaving.value) return;
+  if (visibilitySaving.value || site.error || loading.value) return;
+  const saved = { ...visibility.value };
   visibilitySaving.value = true;
   visibilityMessage.value = null;
   try {
     await api('/admin/site/visibility', {
       method: 'PUT',
-      body: {
-        servicesPageEnabled: visibility.value.servicesPageEnabled,
-        servicesInNavEnabled: visibility.value.servicesInNavEnabled,
-        homeServicesSectionEnabled: visibility.value.homeServicesSectionEnabled,
-      },
+      body: saved,
     });
-    // Mirror back into the shared Pinia store so the public site picks
-    // up the change without waiting for /api/settings to re-fetch.
-    site.settings.pages.servicesEnabled = visibility.value.servicesPageEnabled;
-    site.settings.pages.servicesInNavEnabled = visibility.value.servicesInNavEnabled;
-    site.settings.pages.homeServicesSectionEnabled = visibility.value.homeServicesSectionEnabled;
-    Object.assign(visibilityInitial.value, visibility.value);
+    site.settings.pages.servicesEnabled = saved.servicesPageEnabled;
+    site.settings.pages.servicesInNavEnabled = saved.servicesInNavEnabled;
+    site.settings.pages.homeServicesSectionEnabled = saved.homeServicesSectionEnabled;
+    Object.assign(visibilityInitial.value, saved);
     visibilityMessage.value = { type: 'ok', text: 'Отображение обновлено' };
   } catch (e) {
     visibilityMessage.value = {
@@ -122,8 +120,9 @@ const filterCategoryId = ref<string>('');
 const showInactive = ref(false);
 const reordering = ref(false);
 const refreshing = ref(false);
+const toggling = ref(false);
 const orderDisabled = computed(
-  () => loading.value || refreshing.value || reordering.value || !!error.value,
+  () => loading.value || refreshing.value || toggling.value || reordering.value || !!error.value,
 );
 
 // ====== Services-section heading copy (the "Услуги" preview on the
@@ -150,7 +149,7 @@ const sectionDirty = computed(
 );
 
 async function saveSection() {
-  if (sectionSaving.value) return;
+  if (sectionSaving.value || site.error || loading.value) return;
   sectionSaving.value = true;
   sectionMessage.value = null;
   try {
@@ -182,7 +181,9 @@ const editingService = ref<Partial<Service> | null>(null);
 const editingSaving = ref(false);
 const editingError = ref('');
 
-function openCreate() {
+const serviceDialog = ref<HTMLDialogElement>();
+
+async function openCreate() {
   editingService.value = {
     name: '',
     description: '',
@@ -194,27 +195,37 @@ function openCreate() {
     isActive: true,
   };
   editingError.value = '';
+  await nextTick();
+  serviceDialog.value?.showModal();
 }
-function openEdit(svc: Service) {
+async function openEdit(svc: Service) {
   editingService.value = { ...svc };
   editingError.value = '';
+  await nextTick();
+  serviceDialog.value?.showModal();
 }
 function closeEdit() {
+  serviceDialog.value?.close();
   editingService.value = null;
   editingError.value = '';
 }
 
 async function saveService() {
-  if (!editingService.value) return;
+  if (!editingService.value || editingSaving.value) return;
   editingSaving.value = true;
   editingError.value = '';
   try {
     const body: Record<string, unknown> = {
       name: editingService.value.name,
       description: editingService.value.description ?? '',
-      priceFrom: editingService.value.priceFrom || null,
-      priceTo: editingService.value.priceTo || null,
-      durationMinutes: editingService.value.durationMinutes || null,
+      priceFrom:
+        typeof editingService.value.priceFrom === 'number' ? editingService.value.priceFrom : null,
+      priceTo:
+        typeof editingService.value.priceTo === 'number' ? editingService.value.priceTo : null,
+      durationMinutes:
+        typeof editingService.value.durationMinutes === 'number'
+          ? editingService.value.durationMinutes
+          : null,
       isPopular: !!editingService.value.isPopular,
       isActive: editingService.value.isActive !== false,
       categoryId: editingService.value.categoryId,
@@ -224,6 +235,8 @@ async function saveService() {
     } else {
       await api('/admin/services', { method: 'POST', body });
     }
+    if (filterCategoryId.value) filterCategoryId.value = editingService.value.categoryId ?? '';
+    if (!editingService.value.isActive) showInactive.value = true;
     await loadCatalog();
     closeEdit();
   } catch (e) {
@@ -250,18 +263,21 @@ async function deleteService(svc: Service) {
   }
 }
 
-async function toggleServiceActive(svc: Service) {
+async function toggleActive(item: Service | Category, kind: 'category' | 'service') {
+  if (orderDisabled.value) return;
+  toggling.value = true;
+  const isActive = !item.isActive;
+  const base = kind === 'category' ? '/admin/services/categories' : '/admin/services';
   try {
-    await api(`/admin/services/${svc.id}`, {
-      method: 'PATCH',
-      body: { isActive: !svc.isActive },
-    });
-    svc.isActive = !svc.isActive;
+    await api(`${base}/${item.id}`, { method: 'PATCH', body: { isActive } });
+    item.isActive = isActive;
   } catch (e) {
     void dialog.alert({
       title: 'Не удалось обновить',
-      message: e instanceof ApiError ? e.message : 'Неизвестная ошибка',
+      message: e instanceof ApiError ? e.message : 'Проверьте подключение и повторите попытку.',
     });
+  } finally {
+    toggling.value = false;
   }
 }
 
@@ -296,58 +312,73 @@ function moveCategory(cat: Category, direction: -1 | 1) {
 }
 
 // ====== Categories ======
-const newCategory = ref({ name: '', slug: '', icon: '', description: '', isActive: true });
-const creatingCategory = ref(false);
+type CategoryDraft = Pick<
+  Category,
+  'name' | 'slug' | 'icon' | 'imageUrl' | 'description' | 'isActive'
+>;
+const categoryDialog = ref<HTMLDialogElement>();
+const categoryForm = ref<CategoryDraft>();
+const categoryId = ref('');
+const categorySaving = ref(false);
+const uploading = ref(false);
 const categoryError = ref('');
 
-async function createCategory() {
-  if (!newCategory.value.name || !newCategory.value.slug) {
-    categoryError.value = 'Имя и slug обязательны';
-    return;
-  }
-  creatingCategory.value = true;
+async function openCategory(cat?: Category) {
   categoryError.value = '';
+  categoryId.value = cat?.id ?? '';
+  categoryForm.value = {
+    name: cat?.name ?? '',
+    slug: cat?.slug ?? '',
+    icon: cat?.icon ?? '',
+    imageUrl: cat?.imageUrl ?? '',
+    description: cat?.description ?? '',
+    isActive: cat?.isActive ?? true,
+  };
+  await nextTick();
+  categoryDialog.value?.showModal();
+}
+
+async function uploadCategoryPhoto(file: File) {
+  const draft = categoryForm.value;
+  if (!draft || uploading.value) return;
+  categoryError.value = '';
+  uploading.value = true;
   try {
-    await api('/admin/services/categories', {
-      method: 'POST',
-      body: {
-        name: newCategory.value.name,
-        slug: newCategory.value.slug,
-        icon: newCategory.value.icon,
-        description: newCategory.value.description,
-        isActive: newCategory.value.isActive,
-        order: categories.value.length,
-      },
-    });
-    newCategory.value = { name: '', slug: '', icon: '', description: '', isActive: true };
-    await loadCatalog();
+    const body = new FormData();
+    body.append('file', file);
+    const result = await api<{ url: string }>('/admin/media', { method: 'POST', body });
+    draft.imageUrl = result.url;
   } catch (e) {
-    categoryError.value = e instanceof ApiError ? e.message : 'Не удалось создать';
+    categoryError.value = e instanceof ApiError ? e.message : 'Не удалось загрузить изображение';
   } finally {
-    creatingCategory.value = false;
+    uploading.value = false;
   }
 }
 
-async function toggleCategoryActive(cat: Category) {
+async function saveCategory() {
+  if (categorySaving.value || uploading.value || !categoryForm.value) return;
+  categorySaving.value = true;
+  categoryError.value = '';
   try {
-    await api(`/admin/services/categories/${cat.id}`, {
-      method: 'PATCH',
-      body: { isActive: !cat.isActive },
+    const id = categoryId.value;
+    await api('/admin/services/categories' + (id ? '/' + id : ''), {
+      method: id ? 'PATCH' : 'POST',
+      body: categoryForm.value,
     });
-    cat.isActive = !cat.isActive;
-    if (!cat.isActive) filterCategoryId.value = '';
+    await loadCatalog();
+    categoryDialog.value?.close();
   } catch (e) {
-    void dialog.alert({
-      title: 'Не удалось обновить',
-      message: e instanceof ApiError ? e.message : 'Неизвестная ошибка',
-    });
+    categoryError.value = e instanceof ApiError ? e.message : 'Не удалось сохранить категорию';
+  } finally {
+    categorySaving.value = false;
   }
 }
+
 
 async function deleteCategory(cat: Category) {
   const message =
     cat.serviceCount > 0
-      ? `Удалить категорию «${cat.name}» и ${cat.serviceCount} услуг в ней?`
+      ? `Удалить категорию «${cat.name}» и ${countServices(cat.serviceCount)} в ней?`
       : `Удалить категорию «${cat.name}»?`;
   const ok = await dialog.confirmDanger({
     title: 'Удалить категорию?',
@@ -379,7 +410,7 @@ async function loadCatalog() {
     if (request !== lastLoad) return;
     categories.value = groups.categories;
     services.value = list.services;
-    if (!groups.categories.some((cat) => cat.id === filterCategoryId.value && cat.isActive)) {
+    if (!groups.categories.some((cat) => cat.id === filterCategoryId.value)) {
       filterCategoryId.value = '';
     }
     error.value = '';
@@ -427,23 +458,6 @@ const filteredServices = computed(() =>
       (showInactive.value || svc.isActive),
   ),
 );
-
-function formatPrice(s: Service): string {
-  const from = s.priceFrom ?? 0;
-  const to = s.priceTo ?? 0;
-  const fmt = (n: number) => n.toLocaleString('ru-RU');
-  if (from === to || to === 0) return from ? `${fmt(from)} ₽` : '—';
-  return `от ${fmt(from)} до ${fmt(to)} ₽`;
-}
-
-function formatDuration(s: Service): string {
-  if (!s.durationMinutes) return '—';
-  const h = Math.floor(s.durationMinutes / 60);
-  const m = s.durationMinutes % 60;
-  if (h === 0) return `${m} мин`;
-  if (m === 0) return `${h} ч`;
-  return `${h} ч ${m} мин`;
-}
 </script>
 
 <template>
@@ -451,7 +465,7 @@ function formatDuration(s: Service): string {
     <header class="page-head">
       <div>
         <h1>Услуги и цены</h1>
-        <p class="page-sub">{{ categories.length }} категорий, {{ filteredServices.length }} услуг</p>
+        <p class="page-sub">Категорий — {{ categories.length }}, услуг — {{ services.length }}</p>
       </div>
       <div class="tab-switch">
         <button
@@ -469,6 +483,9 @@ function formatDuration(s: Service): string {
       </div>
     </header>
 
+    <p v-if="site.error" class="alert alert--error" role="alert">
+      Не удалось получить настройки. Обновите страницу, чтобы редактировать видимость и заголовки.
+    </p>
     <!-- ===== ОТОБРАЖЕНИЕ МОДУЛЯ =====
          Lives next to the data it controls. Master toggle (servicesPageEnabled)
          fully disables the module: nav link, /services page, hero CTA,
@@ -482,7 +499,7 @@ function formatDuration(s: Service): string {
         </div>
         <button
           class="btn btn--primary"
-          :disabled="!visibilityDirty || visibilitySaving"
+          :disabled="!visibilityDirty || visibilitySaving || loading || !!site.error"
           @click="saveVisibility"
         >
           {{ visibilitySaving ? 'Сохраняем…' : 'Сохранить' }}
@@ -549,25 +566,21 @@ function formatDuration(s: Service): string {
       </div>
 
       <p v-if="!visibility.servicesPageEnabled" class="vis-warning" role="note">
-        ⚠️ Модуль «Услуги» отключён. Публичная страница <code>/services</code> отдаёт 404, ссылка в
-        навигации и секция на главной скрыты.
+        Страница <code>/services</code>, ссылка в меню и раздел на главной скрыты.
       </p>
     </section>
 
-    <!-- ====== Заголовок блока в лендинге ====== -->
+    <!-- ====== Раздел услуг на главной ====== -->
     <section class="card" data-test="services-section-card">
       <header class="card__head">
         <div>
-          <h2>Заголовок блока в лендинге</h2>
-          <p>
-            Тексты превью «Услуги» на главной странице. Этот же блок виден посетителю, но в админке
-            редактируется здесь — рядом с данными услуг, к которым он относится.
-          </p>
+          <h2>Раздел услуг на главной</h2>
+          <p>Заголовок также виден на странице прайса. Фотографии и цены берутся из каталога.</p>
         </div>
         <Btn
           variant="primary"
           :loading="sectionSaving"
-          :disabled="!sectionDirty"
+          :disabled="!sectionDirty || loading || !!site.error"
           @click="saveSection"
         >
           {{ sectionSaving ? 'Сохраняем…' : 'Сохранить' }}
@@ -579,17 +592,17 @@ function formatDuration(s: Service): string {
 
       <div class="grid">
         <Field label="Подзаголовок (над заголовком)">
-          <input v-model="sectionForm.subtitle" class="field__input" placeholder="Услуги" />
+          <input v-model="sectionForm.subtitle" class="field__input" maxlength="200" />
         </Field>
         <Field label="Заголовок">
-          <input v-model="sectionForm.title" class="field__input" placeholder="Полный спектр." />
+          <input v-model="sectionForm.title" class="field__input" maxlength="200" />
         </Field>
         <Field label="Описание" class="field--full">
           <textarea
             v-model="sectionForm.description"
             class="field__input"
             rows="2"
-            placeholder="От стрижки до комплексного ухода — всё в одном месте…"
+            maxlength="800"
           />
         </Field>
       </div>
@@ -609,8 +622,8 @@ function formatDuration(s: Service): string {
             <span>Категория</span>
             <select v-model="filterCategoryId">
               <option value="">Все</option>
-              <option v-for="c in categories.filter((c) => c.isActive)" :key="c.id" :value="c.id">
-                {{ c.icon }} {{ c.name }}
+              <option v-for="c in categories" :key="c.id" :value="c.id">
+                {{ c.icon }} {{ c.name }}{{ c.isActive ? '' : ' (скрыта)' }}
               </option>
             </select>
           </label>
@@ -619,11 +632,14 @@ function formatDuration(s: Service): string {
             <span>Показывать неактивные</span>
           </label>
         </div>
-        <button class="btn btn--primary" @click="openCreate">+ Добавить услугу</button>
+        <button v-if="categories.length" class="btn btn--primary" @click="openCreate">
+          + Добавить услугу
+        </button>
       </div>
 
       <div v-if="filteredServices.length === 0" class="empty">
-        <p>Услуг пока нет.</p>
+        <p v-if="!categories.length">Сначала создайте категорию для услуг.</p>
+        <p v-else>По выбранным фильтрам услуг нет.</p>
       </div>
 
       <table v-else class="data-table">
@@ -647,14 +663,18 @@ function formatDuration(s: Service): string {
             <td class="col-order">
               <div class="order-controls">
                 <button
-                  :disabled="orderDisabled || filteredServices[idx - 1]?.categoryId !== svc.categoryId"
+                  :disabled="
+                    orderDisabled || filteredServices[idx - 1]?.categoryId !== svc.categoryId
+                  "
                   @click="moveService(svc, -1)"
                   title="Выше"
                 >
                   ↑
                 </button>
                 <button
-                  :disabled="orderDisabled || filteredServices[idx + 1]?.categoryId !== svc.categoryId"
+                  :disabled="
+                    orderDisabled || filteredServices[idx + 1]?.categoryId !== svc.categoryId
+                  "
                   @click="moveService(svc, 1)"
                   title="Ниже"
                 >
@@ -670,7 +690,7 @@ function formatDuration(s: Service): string {
               <div v-if="svc.description" class="svc-desc">{{ svc.description }}</div>
             </td>
             <td class="col-cat">{{ svc.category.name }}</td>
-            <td class="col-duration">{{ formatDuration(svc) }}</td>
+            <td class="col-duration">{{ formatDuration(svc) || '—' }}</td>
             <td class="col-price">{{ formatPrice(svc) }}</td>
             <td class="col-status">
               <button
@@ -678,7 +698,9 @@ function formatDuration(s: Service): string {
                   'status-toggle',
                   svc.isActive ? 'status-toggle--on' : 'status-toggle--off',
                 ]"
-                @click="toggleServiceActive(svc)"
+                :disabled="orderDisabled"
+                :aria-pressed="svc.isActive"
+                @click="toggleActive(svc, 'service')"
                 :title="svc.isActive ? 'Деактивировать' : 'Активировать'"
               >
                 {{ svc.isActive ? '●' : '○' }}
@@ -697,6 +719,10 @@ function formatDuration(s: Service): string {
 
     <!-- ===== CATEGORIES TAB ===== -->
     <section v-if="!loading && tab === 'categories'" class="categories-tab">
+      <div class="toolbar">
+        <p>На сайте видны активные категории хотя бы с одной активной услугой.</p>
+        <button class="btn btn--primary" @click="openCategory()">+ Добавить категорию</button>
+      </div>
       <div class="cat-list">
         <article
           v-for="(cat, idx) in categories"
@@ -704,19 +730,17 @@ function formatDuration(s: Service): string {
           class="cat-card"
           :class="{ 'cat-card--inactive': !cat.isActive }"
         >
-          <div class="cat-card__icon">{{ cat.icon || '•' }}</div>
+          <div class="cat-card__icon">
+            <img v-if="cat.imageUrl" :src="cat.imageUrl" alt="" />
+            <span v-else>{{ cat.icon || cat.name[0] }}</span>
+          </div>
           <div class="cat-card__main">
             <div class="cat-card__title">
               {{ cat.name }}
-              <span class="cat-card__slug">/{{ cat.slug }}</span>
+              <span class="cat-card__slug">#cat-{{ cat.slug }}</span>
             </div>
             <div class="cat-card__meta">
-              <span
-                >{{ cat.serviceCount }}
-                {{
-                  cat.serviceCount === 1 ? 'услуга' : cat.serviceCount < 5 ? 'услуги' : 'услуг'
-                }}</span
-              >
+              <span>{{ countServices(cat.serviceCount) }}</span>
               <span v-if="!cat.isActive" class="badge badge--inactive">скрыта</span>
             </div>
           </div>
@@ -739,128 +763,164 @@ function formatDuration(s: Service): string {
             </button>
             <button
               :class="['status-toggle', cat.isActive ? 'status-toggle--on' : 'status-toggle--off']"
-              @click="toggleCategoryActive(cat)"
+              :disabled="orderDisabled"
+              :aria-pressed="cat.isActive"
+              @click="toggleActive(cat, 'category')"
               :title="cat.isActive ? 'Деактивировать' : 'Активировать'"
             >
               {{ cat.isActive ? '●' : '○' }}
             </button>
+            <button class="icon-btn" @click="openCategory(cat)" title="Редактировать">✎</button>
             <button class="icon-btn icon-btn--danger" @click="deleteCategory(cat)" title="Удалить">
               ✕
             </button>
           </div>
         </article>
       </div>
-
-      <form class="cat-create" @submit.prevent="createCategory">
-        <h3>Добавить категорию</h3>
-        <div v-if="categoryError" class="alert alert--error">{{ categoryError }}</div>
-        <div class="form-grid">
-          <label>
-            <span>Имя *</span>
-            <input v-model="newCategory.name" required placeholder="Например: Маникюр" />
-          </label>
-          <label>
-            <span>Slug *</span>
-            <input
-              v-model="newCategory.slug"
-              required
-              pattern="[a-z0-9-]+"
-              placeholder="manikyur"
-            />
-          </label>
-          <label>
-            <span>Иконка (emoji)</span>
-            <input v-model="newCategory.icon" placeholder="💅" maxlength="4" />
-          </label>
-          <label>
-            <span>Описание</span>
-            <input v-model="newCategory.description" placeholder="Короткое описание" />
-          </label>
-          <label class="form-check">
-            <input type="checkbox" v-model="newCategory.isActive" />
-            <span>Активна</span>
-          </label>
-        </div>
-        <button type="submit" class="btn btn--primary" :disabled="creatingCategory">
-          {{ creatingCategory ? 'Создаём…' : 'Создать' }}
-        </button>
-      </form>
     </section>
 
-    <!-- ===== EDIT MODAL ===== -->
-    <Teleport to="body">
-      <Transition name="fade">
-        <div v-if="editingService" class="modal-backdrop" @click.self="closeEdit">
-          <div class="modal">
-            <header class="modal__head">
-              <h2>{{ editingService.id ? 'Редактировать услугу' : 'Новая услуга' }}</h2>
-              <button class="icon-btn" @click="closeEdit" aria-label="Закрыть">✕</button>
-            </header>
+    <dialog
+      ref="categoryDialog"
+      class="modal"
+      aria-labelledby="category-title"
+      @cancel="categorySaving && $event.preventDefault()"
+      @close="categoryForm = undefined"
+    >
+      <form v-if="categoryForm" class="modal__body" @submit.prevent="saveCategory">
+        <h2 id="category-title">
+          {{ categoryId ? 'Редактировать категорию' : 'Новая категория' }}
+        </h2>
+        <label class="field">
+          <span>Название *</span>
+          <input v-model.trim="categoryForm.name" required maxlength="80" autofocus />
+        </label>
+        <label class="field">
+          <span>Адрес категории *</span>
+          <input
+            v-model.trim="categoryForm.slug"
+            required
+            pattern="[a-z0-9\-]+"
+            maxlength="80"
+            placeholder="manikyur"
+          />
+          <small>Строчные латинские буквы, цифры и дефис.</small>
+        </label>
+        <label class="field">
+          <span>Значок</span>
+          <input v-model.trim="categoryForm.icon" maxlength="40" />
+        </label>
+        <label class="field">
+          <span>Описание</span>
+          <textarea v-model.trim="categoryForm.description" rows="2" maxlength="400" />
+        </label>
+        <ImageUploader
+          label="Фотография категории"
+          :model-value="categoryForm.imageUrl"
+          :uploading="uploading || categorySaving"
+          @file="uploadCategoryPhoto"
+          @clear="categoryForm.imageUrl = ''"
+        />
+        <label class="form-check">
+          <input type="checkbox" v-model="categoryForm.isActive" />
+          <span>Активна</span>
+        </label>
+        <div v-if="categoryError" role="alert" class="alert alert--error">{{ categoryError }}</div>
+        <footer class="modal__foot">
+          <button
+            type="button"
+            class="btn"
+            :disabled="categorySaving"
+            @click="categoryDialog?.close()"
+          >
+            Отмена
+          </button>
+          <button type="submit" class="btn btn--primary" :disabled="categorySaving || uploading">
+            {{ categorySaving ? 'Сохраняем…' : categoryId ? 'Сохранить' : 'Создать' }}
+          </button>
+        </footer>
+      </form>
+    </dialog>
 
-            <form @submit.prevent="saveService" class="modal__body">
-              <div v-if="editingError" class="alert alert--error">{{ editingError }}</div>
+    <dialog
+      ref="serviceDialog"
+      class="modal"
+      aria-labelledby="service-title"
+      @cancel="editingSaving && $event.preventDefault()"
+      @close="editingService = null"
+    >
+      <template v-if="editingService">
+        <header class="modal__head">
+          <h2 id="service-title">
+            {{ editingService.id ? 'Редактировать услугу' : 'Новая услуга' }}
+          </h2>
+          <button
+            class="icon-btn"
+            :disabled="editingSaving"
+            @click="closeEdit"
+            aria-label="Закрыть"
+          >
+            ✕
+          </button>
+        </header>
 
-              <label class="field">
-                <span>Название *</span>
-                <input v-model="editingService.name" required maxlength="160" />
-              </label>
+        <form @submit.prevent="saveService" class="modal__body">
+          <label class="field">
+            <span>Название *</span>
+            <input v-model.trim="editingService.name" required autofocus maxlength="160" />
+          </label>
 
-              <label class="field">
-                <span>Категория *</span>
-                <select v-model="editingService.categoryId" required>
-                  <option v-for="c in categories" :key="c.id" :value="c.id">
-                    {{ c.icon }} {{ c.name }}
-                  </option>
-                </select>
-              </label>
+          <label class="field">
+            <span>Категория *</span>
+            <select v-model="editingService.categoryId" required>
+              <option v-for="c in categories" :key="c.id" :value="c.id">
+                {{ c.icon }} {{ c.name }}{{ c.isActive ? '' : ' (скрыта)' }}
+              </option>
+            </select>
+          </label>
 
-              <label class="field">
-                <span>Описание</span>
-                <textarea v-model="editingService.description" rows="2" maxlength="800" />
-              </label>
+          <label class="field">
+            <span>Описание</span>
+            <textarea v-model="editingService.description" rows="2" maxlength="800" />
+          </label>
 
-              <div class="field-row">
-                <label class="field">
-                  <span>Цена от (₽)</span>
-                  <input type="number" min="0" v-model.number="editingService.priceFrom" />
-                </label>
-                <label class="field">
-                  <span>Цена до (₽)</span>
-                  <input type="number" min="0" v-model.number="editingService.priceTo" />
-                </label>
-                <label class="field">
-                  <span>Длительность (мин)</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="5"
-                    v-model.number="editingService.durationMinutes"
-                  />
-                </label>
-              </div>
-
-              <div class="field-row">
-                <label class="form-check">
-                  <input type="checkbox" v-model="editingService.isPopular" />
-                  <span>Популярная (показывать на главной)</span>
-                </label>
-                <label class="form-check">
-                  <input type="checkbox" v-model="editingService.isActive" />
-                  <span>Активна</span>
-                </label>
-              </div>
-
-              <footer class="modal__foot">
-                <button type="button" class="btn" @click="closeEdit">Отмена</button>
-                <button type="submit" class="btn btn--primary" :disabled="editingSaving">
-                  {{ editingSaving ? 'Сохраняем…' : 'Сохранить' }}
-                </button>
-              </footer>
-            </form>
+          <div class="field-row">
+            <label class="field">
+              <span>Цена от (₽)</span>
+              <input type="number" min="0" v-model.number="editingService.priceFrom" />
+            </label>
+            <label class="field">
+              <span>Цена до (₽)</span>
+              <input type="number" min="0" v-model.number="editingService.priceTo" />
+            </label>
+            <label class="field">
+              <span>Длительность (мин)</span>
+              <input type="number" min="1" v-model.number="editingService.durationMinutes" />
+            </label>
           </div>
-        </div>
-      </Transition>
-    </Teleport>
+
+          <div class="field-row">
+            <label class="form-check">
+              <input type="checkbox" v-model="editingService.isPopular" />
+              <span>Отметить как популярную в прайсе</span>
+            </label>
+            <label class="form-check">
+              <input type="checkbox" v-model="editingService.isActive" />
+              <span>Активна</span>
+            </label>
+          </div>
+
+          <div v-if="editingError" role="alert" class="alert alert--error">{{ editingError }}</div>
+          <footer class="modal__foot">
+            <button type="button" class="btn" :disabled="editingSaving" @click="closeEdit">
+              Отмена
+            </button>
+            <button type="submit" class="btn btn--primary" :disabled="editingSaving">
+              {{ editingSaving ? 'Сохраняем…' : 'Сохранить' }}
+            </button>
+          </footer>
+        </form>
+      </template>
+    </dialog>
   </div>
 </template>
 
@@ -902,7 +962,7 @@ function formatDuration(s: Service): string {
 }
 .visibility-card .toggle-row__label small {
   color: var(--color-text-muted);
-  font-size: 0.72rem;
+  font-size: 0.825rem;
 }
 .visibility-card .toggle-row input {
   accent-color: var(--color-accent);
@@ -972,7 +1032,7 @@ function formatDuration(s: Service): string {
 }
 .tab-btn--active {
   background: var(--color-accent);
-  color: white;
+  color: var(--on-accent);
 }
 
 .alert {
@@ -1038,7 +1098,7 @@ function formatDuration(s: Service): string {
 .btn--primary {
   background: var(--color-accent);
   border-color: var(--color-accent);
-  color: white;
+  color: var(--on-accent);
 }
 .btn--primary:hover {
   background: var(--color-accent-hover);
@@ -1140,10 +1200,10 @@ function formatDuration(s: Service): string {
 }
 
 .badge {
-  font-size: 0.65rem;
+  font-size: 0.8rem;
   padding: 0.1rem 0.4rem;
   background: var(--color-accent);
-  color: white;
+  color: var(--on-accent);
   border-radius: 999px;
   font-weight: 600;
   text-transform: uppercase;
@@ -1208,7 +1268,7 @@ function formatDuration(s: Service): string {
 }
 .cat-card {
   display: grid;
-  grid-template-columns: 44px 1fr auto;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
   gap: 1rem;
   align-items: center;
   padding: 0.875rem 1rem;
@@ -1224,7 +1284,7 @@ function formatDuration(s: Service): string {
   height: 36px;
   display: grid;
   place-items: center;
-  background: rgba(225, 29, 72, 0.12);
+  background: var(--color-surface-3);
   border-radius: var(--radius-sm);
   font-size: 1.2rem;
 }
@@ -1255,42 +1315,18 @@ function formatDuration(s: Service): string {
   gap: 0.25rem;
 }
 
-.cat-create {
-  background: var(--color-surface-1);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: 1.5rem;
+.cat-card__icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
 }
-.cat-create h3 {
-  font-size: 1rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
+.cat-card__title {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-.form-grid label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  font-size: 0.8rem;
-  color: var(--color-text-secondary);
-}
-.form-grid input {
-  background: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 0.5rem 0.7rem;
-  color: var(--color-text-primary);
-  font-family: inherit;
-  font-size: 0.9rem;
-}
-.form-grid input:focus {
-  outline: none;
-  border-color: var(--color-accent);
+.cat-card__slug {
+  min-width: 0;
 }
 .form-check {
   display: inline-flex;
@@ -1298,7 +1334,7 @@ function formatDuration(s: Service): string {
   gap: 0.5rem;
   font-size: 0.875rem;
   color: var(--color-text-secondary);
-  align-self: end;
+  justify-self: start;
   padding-bottom: 0.5rem;
 }
 .form-check input {
@@ -1306,17 +1342,13 @@ function formatDuration(s: Service): string {
 }
 
 /* ===== MODAL ===== */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
-  display: grid;
-  place-items: center;
-  padding: 1rem;
+.modal::backdrop {
+  background: rgb(42 12 24 / 45%);
 }
 .modal {
+  margin: auto;
+  color: var(--color-text-primary);
+  overscroll-behavior: contain;
   width: 100%;
   max-width: 560px;
   max-height: calc(100vh - 32px);
@@ -1381,19 +1413,35 @@ function formatDuration(s: Service): string {
   grid-template-columns: repeat(3, 1fr);
   gap: 1rem;
 }
-.field-row .field-row {
-  grid-template-columns: repeat(2, 1fr);
+.field-row > *,
+.field > * {
+  min-width: 0;
 }
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease;
+.field-row:last-of-type {
+  grid-template-columns: 1fr auto;
 }
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
+.grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
 }
-
+.field--full {
+  grid-column: 1 / -1;
+}
+.admin-services > .card {
+  margin-bottom: 1.5rem;
+}
+.filters,
+.filter,
+.filter select {
+  min-width: 0;
+  max-width: 100%;
+}
+.svc-name,
+.svc-desc,
+.col-cat {
+  overflow-wrap: anywhere;
+}
 @media (max-width: 700px) {
   .data-table {
     font-size: 0.8rem;
@@ -1437,31 +1485,96 @@ function formatDuration(s: Service): string {
     font-size: 0.85rem;
   }
   .visibility-card .toggle-row__label small {
-    font-size: 0.7rem;
+    font-size: 0.825rem;
   }
   .visibility-card .vis-warning {
     margin: 0.5rem 1rem 1.25rem;
   }
 }
-@media (max-width: 480px) {
-  /* On phones the remaining 4 columns still don't fit comfortably —
-     enable horizontal scroll on the table wrapper so prices / status /
-     actions stay accessible instead of being clipped. */
-  .data-table {
+@media (max-width: 1160px) {
+  .cat-card {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .cat-card__actions {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+  .data-table,
+  .data-table tbody {
     display: block;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    white-space: nowrap;
   }
   .data-table thead {
-    display: table-header-group;
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
   }
   .data-row {
-    display: table-row;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'name name name' 'cat cat cat' 'time price price' 'order status actions';
+    border-bottom: 1px solid var(--color-border);
+    padding: 0.65rem;
+    align-items: center;
   }
-  .data-table th,
   .data-row td {
+    width: auto;
+    display: block;
+    border: none;
+    padding: 0.3rem;
+    min-width: 0;
+  }
+  .col-order {
+    grid-area: order;
+  }
+  .col-cat {
+    grid-area: cat;
+  }
+  .col-name {
+    grid-area: name;
+  }
+  .col-duration {
+    grid-area: time;
+  }
+  .col-price {
+    grid-area: price;
+    text-align: right;
     white-space: normal;
+  }
+  .col-status {
+    grid-area: status;
+  }
+  .data-row .col-actions {
+    grid-area: actions;
+    display: flex;
+  }
+  .order-controls {
+    flex-direction: row;
+  }
+  .order-controls button,
+  .icon-btn,
+  .status-toggle {
+    width: 44px;
+    height: 44px;
+  }
+  .col-duration {
+    white-space: normal;
+  }
+  .filter:not(.filter--check) {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .field-row:last-of-type {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 360px) {
+  .order-controls button,
+  .icon-btn,
+  .status-toggle {
+    width: 38px;
+    height: 44px;
   }
 }
 </style>

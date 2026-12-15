@@ -21,7 +21,7 @@ function closeDrawer() {
 }
 
 function updateLayout() {
-  isMobile.value = window.innerWidth < 900;
+  isMobile.value = window.innerWidth <= 900;
   if (!isMobile.value) drawerOpen.value = false;
 }
 
@@ -56,7 +56,7 @@ watch(
     <!-- Mobile drawer -->
     <Teleport to="body">
       <Transition name="drawer">
-        <div v-if="drawerOpen" class="drawer-backdrop" @click.self="closeDrawer">
+        <div v-if="drawerOpen" class="drawer-backdrop" @click.self="closeDrawer" @keydown.esc="closeDrawer">
           <div class="drawer">
             <button class="drawer-close" @click="closeDrawer" aria-label="Закрыть">✕</button>
             <AdminSidebar @navigate="closeDrawer" />
@@ -88,21 +88,21 @@ watch(
 .admin-main {
   display: flex;
   flex-direction: column;
-  background: var(--color-bg);
+  background: #faf7f8; min-height:100vh;
   min-width: 0;
 }
 .admin-content {
-  padding: var(--space-8);
+  width:100%; max-width:1320px; margin-inline:auto; padding: var(--space-8);
   flex: 1;
   min-width: 0;
 }
 
 @media (max-width: 900px) {
   .admin-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0,1fr);
   }
   .admin-content {
-    padding: 1.25rem;
+    padding: clamp(.75rem, 3vw, 1.25rem);
   }
 }
 

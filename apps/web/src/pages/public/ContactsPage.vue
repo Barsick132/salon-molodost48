@@ -1,603 +1,255 @@
 <script setup lang="ts">
-/**
- * Public ContactsPage — address, phones, working hours, socials, embedded map.
- *
- * - Map: Yandex iframe by default. Custom iframe overrides everything.
- * - "Как проехать?" opens a modal so the visitor can paste their address;
- *   we build a Yandex Routes URL and open in a new tab.
- * - Hides any field that's empty (phones, socials, hours)
- * - Hidden entirely when siteStore.settings.pages.contactsEnabled === false.
- */
 import { computed, ref } from 'vue';
-import { useSiteStore } from '@/stores/site';
+import { mapEmbedUrl, useSiteStore } from '@/stores/site';
+import { phoneToTel } from '@/utils/phone';
 
 const site = useSiteStore();
-const visible = computed(() => site.settings.loaded);
-
-const showRouteModal = ref(false);
-const startPoint = ref('');
-
-function telHref(phone: string) {
-  // Strip spaces/dashes/parens for tel: links
-  const digits = phone.replace(/[^\d+]/g, '');
-  return `tel:${digits}`;
-}
-
-function mailto(email: string) {
-  return `mailto:${email}`;
-}
-
-function socialIcon(key: string): string {
-  const k = key.toLowerCase();
-  if (k.includes('vk')) return 'VK';
-  if (k.includes('telegram') || k === 'tg') return 'TG';
-  if (k.includes('whatsapp') || k === 'wa') return 'WA';
-  if (k.includes('instagram') || k === 'ig' || k.includes('insta')) return 'IG';
-  if (k.includes('youtube') || k === 'yt') return 'YT';
-  return key.toUpperCase().slice(0, 3);
-}
-
-const mapIframeSrc = computed(() => {
-  const m = site.settings.map;
-  if (!m || m.hidden || m.provider === 'hidden') return '';
-  if (m.provider === 'custom') return m.iframeUrl || '';
-  // yandex (default): free map-widget by address query
-  // Include brand name first (comma-separated) so Yandex can match a
-  // known POI directly; fall back to the address alone when the brand
-  // name isn't set yet (first paint / pre-fetch state).
-  const address = (site.settings.contact.address || '').trim();
-  const brandName = (site.settings.brand.name || '').trim();
-  const query = [brandName, address].filter(Boolean).join(', ');
-  const q = encodeURIComponent(query);
-  const z = m.zoom ?? 15;
-  return `https://yandex.ru/map-widget/v1/?text=${q}&z=${z}`;
-});
-
-function openRouteModal() {
-  startPoint.value = '';
-  showRouteModal.value = true;
-}
-
-function goToRoute() {
-  // Yandex Routes URL: 'routes' mode + rtext=from~to. We pass the
-  // address as both the destination and the search query — Yandex
-  // resolves the address to a pin automatically.
-  const addr = site.settings.contact.address || '';
+const contact = computed(() => site.settings.contact);
+const phones = computed(() => contact.value.phones.filter(phoneToTel));
+const networks = computed(() => Object.entries(contact.value.socials).filter(([, url]) => url));
+const mapIframeSrc = computed(() =>
+  mapEmbedUrl(site.settings.map, site.settings.brand.name, contact.value.address),
+);
+const dialog = ref<HTMLDialogElement>();
+const routeLink = ref<HTMLAnchorElement>();
+const start = ref('');
+const routeUrl = computed(() => {
+  const destination = contact.value.address;
   const url = new URL('https://yandex.ru/maps/');
   url.searchParams.set('mode', 'routes');
   url.searchParams.set('rtt', 'auto');
-  if (startPoint.value.trim()) {
-    url.searchParams.set('rtext', `${startPoint.value}~${addr}`);
-  } else {
-    url.searchParams.set('rtext', `~${addr}`);
-  }
-  url.searchParams.set('text', addr);
-  window.open(url.toString(), '_blank', 'noopener');
-  showRouteModal.value = false;
-}
+  url.searchParams.set('rtext', start.value.trim().replaceAll('~', ' ') + '~' + destination);
+  return url.href;
+});
 </script>
 
 <template>
-  <div v-if="!visible" class="contact-page contact-page--hidden">
-    <div class="container">
-      <h1>Раздел временно недоступен</h1>
-      <p>Попробуйте зайти позже.</p>
+  <div class="contact-page container">
+    <h1>Контакты</h1>
+    <div class="contact-grid" :class="{ 'contact-grid--compact': !mapIframeSrc }">
+      <div class="contact-card">
+        <section v-if="contact.address" class="location">
+          <h2>Адрес</h2>
+          <p class="address">{{ contact.address }}</p>
+          <button class="site-action route-btn" @click="dialog?.showModal()">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+              <circle cx="12" cy="10" r="2.75" />
+            </svg>
+            Как проехать?
+          </button>
+        </section>
+        <section v-if="contact.workingHoursDisplay">
+          <h2>Часы работы</h2>
+          <p class="working-hours">{{ contact.workingHoursDisplay }}</p>
+        </section>
+        <section v-if="phones.length">
+          <h2>Телефоны</h2>
+          <ul class="phones">
+            <li v-for="phone in phones" :key="phone">
+              <a :href="phoneToTel(phone)">{{ phone }}</a>
+            </li>
+          </ul>
+        </section>
+        <section v-if="contact.email">
+          <h2>Электронная почта</h2>
+          <a :href="'mailto:' + contact.email" class="email">{{ contact.email }}</a>
+        </section>
+        <section v-if="networks.length">
+          <h2>Мы в соцсетях</h2>
+          <ul class="socials">
+            <li v-for="[key, url] in networks" :key="key">
+              <a :href="url" target="_blank" rel="noopener noreferrer">{{ key }}</a>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <div v-if="mapIframeSrc" class="map-wrap">
+        <iframe
+          :src="mapIframeSrc"
+          referrerpolicy="no-referrer"
+          title="Карта проезда"
+          allowfullscreen
+        />
+      </div>
     </div>
-  </div>
-
-  <div v-else class="contact-page">
-    <!-- HERO -->
-    <section class="contact-hero">
-      <div class="container">
-        <div class="eyebrow">Контакты</div>
-        <h1>Будем рады видеть вас в гостях.</h1>
-        <p class="lead">
-          Уютная студия в самом центре Липецка. Запишитесь заранее — мы подготовим для вас идеальный
-          момент.
-        </p>
-      </div>
-    </section>
-
-    <!-- MAIN GRID: contact card + map -->
-    <section class="contact-main">
-      <div class="container">
-        <div class="contact-grid">
-          <!-- ================= CARD ================= -->
-          <aside class="contact-card">
-            <div class="block">
-              <div class="block__label">Адрес</div>
-              <div class="address">{{ site.settings.contact.address }}</div>
-              <button class="route-btn" @click="openRouteModal">Как проехать?</button>
-            </div>
-
-            <div v-if="site.settings.contact.phones.length" class="block">
-              <div class="block__label">Телефоны</div>
-              <ul class="phones">
-                <li v-for="p in site.settings.contact.phones" :key="p">
-                  <a :href="telHref(p)">{{ p }}</a>
-                </li>
-              </ul>
-            </div>
-
-            <div v-if="site.settings.contact.email" class="block">
-              <div class="block__label">Email</div>
-              <a :href="mailto(site.settings.contact.email)" class="email">
-                {{ site.settings.contact.email }}
-              </a>
-            </div>
-
-            <div v-if="site.settings.contact.workingHoursDisplay" class="block">
-              <div class="block__label">Часы работы</div>
-              <p class="working-hours">{{ site.settings.contact.workingHoursDisplay }}</p>
-            </div>
-
-            <div v-if="Object.keys(site.settings.contact.socials || {}).length" class="block">
-              <div class="block__label">Мы в соцсетях</div>
-              <ul class="socials">
-                <li v-for="(url, key) in site.settings.contact.socials" :key="key">
-                  <a :href="url" target="_blank" rel="noopener" class="social">
-                    <span class="social__icon">{{ socialIcon(String(key)) }}</span>
-                    <span class="social__name">{{ key }}</span>
-                  </a>
-                </li>
-              </ul>
-            </div>
-
-            <div class="block block--cta">
-              <a
-                :href="`tel:${(site.settings.contact.phones[0] || '').replace(/[^\d+]/g, '')}`"
-                class="cta-call"
-              >
-                Позвонить
-              </a>
-            </div>
-          </aside>
-
-          <!-- ================= MAP ================= -->
-          <div v-if="mapIframeSrc" class="map-wrap">
-            <div class="map-toolbar">
-              <div class="map-address">
-                <span class="map-address__dot" />
-                {{ site.settings.contact.address }}
-              </div>
-              <button class="route-btn route-btn--small" @click="openRouteModal">
-                Как проехать?
-              </button>
-            </div>
-
-            <div class="map-iframe">
-              <iframe
-                :src="mapIframeSrc"
-                loading="lazy"
-                allowfullscreen
-                referrerpolicy="no-referrer-when-downgrade"
-                title="Карта проезда"
-              />
-            </div>
-          </div>
+    <dialog ref="dialog" aria-labelledby="route-title" @close="start = ''">
+      <form method="dialog" @submit.prevent="dialog?.close()">
+        <h2 id="route-title">Построить маршрут</h2>
+        <label>
+          Откуда вы поедете?
+          <input
+            v-model="start"
+            type="text"
+            placeholder="Адрес или остановка"
+            autofocus
+            @keydown.enter.prevent="routeLink?.click()"
+          />
+        </label>
+        <p>Куда — {{ contact.address }}</p>
+        <div class="route-actions">
+          <a
+            ref="routeLink"
+            class="site-action route-btn"
+            :href="routeUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            @click="dialog?.close()"
+            >Открыть в Яндекс Картах</a
+          >
+          <button type="submit">Отмена</button>
         </div>
-      </div>
-    </section>
-
-    <!-- ROUTE MODAL -->
-    <Teleport to="body">
-      <Transition name="fade">
-        <div v-if="showRouteModal" class="modal-backdrop" @click.self="showRouteModal = false">
-          <div class="modal">
-            <header class="modal__head">
-              <h2>Построить маршрут</h2>
-              <button class="icon-btn" @click="showRouteModal = false" aria-label="Закрыть">
-                ✕
-              </button>
-            </header>
-            <div class="modal__body">
-              <p class="modal__hint">Откуда вам удобнее добраться?</p>
-              <label class="field">
-                <span class="field__label">Точка отправления</span>
-                <input
-                  v-model="startPoint"
-                  type="text"
-                  placeholder="г. Липецк, ул. Пушкина, 4"
-                  class="field__input"
-                  autofocus
-                  @keydown.enter="goToRoute"
-                />
-                <span class="field__hint">Адрес, остановка или название места</span>
-              </label>
-              <p class="modal__target">
-                <strong>Куда:</strong> {{ site.settings.contact.address }}
-              </p>
-            </div>
-            <footer class="modal__foot">
-              <button class="btn" @click="showRouteModal = false">Отмена</button>
-              <button class="btn btn--primary" @click="goToRoute">Открыть в Яндекс.Картах</button>
-            </footer>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+      </form>
+    </dialog>
   </div>
 </template>
 
 <style scoped>
 .contact-page {
-  padding-bottom: 5rem;
+  padding-block: clamp(2rem, 4vw, 4.5rem) clamp(3rem, 6vw, 6rem);
+  color: #351926;
 }
-.contact-page--hidden {
-  padding: 6rem 0;
-  text-align: center;
-  color: var(--color-text-muted);
+h1,
+#route-title {
+  font: 500 clamp(3.25rem, 6.5vw, 6.5rem)/1.04 var(--display);
+  letter-spacing: -0.035em;
 }
-
-/* HERO */
-.contact-hero {
-  padding: 4rem 0 2rem;
-}
-.eyebrow {
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-  color: var(--color-accent);
-  margin-bottom: 1rem;
-}
-.contact-hero h1 {
-  font-family: var(--font-display);
-  font-size: clamp(2rem, 5vw, 3.25rem);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  margin-bottom: 1rem;
-  max-width: 720px;
-}
-.lead {
-  color: var(--color-text-secondary);
-  font-size: 1.1rem;
-  max-width: 560px;
-}
-
-/* GRID */
-.contact-main {
-  padding: 2rem 0 4rem;
+h1 {
+  margin: 0 0 clamp(1.75rem, 3.6vw, 3rem);
 }
 .contact-grid {
   display: grid;
-  grid-template-columns: minmax(280px, 360px) 1fr;
-  gap: 2rem;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 5vw;
 }
-
-.contact-card:only-child {
-  grid-column: 1 / -1;
-  width: min(100%, 640px);
-  justify-self: center;
-}
-
-/* CARD */
 .contact-card {
-  background: var(--color-surface-1);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: 1.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  align-self: start;
+  display: grid;
+  align-content: start;
+  gap: 1.5rem;
+  overflow-wrap: anywhere;
 }
-.block + .block {
-  border-top: 1px solid var(--color-border);
-  padding-top: 1.25rem;
-  margin-top: 0.25rem;
+.contact-grid--compact {
+  display: block;
 }
-.block__label {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: var(--color-text-muted);
-  margin-bottom: 0.5rem;
-  font-weight: 600;
+.contact-grid--compact .contact-card {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  background: #fbecef;
+  border-radius: 1.5rem;
+  padding: clamp(1.5rem, 4vw, 3rem);
 }
-.address {
-  font-size: 1.05rem;
-  line-height: 1.4;
-  margin-bottom: 0.75rem;
+.contact-card h2 {
+  font: inherit;
+  font-size: 0.9375rem;
+  color: #745560;
+  margin: 0 0 0.35rem;
 }
-
-.route-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.825rem;
-  padding: 0.45rem 0.9rem;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-2);
-  color: var(--color-text-primary);
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    color 0.15s ease;
+.contact-card p,
+.contact-card ul,
+.contact-card a {
+  margin: 0;
+  font-size: clamp(1rem, 1.4vw, 1.17rem);
+  line-height: 1.5;
 }
-.route-btn:hover {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
+.contact-card ul {
+  list-style: none;
+  padding: 0;
 }
-.route-btn--small {
-  font-size: 0.75rem;
-  padding: 0.3rem 0.7rem;
+.contact-card .address {
+  font: 500 clamp(1.8rem, 2.7vw, 2.65rem)/1.15 var(--display);
+  margin-bottom: 1.25rem;
 }
-
-.phones {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-.phones a {
-  font-size: 1.1rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--color-text-primary);
-  text-decoration: none;
-}
-.phones a:hover {
-  color: var(--color-accent);
-}
-
-.email {
-  font-size: 0.95rem;
-  color: var(--color-text-secondary);
-  text-decoration: underline;
-  text-decoration-color: var(--color-border);
-  text-underline-offset: 3px;
-}
-.email:hover {
-  color: var(--color-accent);
-  text-decoration-color: var(--color-accent);
-}
-
-.hours {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-.hours-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-}
-.hours-row--today {
-  color: var(--color-text-primary);
-  font-weight: 600;
-}
-.hours-row--off .hours-row__time {
-  color: var(--color-text-muted);
-}
-
+.phones,
 .socials {
   display: flex;
+  gap: 0 1rem;
   flex-wrap: wrap;
-  gap: 0.5rem;
 }
-.social {
+.contact-card a {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.7rem;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-2);
-  font-size: 0.825rem;
-  text-transform: capitalize;
-  color: var(--color-text-secondary);
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: #bf9ba7;
+  text-underline-offset: 0.24em;
 }
-.social:hover {
-  color: var(--color-accent);
-  border-color: var(--color-accent);
+.contact-card a:hover {
+  text-decoration-color: currentColor;
 }
-.social__icon {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  background: var(--color-accent);
-  color: white;
-  font-size: 0.65rem;
-  font-weight: 700;
-}
-
-.block--cta {
-  border-top: none !important;
-  padding-top: 0.25rem;
-}
-.cta-call {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  padding: 0.85rem 1.25rem;
-  background: var(--color-accent);
-  color: white;
-  border-radius: var(--radius-md);
-  font-weight: 600;
-  text-decoration: none;
-}
-.cta-call:hover {
-  background: var(--color-accent-hover);
-}
-
-/* MAP */
 .map-wrap {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: 1.5rem;
+  background-color: #fbecef;
   overflow: hidden;
-  background: var(--color-surface-1);
-  display: flex;
-  flex-direction: column;
-  min-height: 480px;
 }
-.map-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.85rem 1rem;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface-2);
-}
-.map-address {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.875rem;
-}
-.map-address__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--color-accent);
-  box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.2);
-}
-
-.map-iframe {
-  position: relative;
-  flex: 1;
-}
-.map-iframe iframe {
+.map-wrap iframe {
   display: block;
   width: 100%;
   height: 100%;
-  min-height: 480px;
+  min-height: 26rem;
+  border: 0;
+}
+dialog {
+  width: min(32rem, calc(100% - 2rem));
+  margin: auto;
+  padding: clamp(1.25rem, 4vw, 2rem);
   border: none;
+  border-radius: 1.5rem;
+  color: inherit;
+  background: white;
 }
-.map-custom-marker {
-  display: none;
-} /* Custom marker shown via iframe-built svg */
-
-/* MODAL */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1100;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
+dialog::backdrop {
+  background: rgb(53 25 38 / 0.45);
+}
+#route-title {
+  font-size: 2rem;
+}
+form,
+label {
   display: grid;
-  place-items: center;
-  padding: 1rem;
-}
-.modal {
-  width: 100%;
-  max-width: 480px;
-  background: var(--color-surface-1);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-}
-.modal__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1.25rem 1.5rem;
-  border-bottom: 1px solid var(--color-border);
-}
-.modal__head h2 {
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-.icon-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--color-text-secondary);
-}
-.icon-btn:hover {
-  color: var(--color-text-primary);
-  background: var(--color-surface-2);
-}
-
-.modal__body {
-  padding: 1.5rem;
-  display: flex;
-  flex-direction: column;
   gap: 1rem;
+  overflow-wrap: anywhere;
 }
-.modal__hint {
-  color: var(--color-text-secondary);
-  font-size: 0.875rem;
+label {
+  gap: 0.4rem;
 }
-.modal__target {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--color-border);
+input {
+  width: 100%;
+  border: 1px solid #a88794;
+  border-radius: 0.6rem;
+  padding: 0.85rem;
+  font: inherit;
 }
-
-.field {
+.route-actions {
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
 }
-.field__label {
-  font-size: 0.8rem;
-  color: var(--color-text-secondary);
-}
-.field__input {
-  background: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: 0.65rem 0.85rem;
-  color: var(--color-text-primary);
-  font-family: inherit;
-  font-size: 0.95rem;
-}
-.field__input:focus {
-  outline: none;
-  border-color: var(--color-accent);
-}
-.field__hint {
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
-}
-
-.modal__foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  padding: 1rem 1.5rem;
-  border-top: 1px solid var(--color-border);
-}
-.btn {
-  padding: 0.55rem 1.05rem;
-  border-radius: var(--radius-md);
-  font-size: 0.875rem;
-  font-weight: 600;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-1);
-  color: var(--color-text-primary);
+.route-actions button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  min-height: 44px;
   cursor: pointer;
 }
-.btn--primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: white;
-}
-.btn--primary:hover {
-  background: var(--color-accent-hover);
-}
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.18s ease;
-}
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
 @media (max-width: 800px) {
   .contact-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.8rem;
   }
-  .map-wrap,
-  .map-iframe iframe {
-    min-height: 360px;
+  .contact-card {
+    gap: 1rem;
+  }
+  .map-wrap iframe {
+    min-height: 20rem;
   }
 }
 </style>

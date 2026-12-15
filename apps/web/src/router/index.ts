@@ -35,7 +35,8 @@ const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior(_to, _from, savedPosition) {
+  scrollBehavior(to, _from, savedPosition) {
+    if (to.name === 'services' && to.hash.startsWith('#cat-')) return false;
     if (savedPosition) return savedPosition;
     return { top: 0 };
   },

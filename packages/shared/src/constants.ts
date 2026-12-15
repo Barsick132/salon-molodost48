@@ -51,10 +51,10 @@ export const DEFAULT_EMAIL = 'support@molodost48.ru';
 // ----- SEO -----
 export const DEFAULT_SEO_TITLE = 'Молодость — салон красоты в Липецке';
 export const DEFAULT_SEO_DESCRIPTION =
-  'Салон красоты бизнес-класса в Липецке. Парикмахерский зал, ногтевой сервис, брови и ресницы, косметология.';
+  'Салон красоты бизнес-класса в Липецке. Парикмахерский зал, ногтевой сервис, брови и ресницы.';
 
 // ----- Theme -----
-// Rose-600. The admin can override this in SettingsPage (writes to
+// Burgundy. The admin can override this in SettingsPage (writes to
 // SiteSettings.accentColor) and the chosen value is then applied to
 // the document root via utils/accent.ts → applyAccentColor().
-export const DEFAULT_ACCENT_COLOR = '#E11D48';
+export const DEFAULT_ACCENT_COLOR = '#77213e';

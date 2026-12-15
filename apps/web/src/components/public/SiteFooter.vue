@@ -1,20 +1,9 @@
 <script setup lang="ts">
-/**
- * Public site footer — phone, working-hours string, socials and the
- * central booking CTA (read from site.settings.cta).
- *
- * Note: we keep phone numbers + email as a clean column without bullet
- * markers (the <ul>/<li> list-style:none hack) — feels much less "busy"
- * for a beauty-salon aesthetic. The CTA only renders when admin enabled
- * the toolbar slot for it (showInFooter / showInToolbar as decided in
- * the design: footer uses the same primary CTA as the toolbar).
- */
+import { phoneToTel } from '@/utils/phone';
+import BookingLink from './BookingLink.vue';
 import { computed } from 'vue';
 import { useSiteStore } from '@/stores/site';
-import {
-  DEFAULT_WORKING_HOURS,
-  formatWorkingHours,
-} from '@molodost/shared';
+import { DEFAULT_WORKING_HOURS, formatWorkingHours } from '@molodost/shared';
 
 const site = useSiteStore();
 const phones = computed(() => site.settings.contact.phones.filter(Boolean));
@@ -26,6 +15,8 @@ const phones = computed(() => site.settings.contact.phones.filter(Boolean));
 const hours = computed(() => {
   const display = site.settings.contact.workingHoursDisplay;
   if (display && typeof display === 'string') return display;
+  if (typeof site.settings.contact.workingHours === 'string')
+    return site.settings.contact.workingHours;
   return formatWorkingHours(site.settings.contact.workingHours ?? DEFAULT_WORKING_HOURS);
 });
 const socials = computed(() => {
@@ -44,20 +35,19 @@ const socials = computed(() => {
           <p class="footer-addr">{{ site.settings.contact.address }}</p>
         </div>
 
-        <div class="footer-col">
+        <div
+          class="footer-col"
+          v-if="phones.length || site.settings.contact.email || socials.length"
+        >
           <h4>Контакты</h4>
           <div class="footer-list">
-            <a
-              v-for="p in phones"
-              :key="p"
-              :href="`tel:${p.replace(/[^\d+]/g, '')}`"
-              class="footer-link"
-            >{{ p }}</a>
+            <a v-for="p in phones" :key="p" :href="phoneToTel(p)" class="footer-link">{{ p }}</a>
             <a
               v-if="site.settings.contact.email"
               :href="`mailto:${site.settings.contact.email}`"
               class="footer-link"
-            >{{ site.settings.contact.email }}</a>
+              >{{ site.settings.contact.email }}</a
+            >
           </div>
           <div v-if="socials.length" class="footer-socials">
             <a
@@ -68,7 +58,8 @@ const socials = computed(() => {
               rel="noopener"
               class="footer-social"
               :aria-label="key"
-            >{{ key }}</a>
+              >{{ key }}</a
+            >
           </div>
         </div>
 
@@ -77,20 +68,11 @@ const socials = computed(() => {
           <p class="footer-hours">{{ hours }}</p>
         </div>
 
-        <div v-if="site.settings.cta.showInFooter" class="footer-col footer-col--cta">
-          <a
-            :href="site.settings.cta.url"
-            target="_blank"
-            rel="noopener"
-            class="btn btn--primary btn--md btn--block"
-          >{{ site.settings.cta.label }}</a>
-        </div>
+        <BookingLink v-if="site.settings.cta.showInFooter" />
       </div>
 
       <div class="footer-bottom">
         <span>© {{ new Date().getFullYear() }} {{ site.settings.brand.name }}</span>
-        <span class="footer-bottom__sep">·</span>
-        <span>г. Липецк</span>
       </div>
     </div>
   </footer>
@@ -98,110 +80,71 @@ const socials = computed(() => {
 
 <style scoped>
 .site-footer {
-  margin-top: 6rem;
-  padding: 4rem 0 2rem;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-surface-1);
+  padding: 3.5rem 0 2rem;
+  background: #351926;
+  color: #fff8f8;
 }
-
 .footer-grid {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr 1fr;
-  gap: 2.5rem;
-  margin-bottom: 3rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.footer-grid > * {
+  max-width: 20rem;
+  overflow-wrap: anywhere;
 }
 .footer-brand h3 {
-  font-family: var(--font-display);
-  font-size: 1.35rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  margin-bottom: 0.4rem;
+  font: 600 2.4rem/1 var(--display);
+  margin-bottom: 0.75rem;
 }
-.footer-tag {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-  margin: 0 0 1rem;
+.footer-grid h4 {
+  font-size: 1rem;
+  margin: 0.65rem 0 1rem;
 }
-.footer-addr {
-  font-size: 0.95rem;
-  color: var(--color-text-primary);
-  margin: 0;
-}
-
-.footer-col h4 {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--color-text-muted);
-  font-weight: 600;
-  margin-bottom: 0.85rem;
-}
-.footer-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.95rem;
-}
-.footer-link {
-  color: var(--color-text-primary);
-  text-decoration: none;
-  transition: color 0.15s ease;
-}
-.footer-link:hover { color: var(--color-accent); }
-
+.footer-list,
+.footer-brand,
 .footer-socials {
-  margin-top: 1.25rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
+  display: grid;
+  gap: 0.4rem;
 }
-.footer-social {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--color-text-muted);
-  text-decoration: none;
-  padding: 0.3rem 0.6rem;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  transition: color 0.15s ease, border-color 0.15s ease;
+.footer-socials {
+  margin-top: 0.75rem;
+  grid-auto-flow: column;
+  justify-content: start;
+  gap: 1rem;
 }
-.footer-social:hover { color: var(--color-accent); border-color: var(--color-accent); }
-
-.footer-hours {
-  font-size: 0.95rem;
-  color: var(--color-text-secondary);
-  line-height: 1.5;
-  margin: 0;
-  white-space: pre-line;
-}
-
-.footer-col--cta {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  padding-top: 1.5rem;
-}
-
+.footer-hours,
+.footer-tag,
+.footer-addr,
 .footer-bottom {
-  padding-top: 2rem;
-  border-top: 1px solid var(--color-border);
-  font-size: 0.8rem;
-  color: var(--color-text-muted);
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
+  color: #ebd9e0;
 }
-.footer-bottom__sep { opacity: 0.5; }
-
-@media (max-width: 900px) {
+.footer-link:hover,
+.footer-social:hover {
+  text-decoration: underline;
+  color: white;
+}
+.site-action {
+  background: #fbe1e6;
+  color: #54152e;
+}
+.site-action:hover {
+  background: #fff;
+}
+.footer-bottom {
+  border-top: 1px solid #ffffff38;
+  margin-top: 2.5rem;
+  padding-top: 1.6rem;
+  font-size: 0.9rem;
+}
+@media (max-width: 650px) {
   .footer-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 2rem;
+    flex-direction: column;
   }
-  .footer-col--cta { grid-column: 1 / -1; padding-top: 0; }
-}
-@media (max-width: 500px) {
-  .footer-grid { grid-template-columns: 1fr; }
+  .footer-grid > * {
+    max-width: 100%;
+  }
 }
 </style>

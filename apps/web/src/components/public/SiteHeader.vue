@@ -1,78 +1,40 @@
 <script setup lang="ts">
-/**
- * SiteHeader — desktop: brand + inline nav + booking CTA.
- *            mobile: brand + booking CTA + burger; tap burger opens slide-down menu.
- */
-import { ref, watch, onMounted, onUnmounted } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { useSiteStore } from '@/stores/site';
+import { phoneToTel, pickBookingPhone } from '@/utils/phone';
+import BookingLink from './BookingLink.vue';
 
 const site = useSiteStore();
-const router = useRouter();
 const route = useRoute();
-
 const menuOpen = ref(false);
-const isMobile = ref(false);
-
-function sync() {
-  // 760 instead of 900 — brand + CTA + 2 nav links stretch beyond
-  // a 900-px tube on CTAs with long labels. Earlier 900 left the
-  // tablet breakpoint cluttered; 760 lines up with most nav links'
-  // natural breakpoint on a Russian-language site (where words are
-  // a few chars longer than English).
-  isMobile.value = window.innerWidth < 760;
-  if (!isMobile.value) menuOpen.value = false;
-}
-
-async function navigate(target: string) {
-  menuOpen.value = false;
-  // Same-page hash → smooth scroll; full path → router push.
-  if (target.startsWith('#')) {
-    const el = document.querySelector(target);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    return;
-  }
-  if (route.path !== target) {
-    try {
-      await router.push(target);
-    } catch {
-      window.location.href = target;
-    }
-  }
-}
-
-onMounted(() => {
-  sync();
-  window.addEventListener('resize', sync);
-});
-onUnmounted(() => window.removeEventListener('resize', sync));
-
-const navLinks = [
-  // The Services nav link is gated on BOTH the module-level
-  // servicesEnabled flag and the per-surface servicesInNavEnabled.
-  // If the whole module is off, the link is hidden unconditionally so
-  // nobody can navigate to a disabled page.
-  {
-    to: '/services',
-    show: () => site.settings.pages.servicesEnabled && site.settings.pages.servicesInNavEnabled,
-    label: 'Услуги',
-  },
-  { to: '/contacts', show: () => true, label: 'Контакты' },
-];
-
-// Close drawer on route change (defense-in-depth — happens after navigate() too)
+const burger = ref<HTMLButtonElement>();
+const phone = computed(() =>
+  pickBookingPhone(site.settings.contact.servicesPhone, site.settings.contact.phones),
+);
+const links = computed(() => [
+  { to: '/', label: 'Главная' },
+  ...(site.settings.pages.servicesEnabled && site.settings.pages.servicesInNavEnabled
+    ? [{ to: '/services', label: 'Услуги' }]
+    : []),
+  { to: '/contacts', label: 'Контакты' },
+]);
 watch(
   () => route.fullPath,
   () => {
     menuOpen.value = false;
   },
 );
+function closeMenu() {
+  menuOpen.value = false;
+  burger.value?.focus();
+}
 </script>
 
 <template>
-  <header class="site-header">
-    <div class="container">
-      <a href="/" class="brand" @click="navigate('/')">
+  <header class="site-header" @keydown.esc="closeMenu">
+    <div class="container bar">
+      <RouterLink to="/" class="brand" @click="menuOpen = false">
         <img
           v-if="site.settings.logoUrl"
           :src="site.settings.logoUrl"
@@ -80,217 +42,168 @@ watch(
           class="brand__logo-img"
         />
         <span class="brand__text">{{ site.settings.brand.name }}</span>
-      </a>
-      <nav v-if="!isMobile" class="nav-desktop">
-        <a
-          v-for="link in navLinks.filter((l) => l.show())"
-          :key="link.to"
-          href="#"
-          @click.prevent="navigate(link.to)"
-        >
-          {{ link.label }}
-        </a>
+      </RouterLink>
+      <nav class="nav-desktop" aria-label="Навигация по сайту">
+        <RouterLink v-for="link in links" :key="link.to" :to="link.to">{{ link.label }}</RouterLink>
       </nav>
-      <div class="spacer" />
-      <a
-        v-if="!isMobile && site.settings.cta.showInToolbar"
-        :href="site.settings.cta.url"
-        target="_blank"
-        rel="noopener"
-        class="btn btn--primary btn--sm cta"
-        >{{ site.settings.cta.label }}</a
-      >
-      <button
-        v-if="isMobile"
-        class="burger"
-        @click="menuOpen = !menuOpen"
-        :aria-expanded="menuOpen"
-        aria-label="Меню"
-      >
-        <svg v-if="!menuOpen" width="20" height="20" viewBox="0 0 20 20" fill="none">
-          <path
-            d="M3 5h14M3 10h14M3 15h14"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-          />
+      <a v-if="phone" :href="phoneToTel(phone)" class="phone" :aria-label="'Позвонить ' + phone">
+        <svg
+          width="19"
+          height="19"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M7 3H4C1 3 3 11 8 16s13 7 13 4v-3l-5-2-2 2a18 18 0 0 1-7-7l2-2z" />
         </svg>
-        <svg v-else width="20" height="20" viewBox="0 0 20 20" fill="none">
-          <path
-            d="M5 5l10 10M15 5l-10 10"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-          />
+        <span>{{ phone }}</span>
+      </a>
+      <BookingLink v-if="site.settings.cta.showInToolbar" class="toolbar-cta" />
+      <button
+        ref="burger"
+        class="burger"
+        aria-label="Меню"
+        :aria-expanded="menuOpen"
+        aria-controls="mobile-nav"
+        @click="menuOpen = !menuOpen"
+      >
+        <svg
+          width="28"
+          height="28"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path :d="menuOpen ? 'M5 5l14 14M5 19L19 5' : 'M3 6h18M3 12h18M3 18h18'" />
         </svg>
       </button>
     </div>
-
-    <!-- Mobile menu -->
-    <Transition name="dropdown">
-      <div v-if="isMobile && menuOpen" class="mobile-menu">
-        <nav class="mobile-menu__nav">
-          <a
-            v-for="link in navLinks.filter((l) => l.show())"
-            :key="link.to"
-            href="#"
-            class="mobile-menu__link"
-            @click.prevent="navigate(link.to)"
-            >{{ link.label }}</a
-          >
-        </nav>
-        <div class="mobile-menu__cta">
-          <a
-            v-if="site.settings.cta.showInToolbar"
-            :href="site.settings.cta.url"
-            target="_blank"
-            rel="noopener"
-            class="btn btn--primary btn--md btn--block"
-            @click="menuOpen = false"
-            >{{ site.settings.cta.label }}</a
-          >
-        </div>
-      </div>
-    </Transition>
+    <nav v-if="menuOpen" id="mobile-nav" class="mobile-menu container" aria-label="Мобильное меню">
+      <RouterLink v-for="link in links" :key="link.to" :to="link.to" @click="menuOpen = false">{{
+        link.label
+      }}</RouterLink>
+      <BookingLink v-if="site.settings.cta.showInToolbar" @click="menuOpen = false" />
+    </nav>
   </header>
 </template>
 
 <style scoped>
 .site-header {
-  background: rgba(10, 10, 10, 0.85);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
   position: sticky;
   top: 0;
-  z-index: 100;
+  z-index: 90;
+  box-shadow: 0 1px #51192e0d;
 }
-.site-header > .container {
+.bar,
+.brand,
+.nav-desktop,
+.phone {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  height: var(--header-height);
+}
+.bar {
+  min-height: var(--header-height);
+  gap: clamp(1rem, 2vw, 2.4rem);
 }
 .brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  text-decoration: none;
-  color: var(--color-text-primary);
+  color: #611b34;
+  gap: 0.55rem;
+  min-width: 0;
+  margin-right: auto;
 }
 .brand__logo-img {
-  max-height: 32px;
-  max-width: 36px;
+  width: 2.8rem;
+  height: 2.8rem;
   object-fit: contain;
-  border-radius: 4px;
 }
 .brand__text {
-  /* Cormorant Garamond Italic — элегантный выделяющийся серифный курсив,
-     ставим через переменную с фолбэком на Fraunces. Бренд сразу читается как
-     beauty/salon — как у Aesop, Diptyque, Airelle. */
-  font-family: var(--font-brand), var(--font-display);
-  font-style: italic;
-  font-weight: 500;
-  font-size: 1.6rem;
-  letter-spacing: 0.005em;
-  line-height: 1;
-  color: var(--color-text-primary);
+  font: 600 clamp(1.95rem, 2.55vw, 2.7rem)/1 var(--display);
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
 }
 .nav-desktop {
-  display: flex;
-  gap: 1.5rem;
-  margin-left: 2rem;
+  gap: clamp(1.5rem, 2.7vw, 3rem);
+  margin-right: auto;
 }
-.nav-desktop a {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-  text-decoration: none;
-  transition: color 0.15s ease;
+nav a,
+.phone {
+  font-size: 0.96rem;
+  font-weight: 600;
+  padding: 0.7rem 0;
 }
-.nav-desktop a:hover {
-  color: var(--color-accent);
+nav a.router-link-exact-active {
+  text-decoration: underline;
+  text-underline-offset: 0.52rem;
+  text-decoration-color: var(--accent);
 }
-@media (max-width: 1100px) {
-  /* On medium desktops tighten the gap so brand + 2 nav links +
-     CTA button + brand all fit on a 900-1280 px tube without
-     wrap or horizontal overflow. */
+.phone {
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+.toolbar-cta {
+  min-height: 2.85rem;
+  padding: 0.7rem 1.25rem;
+  font-size: 0.91rem;
+  max-width: 18rem;
+  overflow-wrap: anywhere;
+}
+.burger,
+.mobile-menu {
+  display: none;
+}
+@media (max-width: 1120px) {
+  .phone span {
+    display: none;
+  }
+  .phone {
+    width: 44px;
+    justify-content: center;
+  }
+}
+@media (max-width: 910px) {
   .nav-desktop {
-    gap: 1rem;
-    margin-left: 1rem;
+    display: none;
+  }
+  .burger {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin-right: -0.5rem;
+  }
+  .mobile-menu {
+    display: grid;
+    gap: 0.65rem;
+    padding-block: 1rem 1.5rem;
+  }
+  .mobile-menu .site-action {
+    padding-inline: 1rem;
+  }
+  .bar {
+    gap: 0.5rem;
+  }
+  .phone svg {
+    width: 23px;
+    height: 23px;
+  }
+}
+@media (max-width: 600px) {
+  .toolbar-cta {
+    display: none;
+  }
+  .brand__logo-img {
+    width: 2.2rem;
+    height: 2.2rem;
   }
   .brand__text {
-    font-size: 1.4rem;
+    font-size: clamp(1.55rem, 7.6vw, 2.1rem);
   }
-  .site-header > .container {
-    gap: 0.75rem;
-  }
-}
-.spacer {
-  flex: 1;
-}
-
-.burger {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-1);
-  color: var(--color-text-secondary);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-.burger:hover {
-  background: var(--color-surface-2);
-  color: var(--color-text-primary);
-}
-
-/* Mobile menu */
-.mobile-menu {
-  border-top: 1px solid var(--color-border);
-  padding: 0.5rem 1rem 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.mobile-menu__nav {
-  display: flex;
-  flex-direction: column;
-}
-.mobile-menu__link {
-  padding: 0.85rem 0.5rem;
-  color: var(--color-text-primary);
-  font-size: 1rem;
-  font-weight: 500;
-  text-decoration: none;
-  border-radius: var(--radius-sm);
-  border-bottom: 1px solid var(--color-border);
-  cursor: pointer;
-}
-.mobile-menu__link:last-child {
-  border-bottom: none;
-}
-.mobile-menu__link:hover {
-  color: var(--color-accent);
-}
-.mobile-menu__cta {
-  margin-top: 0.5rem;
-}
-
-.dropdown-enter-active,
-.dropdown-leave-active {
-  transition:
-    max-height 0.25s var(--ease-out),
-    opacity 0.2s ease;
-  overflow: hidden;
-}
-.dropdown-enter-from,
-.dropdown-leave-to {
-  max-height: 0;
-  opacity: 0;
-}
-.dropdown-enter-to,
-.dropdown-leave-from {
-  max-height: 400px;
-  opacity: 1;
 }
 </style>

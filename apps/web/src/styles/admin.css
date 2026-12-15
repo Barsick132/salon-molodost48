@@ -11,7 +11,7 @@
 .page-head { margin-bottom: 0.5rem; }
 .page-head h1 {
   font-family: var(--font-display);
-  font-size: 1.75rem;
+  font-size: 2.35rem;
   font-weight: 600;
   letter-spacing: -0.02em;
   margin-bottom: 0.25rem;
@@ -118,7 +118,7 @@
 .btn--primary {
   background: var(--color-accent);
   border-color: var(--color-accent);
-  color: white;
+  color: var(--on-accent);
 }
 .btn--primary:hover:not(:disabled) {
   background: var(--color-accent-hover);
@@ -184,7 +184,7 @@
 
 /* ── Mobile-first: tighter paddings, smaller type ── */
 @media (max-width: 700px) {
-  .page-head h1 { font-size: 1.4rem; }
+  .page-head h1 { font-size: 2rem; }
   .page-sub { font-size: 0.8rem; }
   .card__head {
     padding: 0.85rem 1rem;
@@ -257,8 +257,21 @@
   width: 14px;
   height: 14px;
   border: 2px solid rgba(255, 255, 255, 0.3);
-  border-top-color: white;
+  border-top-color: var(--on-accent);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+.admin-content .card__head p, .admin-content .field__label,
+.admin-content .field__hint, .admin-content .btn,
+.admin-content .flash { font-size: .875rem; }
+.admin-content .field__input { font-size: 1rem; min-width:0; max-width:100%; background-color:#fff; border-color:#cdbec4; }
+.admin-content .field__input:focus { border-color:var(--color-accent); box-shadow:0 0 0 3px var(--color-accent-glow); }
+.admin-content .field, .admin-content .card__head > div { min-width:0; overflow-wrap:anywhere; }
+.admin-content .btn { min-height: 42px; }
+.admin-content select { cursor:pointer; }
+.admin-content input { accent-color:var(--accent); }
+@media (max-width:700px) {
+  .admin-content .btn { min-height:44px; }
+  .admin-content .field__input { min-height:44px; }
+}

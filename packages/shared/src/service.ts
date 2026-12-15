@@ -8,6 +8,7 @@ export const ServiceCategory = z.object({
   name: z.string().min(1).max(80),
   slug: z.string().min(1).max(80),
   icon: z.string().max(40).default(''),
+  imageUrl: z.string().max(500).optional(),
   description: z.string().max(400).default(''),
   order: z.number().int().min(0),
   isActive: z.boolean().default(true),

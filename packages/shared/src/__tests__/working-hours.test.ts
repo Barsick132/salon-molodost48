@@ -56,6 +56,12 @@ describe('WorkingHours — daily mode', () => {
       daily: { start: '10:00', end: '20:00' },
     });
   });
+  it('requires the opening time to precede closing on every open day', () => {
+    expect(() =>
+      WorkingHours.parse({ mode: 'daily', daily: { start: '20:00', end: '10:00' } }),
+    ).toThrow();
+    expect(() => WorkingHours.parse(makeDefaultWeekly('10:00', '10:00'))).toThrow();
+  });
   it('rejects weekly payload under daily mode', () => {
     expect(() => WorkingHours.parse({ mode: 'daily', weekly: [] })).toThrow();
   });

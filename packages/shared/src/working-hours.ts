@@ -37,6 +37,9 @@ export const DaySchedule = z
   })
   .refine((d) => d.isClosed || (d.start && d.end), {
     message: 'Нужно указать время начала и окончания для рабочего дня',
+  })
+  .refine((d) => d.isClosed || (d.start && d.end && d.start < d.end), {
+    message: 'Закрытие должно быть позже открытия',
   });
 export type DaySchedule = z.infer<typeof DaySchedule>;
 
@@ -48,7 +51,9 @@ export type DayKey = (typeof DAYS_OF_WEEK)[number];
 export const WorkingHours = z.discriminatedUnion('mode', [
   z.object({
     mode: z.literal('daily'),
-    daily: z.object({ start: TimeOfDay, end: TimeOfDay }),
+    daily: z
+      .object({ start: TimeOfDay, end: TimeOfDay })
+      .refine((pair) => pair.start < pair.end, 'Закрытие должно быть позже открытия'),
   }),
   z.object({
     mode: z.literal('weekly'),

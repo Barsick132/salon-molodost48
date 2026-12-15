@@ -1,3 +1,6 @@
+import { checkCatalog } from './check-catalog.mjs';
+import { checkBlocks } from './check-blocks.mjs';
+import { checkSettings } from './check-settings.mjs';
 import { chromium, expect } from '@playwright/test';
 
 // Run the shipped Vue app against the shipped Worker. Identity is injected only
@@ -22,7 +25,9 @@ export async function checkBrowser(fetchSite, owner) {
         }
       }
       const response = await fetchSite(url.pathname + url.search, {
-        method: req.method(), headers, body: req.postDataBuffer() ?? undefined,
+        method: req.method(),
+        headers,
+        body: req.postDataBuffer() ?? undefined,
       });
       await route.fulfill({
         status: response.status,
@@ -33,6 +38,18 @@ export async function checkBrowser(fetchSite, owner) {
     await page.goto('/');
     await expect(page.locator('h1.hero__title')).toBeVisible();
     await expect(page.locator('article.service-row')).toHaveCount(4);
+    await expect
+      .poll(() => page.locator('.hero__bg img').evaluate((img) => img.naturalWidth))
+      .toBeGreaterThan(1000);
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+    }
+    await page.locator('.service-row a').nth(2).click();
+    await expect(page.locator('section.category').nth(2).getByRole('heading')).toBeInViewport();
     await page.goto('/services');
     await expect(page.locator('section.category')).toHaveCount(4);
     await page.locator('.search-input').fill('стрижка челки');
@@ -52,8 +69,11 @@ export async function checkBrowser(fetchSite, owner) {
     const brand = page.getByLabel('Название', { exact: true });
     await expect(brand).toHaveValue('Молодость');
     await brand.fill('Проверка сохранения');
-    await page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Бренд' }) })
-      .getByRole('button', { name: 'Сохранить' }).click();
+    await page
+      .locator('section.card')
+      .filter({ has: page.getByRole('heading', { name: 'Бренд' }) })
+      .getByRole('button', { name: 'Сохранить' })
+      .click();
     await expect(page.getByText('Бренд сохранён').first()).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
@@ -67,6 +87,14 @@ export async function checkBrowser(fetchSite, owner) {
     await page.goto('/contacts');
     await expect(page.locator('.contact-card .address')).toBeVisible();
     await expect(page.locator('.map-wrap')).toHaveCount(0);
+    await page.goto('/admin');
+    await page.getByRole('button', { name: 'Открыть меню' }).click();
+    await page.getByRole('link', { name: 'Главная страница' }).click();
+    await expect(page.locator('.block-row')).toHaveCount(4);
+    await checkBlocks(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await checkCatalog(page);
+    await checkSettings(page);
     expect(errors).toEqual([]);
     console.log('Sites browser check passed for public routes, owner access and persistent edits.');
   } finally {

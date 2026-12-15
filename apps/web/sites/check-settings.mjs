@@ -1,0 +1,141 @@
+import { expect } from '@playwright/test';
+
+// Uses the isolated SQLite and in-memory image bucket from smoke.mjs.
+export async function checkSettings(page) {
+  const card = (name) =>
+    page.locator('.admin-settings section.card').filter({
+      has: page.getByRole('heading', { name, exact: true }),
+    });
+  const save = async (form) => {
+    await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(form.locator('.flash--ok')).toBeVisible();
+  };
+  const brand = card('Бренд');
+  const design = card('Дизайн');
+  const contacts = card('Контакты');
+  const map = card('Карта');
+  const booking = card('Кнопка «Записаться онлайн»');
+  await page.goto('/admin/settings');
+  const previousTitle = await page.title();
+  await brand.getByLabel('SEO title').fill('Проверка заголовка');
+  await brand.getByLabel('SEO description').fill('Описание салона');
+  await brand.getByLabel('Слоган').fill('Наш салон');
+  await design.getByLabel('HEX').fill('#344156');
+  await save(design);
+  await expect(page).toHaveTitle(previousTitle);
+  await expect(page.locator('html')).toHaveCSS('--color-accent', '#344156');
+
+  const file = {
+    name: 'salon.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="9"/></svg>',
+    ),
+  };
+  const uploads = brand.locator('.image-uploader');
+  for (const slot of await uploads.all()) {
+    await slot.locator('input[type=file]').setInputFiles(file);
+    await expect(slot.locator('img')).toHaveAttribute('src', /^\/media\//);
+  }
+  const logo = await uploads.first().locator('img').getAttribute('src');
+  const icon = await uploads.last().locator('img').getAttribute('src');
+  await save(brand);
+  await expect(page).toHaveTitle('Проверка заголовка');
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', icon);
+  await expect(page.locator('meta[name=description]')).toHaveAttribute(
+    'content',
+    'Описание салона',
+  );
+
+  await contacts.getByLabel('Адрес').fill('Липецк, Тестовая, 7');
+  await contacts.getByLabel('Email').fill('test@example.org');
+  await contacts.getByLabel('Телефон 1', { exact: true }).fill('');
+  await contacts.getByLabel('Телефон 2', { exact: true }).fill('8 (900) 123-45-67');
+  await contacts.getByRole('button', { name: '+ телефон' }).click();
+  await contacts.getByLabel('Телефон 3', { exact: true }).fill('+7 900 999 00 99');
+  await contacts.getByLabel('Для записи на услуги').nth(1).check();
+  await contacts.getByText('По дням недели').click();
+  await contacts.getByText('выходной', { exact: true }).last().click();
+  await contacts.getByLabel('Открытие в рабочие дни').fill('09:30');
+  await contacts.getByLabel('Закрытие в рабочие дни').fill('17:45');
+  await contacts.getByRole('button', { name: 'Применить' }).click();
+  await contacts.getByRole('button', { name: 'Добавить соцсеть' }).click();
+  await contacts.getByLabel('Название сети').fill('VK');
+  await contacts.getByLabel('Ссылка на профиль').fill('https://vk.com/example');
+  await save(contacts);
+  await map.getByRole('combobox').selectOption('yandex');
+  await map.getByLabel('Масштаб').fill('17');
+  await save(map);
+
+  const link = booking.getByLabel('Ссылка (URL)');
+  await link.fill('#');
+  await booking.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(booking.locator('.flash--error')).toBeVisible();
+  await link.fill('https://example.org/booking');
+  await booking.getByLabel('Текст кнопки').fill('Записаться к мастеру');
+  for (const toggle of await booking.getByRole('checkbox').all()) await toggle.uncheck();
+  await booking.getByLabel('Внизу страницы').check();
+  await save(booking);
+
+  await page.goto('/contacts');
+  const info = page.locator('.contact-card');
+  await expect(info.locator('.address')).toHaveText('Липецк, Тестовая, 7');
+  await expect(info.locator('.phones a').first()).toHaveAttribute('href', 'tel:+79001234567');
+  await expect(info.locator('.email')).toHaveAttribute('href', 'mailto:test@example.org');
+  await expect(info.locator('.working-hours')).toHaveText('пн–сб 09:30–17:45, вс выходной');
+  await expect(info.getByText('VK')).toHaveAttribute('href', 'https://vk.com/example');
+  await expect(page.locator('.map-wrap iframe')).toHaveAttribute('src', /[?&]z=17/);
+  await info.getByRole('button', { name: 'Как проехать?' }).click();
+  await page.getByLabel('Откуда вы поедете?').fill('Вокзал');
+  const route = await page
+    .getByRole('link', { name: 'Открыть в Яндекс Картах' })
+    .getAttribute('href');
+  expect(new URL(route).searchParams.get('rtext')).toBe('Вокзал~Липецк, Тестовая, 7');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+
+  await page.goto('/');
+  await expect(page.locator('header img').first()).toHaveAttribute('src', logo);
+  await expect(page.locator('footer')).toContainText('Наш салон');
+  await expect(page.getByRole('link', { name: 'Записаться к мастеру' })).toHaveCount(1);
+  await expect(
+    page.locator('footer').getByRole('link', { name: 'Записаться к мастеру' }),
+  ).toHaveAttribute('href', 'https://example.org/booking');
+
+  await page.goto('/admin/settings');
+  await expect(contacts.getByLabel('Для записи на услуги').first()).toBeChecked();
+  await contacts.getByRole('button', { name: 'Удалить сеть VK' }).click();
+  await contacts.getByText('Ежедневно одинаково').click();
+  await contacts.getByLabel('Email').fill('');
+  const deletePhone = contacts.getByRole('button', { name: 'Удалить телефон' });
+  await deletePhone.last().click();
+  await deletePhone.first().click();
+  await save(contacts);
+  await map.getByRole('combobox').selectOption('custom');
+  await map.getByLabel('URL iframe').fill('https://maps.example.org/test');
+  await save(map);
+  for (const slot of await uploads.all())
+    await slot.getByRole('button', { name: 'Удалить' }).click();
+  await save(brand);
+  await expect(page.locator('link[rel="icon"]')).toHaveCount(0);
+  for (const toggle of await booking.getByRole('checkbox').all()) await toggle.check();
+  await save(booking);
+  await page.goto('/contacts');
+  await expect(page.locator('.map-wrap iframe')).toHaveAttribute(
+    'src',
+    'https://maps.example.org/test',
+  );
+  await expect(info.locator('.phones, .email, .socials')).toHaveCount(0);
+  await expect(info.locator('.working-hours')).toHaveText('Ежедневно 09:30–17:45');
+  await expect(page.locator('header img')).toHaveCount(0);
+  await expect(page.locator('a[href="tel:"]')).toHaveCount(0);
+  await page.goto('/');
+  for (const surface of ['header', '.hero', '.cta-strip', 'footer']) {
+    await expect(
+      page.locator(surface).locator('a[href="https://example.org/booking"]').first(),
+    ).toHaveText('Записаться к мастеру');
+  }
+  console.log(
+    'Settings passed browser checks for design, brand, media, contacts, schedule, maps and booking.',
+  );
+}

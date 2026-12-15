@@ -9,8 +9,10 @@
  * Icons are inline SVGs (no font dependency) and inherit the accent
  * colour when the link is active.
  */
+import { useSiteStore } from '@/stores/site';
 import { RouterLink } from 'vue-router';
 
+const site = useSiteStore();
 defineEmits<{ (e: 'navigate'): void }>();
 
 // Inline SVG icon paths. Each is rendered in a 20×20 viewBox so the
@@ -19,13 +21,13 @@ defineEmits<{ (e: 'navigate'): void }>();
 const items = [
   {
     to: '/admin/blocks',
-    label: 'Лендинг',
+    label: 'Главная страница',
     // House / window — the landing page is "what the visitor sees first".
     icon: 'M3 11l9-7 9 7v8a2 2 0 0 1-2 2h-3v-7H8v7H5a2 2 0 0 1-2-2v-8z',
   },
   {
     to: '/admin/services',
-    label: 'Услуги',
+    label: 'Услуги и цены',
     // Scissors — universal service-icon metaphor.
     icon: 'M6 9a3 3 0 1 1-2-2.83L14 4l3 3-2.17 9.83A3 3 0 1 1 12 18l-4-4M9 12l3 3',
   },
@@ -40,7 +42,7 @@ const items = [
 
 <template>
   <aside class="admin-sidebar">
-    <div class="brand">Молодость · admin</div>
+    <div class="brand"><img v-if="site.settings.logoUrl" :src="site.settings.logoUrl" alt="" />{{ site.settings.brand.name }}</div>
     <nav>
       <RouterLink v-for="i in items" :key="i.to" :to="i.to" @click="$emit('navigate')">
         <svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -77,9 +79,13 @@ const items = [
   flex: 1 1 auto;
   min-height: 0;
 }
+.brand img { width:2rem; height:2rem; object-fit:contain; }
 .brand {
-  font-size: var(--font-size-lg);
-  font-weight: 700;
+  display:flex;
+  align-items:center;
+  gap:.45rem;
+  overflow-wrap:anywhere;
+  font:600 1.75rem/1.1 var(--display);
   padding: 0 var(--space-2);
 }
 nav {
@@ -93,7 +99,7 @@ nav a {
   display: flex;
   align-items: center;
   gap: 0.7rem;
-  padding: 0.6rem 0.8rem;
+  padding: 0.85rem 0.8rem; font-weight:600;
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
@@ -106,7 +112,7 @@ nav a:hover {
 }
 nav a.router-link-active {
   background: var(--color-accent);
-  color: white;
+  color: var(--on-accent);
 }
 .ico {
   display: inline-grid;

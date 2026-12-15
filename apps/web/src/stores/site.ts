@@ -9,7 +9,7 @@
  *  - page & section visibility flags
  *  - seo meta
  *
- * Loaded on app boot from main.ts. Cached for ~60s at the API.
+ * Loaded on app boot and refreshed after successful saves.
  */
 
 import { defineStore } from 'pinia';
@@ -23,6 +23,8 @@ import {
   DEFAULT_ACCENT_COLOR,
   DEFAULT_ADDRESS,
   DEFAULT_WORKING_HOURS,
+  DEFAULT_SITE_SETTINGS,
+  formatWorkingHours,
   type WorkingHours,
   type ServicesSectionDto,
 } from '@molodost/shared';
@@ -95,7 +97,7 @@ const DEFAULTS: SiteSettings = {
     // replaces this on first save; until then the public site
     // renders the same string the operator used to type by hand.
     workingHours: DEFAULT_WORKING_HOURS,
-    workingHoursDisplay: 'Ежедневно 10:00–20:00',
+    workingHoursDisplay: formatWorkingHours(DEFAULT_WORKING_HOURS),
     socials: {},
   },
   map: {
@@ -117,20 +119,32 @@ const DEFAULTS: SiteSettings = {
     homeServicesSectionEnabled: true,
     servicesInNavEnabled: true,
   },
-  // Landing-page "Услуги" preview heading copy. The defaults are the
-  // canonical copy that the operator used to hard-code in HomePage.
-  servicesSection: {
-    subtitle: 'Услуги',
-    title: 'Полный спектр.',
-    description:
-      'От стрижки до комплексного ухода — всё в одном месте. Записывайтесь онлайн, выбирайте мастера и удобное время.',
-  },
+  servicesSection: { ...DEFAULT_SITE_SETTINGS.servicesSection },
   seo: { title: '', description: '' },
   accentColor: DEFAULT_ACCENT_COLOR,
   logoUrl: null,
   faviconUrl: null,
   loaded: false,
 };
+
+// Keep the admin preview and the public map identical. Never load an
+// unvalidated draft URL into an iframe in an authenticated admin page.
+export function mapEmbedUrl(map: SiteMap, name: string, address: string): string {
+  if (map.provider === 'hidden' || map.hidden) return '';
+  if (map.provider === 'custom') {
+    try {
+      const url = new URL(map.iframeUrl || '');
+      return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+    } catch {
+      return '';
+    }
+  }
+  if (!address.trim()) return '';
+  const url = new URL('https://yandex.ru/map-widget/v1/');
+  url.searchParams.set('text', [name.trim(), address.trim()].filter(Boolean).join(', '));
+  url.searchParams.set('z', String(map.zoom));
+  return url.href;
+}
 
 export const useSiteStore = defineStore('site', () => {
   const settings = ref<SiteSettings>(JSON.parse(JSON.stringify(DEFAULTS)));
