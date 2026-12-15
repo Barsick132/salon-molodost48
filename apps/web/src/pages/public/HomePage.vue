@@ -257,7 +257,7 @@ watch(
   isolation: isolate;
   align-items: center;
   min-height: clamp(30rem, 42.6vw, 49rem);
-  background: #f8dedd;
+  background: var(--color-hero);
 }
 .hero__bg,
 .hero__bg-overlay {
@@ -273,15 +273,36 @@ watch(
 .hero__bg--cover img {
   object-position: 55% 36%;
 }
-.hero__bg-overlay {
-  z-index: 0;
-  background: linear-gradient(90deg, #fff2efef, #fff2efcc 40%, transparent 80%);
-}
-.hero--h-right .hero__bg-overlay {
-  transform: scaleX(-1);
-}
-.hero--h-center .hero__bg-overlay {
-  background: #fff2efc7;
+/* Keep detail in the portrait while giving the copy its own palette.
+   The optional overlay extends the text backdrop on busy uploaded images. */
+@media (min-width: 721px) {
+  .hero__bg::before,
+  .hero__bg-overlay {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: linear-gradient(
+      90deg,
+      var(--color-hero) 4%,
+      color-mix(in srgb, var(--color-hero) 96%, transparent) 32%,
+      color-mix(in srgb, var(--color-hero) 82%, transparent) 44%,
+      transparent 65%
+    );
+  }
+  .hero__bg-overlay {
+    background: linear-gradient(90deg, var(--color-hero) 40%, transparent 85%);
+  }
+  .hero--h-right .hero__bg::before,
+  .hero--h-right .hero__bg-overlay {
+    transform: scaleX(-1);
+  }
+  .hero--h-center .hero__bg::before {
+    background: radial-gradient(ellipse, var(--color-hero) 10%, transparent 90%);
+  }
+  .hero--h-center .hero__bg-overlay {
+    background: color-mix(in srgb, var(--color-hero) 70%, transparent);
+  }
 }
 .hero__inner {
   display: flex;
@@ -322,11 +343,11 @@ watch(
 .hero__eyebrow {
   font-size: clamp(1.05rem, 1.38vw, 1.42rem);
   font-weight: 550;
-  color: #5d2938;
+  color: var(--color-text-primary);
 }
 .hero__title {
   font: 500 clamp(4.45rem, 8.8vw, 9rem)/0.98 var(--display);
-  color: #53142d;
+  color: var(--color-hero-title);
   letter-spacing: -0.055em;
   margin: 0.2em 0 0.21em -0.035em;
 }
@@ -335,7 +356,7 @@ watch(
   line-height: 1.02;
 }
 .hero__title span {
-  color: var(--accent);
+  color: var(--color-link);
 }
 .hero__lead,
 .description {
@@ -361,16 +382,16 @@ watch(
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #76394c;
+  border: 1px solid currentColor;
   min-height: 3.35rem;
   padding: 0.85rem 1.8rem;
   border-radius: 3rem;
   transition: background-color 0.2s;
-  color: #571a30;
+  color: var(--color-text-primary);
 }
 .hero__cta-secondary:hover,
 .all-link:hover {
-  background: #fff9;
+  background: var(--color-surface-1);
 }
 .hero__meta {
   display: inline-flex;
@@ -379,7 +400,7 @@ watch(
   font-size: 0.98rem;
   margin-top: clamp(1.4rem, 2.3vw, 2.8rem);
   padding-block: 0.5rem;
-  color: #5b2b3a;
+  color: var(--color-text-primary);
   font-weight: 550;
 }
 .hero__meta svg {
@@ -397,7 +418,7 @@ watch(
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: #fffc;
+  background: var(--color-bg);
 }
 .home > section:not(.hero),
 .retry {
@@ -428,7 +449,7 @@ h2 {
   padding: 0.65rem 1.55rem;
 }
 .all-link:hover {
-  background: #fae6ea;
+  background: var(--color-surface-3);
 }
 .service-grid,
 .feature-list,
@@ -479,7 +500,7 @@ h2 {
 }
 .stats,
 .advantages {
-  background: #fbf1f2;
+  background: var(--color-surface-1);
 }
 .stats-row {
   list-style: none;
@@ -499,7 +520,7 @@ h2 {
   color: var(--color-text-secondary);
 }
 .feature-icon {
-  color: var(--accent);
+  color: var(--color-link);
   margin-bottom: 1rem;
 }
 .booking-row .site-action {
@@ -536,7 +557,6 @@ h2 {
   .hero {
     flex-direction: column;
     min-height: 0;
-    background: #f8dedd;
   }
   .hero__bg {
     position: relative;
@@ -550,10 +570,10 @@ h2 {
     content: '';
     position: absolute;
     inset: 70% 0 0;
-    background: linear-gradient(transparent, #f8dedd);
+    background: linear-gradient(transparent, var(--color-hero));
   }
   .hero__bg-overlay {
-    opacity: 0.6;
+    background: linear-gradient(transparent 35%, var(--color-hero));
   }
   .hero__inner {
     padding-block: 2.2rem;

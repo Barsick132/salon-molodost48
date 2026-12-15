@@ -13,6 +13,12 @@
   --color-accent-glow: rgb(119 33 62 / 12%);
   --accent: var(--color-accent);
   --on-accent: white;
+  --color-link: var(--accent);
+  --color-footer: #351926;
+  --on-footer: #fffaf8;
+  --color-footer-muted: #dfcdd4;
+  --color-hero: #f8dedd;
+  --color-hero-title: #53142d;
   --color-success: #126540;
   --color-warning: #8e470c;
   --color-danger: #b11834;

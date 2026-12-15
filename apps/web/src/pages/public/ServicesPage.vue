@@ -288,12 +288,11 @@ watch(
 <style scoped>
 .services-page {
   --tab-height: 4.25rem;
-  --blush: #fbecef;
   --sticky-top: calc(var(--header-height) + var(--tab-height));
   overflow-wrap: anywhere;
 }
 .hero {
-  background: var(--blush);
+  background: var(--color-surface-2);
   padding-block: clamp(2.25rem, 5vw, 4.75rem);
 }
 .hero-inner,
@@ -337,13 +336,15 @@ watch(
 }
 .search-input {
   width: 100%;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: 2rem;
   padding: 0.95rem 3rem;
+  background: var(--color-surface-1);
   color: inherit;
 }
 .search-input::placeholder {
   color: var(--color-text-muted);
+  opacity: 1;
 }
 .search-input::-webkit-search-cancel-button {
   display: none;
@@ -357,7 +358,8 @@ watch(
   border-radius: 50%;
 }
 .search-clear:hover {
-  background: var(--blush);
+  background: var(--color-surface-2);
+  color: var(--color-link);
 }
 .state-message {
   padding-block: 4rem;
@@ -367,6 +369,9 @@ watch(
   min-height: 44px;
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+.reset-btn:hover {
+  color: var(--color-link);
 }
 .cat-tabs {
   position: sticky;
@@ -402,7 +407,7 @@ watch(
 .tab:hover,
 .tab--active {
   color: var(--color-text-primary);
-  border-color: var(--accent);
+  border-color: var(--color-link);
 }
 .tab__count {
   font-size: 0.875rem;
@@ -472,7 +477,7 @@ watch(
   display: inline-block;
   margin-left: 0.5rem;
   padding: 0.1rem 0.55rem;
-  background: var(--blush);
+  background: var(--color-surface-2);
   color: var(--color-text-secondary);
   border-radius: 1rem;
   font-size: 0.875rem;
@@ -491,7 +496,7 @@ watch(
   min-height: 44px;
 }
 .cta-bottom {
-  background: var(--blush);
+  background: var(--color-surface-2);
   padding-block: clamp(2rem, 5vw, 4rem);
   margin-top: 3rem;
 }
@@ -520,8 +525,12 @@ watch(
     color: inherit;
     font-weight: 600;
     border: none;
-    background: transparent;
+    background: var(--color-bg);
     text-overflow: ellipsis;
+  }
+  .picker option {
+    background: var(--color-bg);
+    color: var(--color-text-primary);
   }
   .picker svg {
     position: absolute;

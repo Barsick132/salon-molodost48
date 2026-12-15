@@ -1,167 +1,79 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { applyAccentColor, resetAccentColor, sanitizeHex, deriveLighter } from '../accent';
-import { DEFAULT_ACCENT_COLOR } from '@molodost/shared';
+import { describe, it, expect } from 'vitest';
+import { contrast, DEFAULT_PALETTES, resolvePalettes } from '@molodost/shared';
+import { paletteStyles } from '../accent';
 
-describe('applyAccentColor', () => {
-  beforeEach(() => {
-    document.documentElement.style.removeProperty('--color-accent');
-    document.documentElement.style.removeProperty('--color-accent-hover');
-  });
-  afterEach(() => {
-    document.documentElement.style.removeProperty('--color-accent');
-    document.documentElement.style.removeProperty('--color-accent-hover');
-  });
-
-  it('writes the picked hex into the --color-accent CSS variable on <html>', () => {
-    applyAccentColor('#F59E0B');
-    expect(document.documentElement.style.getPropertyValue('--color-accent')).toBe('#f59e0b');
-  });
-
-  it('also derives a lighter hover variant', () => {
-    applyAccentColor('#F59E0B');
-    const hover = document.documentElement.style.getPropertyValue('--color-accent-hover');
-    expect(hover).toMatch(/^#[0-9a-f]{6}$/);
-    // Hover must be different from base — otherwise we wouldn't lighten anything.
-    expect(hover).not.toBe('#F59E0B');
-  });
-
-  it('falls back to the default accent when input is nullish', () => {
-    applyAccentColor(null);
-    expect(document.documentElement.style.getPropertyValue('--color-accent')).toBe(
-      DEFAULT_ACCENT_COLOR,
+describe('First-paint palette CSS', () => {
+  it('honours the OS setting for the system option only', () => {
+    const css = paletteStyles({});
+    const [base, media] = css.split('@media(prefers-color-scheme:dark)');
+    expect(base).toContain(
+      ':root[data-theme="light"],:root[data-theme="system"]{color-scheme:light;',
     );
-    applyAccentColor(undefined);
-    expect(document.documentElement.style.getPropertyValue('--color-accent')).toBe(
-      DEFAULT_ACCENT_COLOR,
+    expect(base).toContain(':root[data-theme="dark"]{color-scheme:dark;');
+    expect(media).toContain(':root[data-theme="system"]{color-scheme:dark;');
+    expect(media).not.toMatch(/data-theme="(light|dark)"/);
+  });
+
+  it('ignores untrusted values in either the old accent or the new palette', () => {
+    const bad = '</style><img src=x>';
+    const css = paletteStyles({
+      palettes: { ...DEFAULT_PALETTES, dark: { ...DEFAULT_PALETTES.dark, text: bad } },
+      accentColor: bad,
+    });
+    expect(css).not.toContain('<');
+    expect(css).toEqual(paletteStyles({}));
+  });
+
+  it('emits independent light and dark colours for all five editable fields', () => {
+    const palettes = resolvePalettes({});
+    palettes.dark = {
+      background: '#051612',
+      surface: '#112823',
+      text: '#fafefa',
+      accent: '#91ed9a',
+      footer: '#091824',
+    };
+    const styles = paletteStyles({ palettes });
+    for (const value of Object.values(palettes.dark)) expect(styles).toContain(value);
+    expect(styles).toContain(DEFAULT_PALETTES.light.accent);
+  });
+
+  for (const mode of ['light', 'dark'] as const) {
+    it.each(['#ffffff', '#000000', '#ffbcdd', '#827273', '#443344'])(
+      mode + ' theme derives readable text, links, buttons and hover colours for %s',
+      (accent) => {
+        const palettes = resolvePalettes({});
+        palettes[mode].accent = accent;
+        const css = paletteStyles({ palettes })
+          .split('color-scheme:' + mode + ';')[1]!
+          .split('}')[0]!;
+        const tokens = Object.fromEntries(
+          css.split(';').map((declaration) => declaration.split(':')),
+        );
+        expect(tokens['--color-accent']).toEqual(accent);
+        for (const bg of [
+          '--color-bg',
+          '--color-surface-1',
+          '--color-surface-2',
+          '--color-surface-3',
+        ]) {
+          for (const token of [
+            '--color-text-primary',
+            '--color-text-secondary',
+            '--color-text-muted',
+            '--color-link',
+          ])
+            expect(contrast(tokens[bg], tokens[token])).toBeGreaterThanOrEqual(4.5);
+        }
+        for (const [bg, ink] of [
+          ['--color-accent', '--on-accent'],
+          ['--color-accent-hover', '--on-accent'],
+          ['--color-footer', '--color-footer-muted'],
+          ['--color-footer', '--on-footer'],
+          ['--color-hero', '--color-hero-title'],
+        ] as const)
+          expect(contrast(tokens[bg], tokens[ink])).toBeGreaterThanOrEqual(4.5);
+      },
     );
-  });
-
-  it('falls back to the default accent when input is malformed', () => {
-    applyAccentColor('not-a-color');
-    expect(document.documentElement.style.getPropertyValue('--color-accent')).toBe(
-      DEFAULT_ACCENT_COLOR,
-    );
-  });
-
-  it('lower-cases the value so devtools display is consistent', () => {
-    applyAccentColor('#F59e0B');
-    expect(document.documentElement.style.getPropertyValue('--color-accent')).toBe('#f59e0b');
-  });
-
-  it('resetAccentColor() restores the default', () => {
-    applyAccentColor('#0EA5E9');
-    resetAccentColor();
-    expect(document.documentElement.style.getPropertyValue('--color-accent')).toBe(
-      DEFAULT_ACCENT_COLOR.toLowerCase(),
-    );
-  });
-
-  it('is a no-op when document is not available', () => {
-    const originalDocument = globalThis.document;
-    Object.defineProperty(globalThis, 'document', { value: undefined, configurable: true });
-    try {
-      expect(() => applyAccentColor('#0EA5E9')).not.toThrow();
-    } finally {
-      Object.defineProperty(globalThis, 'document', {
-        value: originalDocument,
-        configurable: true,
-      });
-    }
-  });
-});
-
-describe('sanitizeHex', () => {
-  it('accepts #rrggbb hex', () => {
-    expect(sanitizeHex('#F59E0B')).toBe('#f59e0b');
-    expect(sanitizeHex('#e11d48')).toBe('#e11d48');
-  });
-  it('accepts shorthands #rgb and adds # prefix', () => {
-    expect(sanitizeHex('f00')).toBe('#f00');
-    expect(sanitizeHex('#f00')).toBe('#f00');
-  });
-  it('accepts 8-digit hex with alpha', () => {
-    expect(sanitizeHex('#F59E0BFF')).toBe('#f59e0bff');
-  });
-  it('lowercases upper-case letters', () => {
-    expect(sanitizeHex('#FF00AA')).toBe('#ff00aa');
-  });
-  it('trims surrounding whitespace', () => {
-    expect(sanitizeHex('  #F59E0B  ')).toBe('#f59e0b');
-  });
-  it('rejects non-hex strings', () => {
-    expect(sanitizeHex('red')).toBeNull();
-    expect(sanitizeHex('rgb(0,0,0)')).toBeNull();
-    expect(sanitizeHex('#GGGGGG')).toBeNull();
-  });
-  it('rejects non-hex or implausible-length values', () => {
-    // 4-char shorthand is a valid ARGB form (e.g. #fff0 = #ffffff00), so it
-    // is accepted; 9+ chars are not valid CSS hex.
-    expect(sanitizeHex('#FFF00FF00')).toBeNull();
-    expect(sanitizeHex('#GGG')).toBeNull();
-  });
-  it('rejects non-strings', () => {
-    expect(sanitizeHex(0xf59e0b as unknown)).toBeNull();
-    expect(sanitizeHex(null)).toBeNull();
-    expect(sanitizeHex(undefined)).toBeNull();
-    expect(sanitizeHex({} as unknown)).toBeNull();
-  });
-});
-
-describe('deriveLighter', () => {
-  it('lightens toward white (each channel moves up toward 255)', () => {
-    const lighter = deriveLighter('#E11D48', 0.2);
-    const m = lighter.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/);
-    expect(m).not.toBeNull();
-    const rs = m![1]!;
-    const gs = m![2]!;
-    const bs = m![3]!;
-    const r = parseInt(rs, 16);
-    const g = parseInt(gs, 16);
-    const b = parseInt(bs, 16);
-    expect(r).toBeGreaterThan(0xe1);
-    expect(g).toBeGreaterThan(0x1d);
-    expect(b).toBeGreaterThan(0x48);
-    expect(r).toBeLessThanOrEqual(0xff);
-    expect(g).toBeLessThanOrEqual(0xff);
-    expect(b).toBeLessThanOrEqual(0xff);
-  });
-
-  it('expands 3-digit shorthand before mixing', () => {
-    const lighter = deriveLighter('#abc', 0.1);
-    expect(lighter).toMatch(/^#[0-9a-f]{6}$/);
-  });
-
-  it('returns input unchanged when input is malformed', () => {
-    expect(deriveLighter('not-a-color', 0.2)).toBe('not-a-color');
-  });
-
-  it('with amount=0 returns the original 6-digit hex (modulo clamp)', () => {
-    const lighter = deriveLighter('#abcdef', 0);
-    expect(lighter).toBe('#abcdef');
-  });
-});
-
-/**
- * Validates the Pinia-store contract: when the store gets a new
- * accentColor, applyAccentColor is called. We import the module
- * fresh and re-implement the watcher logic to avoid pulling in
- * @vue/test-utils and a real router.
- */
-describe('store wiring: settings.accentColor change triggers applyAccentColor', () => {
-  it('the watcher in useSiteStore calls applyAccentColor when accentColor changes', async () => {
-    document.documentElement.style.removeProperty('--color-accent');
-    document.documentElement.style.removeProperty('--color-accent-hover');
-    vi.resetModules();
-    const accentMod = await import('../accent');
-    const spy = vi.spyOn(accentMod, 'applyAccentColor');
-    const { useSiteStore } = await import('../../stores/site');
-    const piniaMod = await import('pinia');
-    piniaMod.setActivePinia(piniaMod.createPinia());
-    const store = useSiteStore();
-    store.settings.accentColor = '#10B981';
-    await Promise.resolve();
-    expect(spy).toHaveBeenCalledWith('#10B981');
-    document.documentElement.style.removeProperty('--color-accent');
-    document.documentElement.style.removeProperty('--color-accent-hover');
-  });
+  }
 });

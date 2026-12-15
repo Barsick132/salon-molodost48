@@ -8,6 +8,8 @@ import {
   formatWorkingHours,
   MapDto,
   ReorderBlocks,
+  resolvePalettes,
+  UpdatePalettes,
   ServicesSectionDto,
   UpdateBlock,
   VisibilityDto,
@@ -53,6 +55,7 @@ export function defaultSettings(): Settings {
     servicesSection: { ...d.servicesSection },
     seo: { title: d.seoTitle, description: d.seoDescription },
     accentColor: d.accentColor,
+    palettes: resolvePalettes(d),
     logoUrl: '/images/mark.svg',
     faviconUrl: '/images/mark.svg',
   };
@@ -69,6 +72,7 @@ function adminSettings(s: Settings) {
     logoUrl: s.logoUrl ?? '',
     faviconUrl: s.faviconUrl ?? '',
     accentColor: s.accentColor,
+    palettes: s.palettes,
     seoTitle: s.seo.title,
     seoDescription: s.seo.description,
     servicesPageEnabled: s.pages.servicesEnabled,
@@ -109,6 +113,7 @@ export function checkUrl(value: string | undefined, kind: 'link' | 'media' | 'ex
 
 export function settingsRoute(settings: Settings, url: URL, method: string, body: unknown): unknown {
   const path = url.pathname;
+  settings.palettes = resolvePalettes(settings);
   if (method === 'GET' && path === '/api/settings') return settings;
   if (method === 'GET' && path === '/api/admin/site') return adminSettings(settings);
   if (method !== 'PUT') throw new HttpError(405, 'method_not_allowed', 'Метод не поддерживается');
@@ -149,6 +154,12 @@ export function settingsRoute(settings: Settings, url: URL, method: string, body
       Object.assign(settings.servicesSection, ServicesSectionDto.parse(body));
       return { ok: true, servicesSection: settings.servicesSection };
     }
+    case '/api/admin/site/palettes': {
+      const { palettes } = UpdatePalettes.parse(body);
+      settings.palettes = palettes;
+      settings.accentColor = palettes.light.accent;
+      return { ok: true, palettes };
+    }
     case '/api/admin/site/brand': {
       const p = BrandDto.parse(body);
       checkUrl(p.logoUrl, 'media');
@@ -157,7 +168,10 @@ export function settingsRoute(settings: Settings, url: URL, method: string, body
       settings.brand.tagline = p.brandTagline ?? settings.brand.tagline;
       settings.seo.title = p.seoTitle ?? settings.seo.title;
       settings.seo.description = p.seoDescription ?? settings.seo.description;
-      settings.accentColor = p.accentColor ?? settings.accentColor;
+      if (p.accentColor !== undefined) {
+        settings.accentColor = p.accentColor;
+        settings.palettes.light.accent = resolvePalettes(p).light.accent;
+      }
       if (p.logoUrl !== undefined) settings.logoUrl = p.logoUrl || null;
       if (p.faviconUrl !== undefined) settings.faviconUrl = p.faviconUrl || null;
       return { ok: true };

@@ -3,7 +3,7 @@ import { createPinia } from 'pinia';
 import App from './App.vue';
 import { router } from './router';
 import { useSiteStore } from './stores/site';
-import { applyAccentColor } from './utils/accent';
+import { installTheme } from './utils/theme';
 import './styles/main.css';
 import './styles/admin.css';
 
@@ -12,7 +12,7 @@ app.use(createPinia());
 app.use(router);
 
 const site = useSiteStore();
-applyAccentColor(site.settings.accentColor);
+app.onUnmount(installTheme(router));
 void site.fetch();
 
 // The initial HTML is server-rendered. Keep the open tab in sync with

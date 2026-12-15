@@ -81,8 +81,11 @@ const socials = computed(() => {
 <style scoped>
 .site-footer {
   padding: 3.5rem 0 2rem;
-  background: #351926;
-  color: #fff8f8;
+  background: var(--color-footer);
+  color: var(--on-footer);
+}
+.site-footer :focus-visible {
+  outline-color: var(--on-footer);
 }
 .footer-grid {
   display: flex;
@@ -119,22 +122,22 @@ const socials = computed(() => {
 .footer-tag,
 .footer-addr,
 .footer-bottom {
-  color: #ebd9e0;
+  color: var(--color-footer-muted);
 }
 .footer-link:hover,
 .footer-social:hover {
   text-decoration: underline;
-  color: white;
+  color: var(--on-footer);
 }
-.site-action {
-  background: #fbe1e6;
-  color: #54152e;
+.site-footer .site-action {
+  background: var(--on-footer);
+  color: var(--color-footer);
 }
-.site-action:hover {
-  background: #fff;
+.site-footer .site-action:hover {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--on-footer) 24%, transparent);
 }
 .footer-bottom {
-  border-top: 1px solid #ffffff38;
+  border-top: 1px solid color-mix(in srgb, var(--on-footer) 22%, transparent);
   margin-top: 2.5rem;
   padding-top: 1.6rem;
   font-size: 0.9rem;

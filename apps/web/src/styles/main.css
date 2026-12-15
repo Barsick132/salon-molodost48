@@ -47,7 +47,7 @@ a {
 }
 
 a:hover {
-  color: var(--color-accent);
+  color: var(--color-link);
 }
 
 button {
@@ -93,7 +93,7 @@ h6 {
   opacity: 0;
 }
 :focus-visible {
-  outline: 3px solid #9c3459;
+  outline: 3px solid var(--color-link);
   outline-offset: 4px;
 }
 button,
@@ -127,9 +127,9 @@ main {
     box-shadow 0.2s;
 }
 .site-action:hover {
-  background: color-mix(in srgb, var(--accent) 90%, black);
+  background: var(--color-accent-hover);
   color: var(--on-accent);
-  box-shadow: 0 4px 18px #3d0c211a;
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--color-link) 12%, transparent);
 }
 .site-action svg {
   flex-shrink: 0;

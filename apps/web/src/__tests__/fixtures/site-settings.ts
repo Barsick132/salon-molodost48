@@ -11,7 +11,7 @@
  * it actually cares about.
  */
 import type { SiteSettings } from '@/stores/site';
-import { DEFAULT_WORKING_HOURS } from '@molodost/shared';
+import { DEFAULT_WORKING_HOURS, resolvePalettes } from '@molodost/shared';
 
 /**
  * Sensible default for a test site settings object. Everything is
@@ -62,6 +62,7 @@ export function makeTestSiteSettings(
     },
     seo: { title: '', description: '' },
     accentColor: '#E11D48',
+    palettes: resolvePalettes({ accentColor: '#E11D48' }),
     logoUrl: null,
     faviconUrl: null,
   };

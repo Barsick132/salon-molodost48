@@ -1,85 +1,84 @@
-import { DEFAULT_ACCENT_COLOR } from '@molodost/shared';
+import { contrast, readableInk, resolvePalettes, type ThemePalette } from '@molodost/shared';
 
-/**
- * Apply the accent color to the document root. Safe to call from any
- * layer; idempotent. Skipped in SSR-like environments where
- * document is undefined.
- */
-export function applyAccentColor(hex: string | undefined | null): void {
-  if (typeof document === 'undefined') return;
-  const value = sanitizeHex(hex) ?? DEFAULT_ACCENT_COLOR;
-  const root = document.documentElement;
-  const rgb =
-    value.length < 6 ? [...value.slice(1, 4)].map((c) => c + c) : value.slice(1, 7).match(/../g)!;
-  const [r, g, b] = rgb.map((component) => {
-    const n = parseInt(component, 16) / 255;
-    return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
-  });
-  const luminance = 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-  root.style.setProperty('--on-accent', luminance > 0.179 ? '#000' : '#fff');
-  // The hover variant is derived in CSS via `color-mix()` so we don't
-  // have to compute it here. We still keep `--color-accent-hover` as
-  // a fallback token for any consumer that doesn't use color-mix.
-  root.style.setProperty('--color-accent', value);
-  root.style.setProperty('--color-accent-hover', deriveLighter(value, 0.16));
-}
-
-/**
- * Reset to the default accent \u2014 used when settings delete the
- * SiteSettings row entirely.
- */
-export function resetAccentColor(): void {
-  applyAccentColor(DEFAULT_ACCENT_COLOR);
-}
-
-/**
- * Validate that a string is a 3, 4, 6, or 8 char HEX colour.
- * Returns null when the value doesn't match `#[0-9A-Fa-f]+`.
- * We deliberately accept 3-digit shorthand so admins can type
- * "f00" or "#f00".
- */
-export function sanitizeHex(input: unknown): string | null {
-  if (typeof input !== 'string') return null;
-  const s = input.trim().replace(/^#/, '').toLowerCase();
-  if (!/^(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(s)) return null;
-  return `#${s}`;
-}
-
-/**
- * Lighten a HEX colour toward white by `amount` (0..1). Used as a
- * fallback for browsers without `color-mix()` support; the runtime
- * CSS uses color-mix directly so we keep both paths in sync.
- *
- * Algorithm:
- *   1. expand to 6-hex
- *   2. parse r/g/b
- *   3. r' = r + (255 - r) * amount, same for g, b
- *   4. format back to hex
- */
-export function deriveLighter(hex: string, amount: number): string {
-  const v = sanitizeHex(hex);
-  if (v === null) return hex;
-  let h = v.slice(1);
-  if (h.length === 4) h = h.slice(0, 3);
-  if (h.length === 3) {
-    h = h
-      .split('')
-      .map((c) => c + c)
-      .join('');
-  }
-  if (h.length === 8) h = h.slice(0, 6); // same
-  if (h.length !== 6) return hex;
-  const r = parseInt(h.slice(0, 2), 16);
-  const g = parseInt(h.slice(2, 4), 16);
-  const b = parseInt(h.slice(4, 6), 16);
-  const mix = (c: number) => Math.round(c + (255 - c) * amount);
-  const r2 = Math.max(0, Math.min(255, mix(r)));
-  const g2 = Math.max(0, Math.min(255, mix(g)));
-  const b2 = Math.max(0, Math.min(255, mix(b)));
+function mix(a: string, b: string, amount: number) {
+  const pair = (hex: string, at: number) => parseInt(hex.slice(at, at + 2), 16);
   return (
     '#' +
-    r2.toString(16).padStart(2, '0') +
-    g2.toString(16).padStart(2, '0') +
-    b2.toString(16).padStart(2, '0')
+    [1, 3, 5]
+      .map((at) =>
+        Math.round(pair(a, at) * (1 - amount) + pair(b, at) * amount)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
   );
+}
+
+// Preserve the chosen colour where possible. Shift secondary text and links
+// towards the validated body colour only as much as needed for legibility.
+function readable(preferred: string, fallback: string, backgrounds: string[]) {
+  for (let step = 0; step < 10; step++) {
+    const candidate = mix(preferred, fallback, step / 10);
+    if (backgrounds.every((bg) => contrast(candidate, bg) >= 4.5)) return candidate;
+  }
+  return fallback;
+}
+
+function tokens(p: ThemePalette) {
+  const { background, surface, text, accent, footer } = p;
+  const onAccent = readableInk(accent);
+  const onFooter = readableInk(footer);
+  const hover = mix(
+    accent,
+    contrast(accent, '#ffffff') > contrast(accent, '#000000') ? '#000000' : '#ffffff',
+    0.12,
+  );
+  const tint = (amount: number) => {
+    const value = mix(background, accent, amount);
+    return contrast(text, value) >= 4.5 ? value : surface;
+  };
+  const subtle = tint(0.05);
+  const strong = tint(0.11);
+  const hero = tint(0.13);
+  const backgrounds = [background, surface, subtle, strong, hero];
+  const link = readable(accent, text, backgrounds);
+  return {
+    '--color-bg': background,
+    '--color-surface-1': surface,
+    '--color-surface-2': subtle,
+    '--color-surface-3': strong,
+    '--color-text-primary': text,
+    '--color-text-secondary': readable(mix(text, background, 0.18), text, backgrounds),
+    '--color-text-muted': readable(mix(text, background, 0.32), text, backgrounds),
+    '--color-link': link,
+    '--color-border': mix(surface, text, 0.18),
+    '--color-border-strong': mix(surface, text, 0.55),
+    '--color-accent': accent,
+    '--on-accent': onAccent,
+    '--color-accent-hover': contrast(hover, onAccent) >= 4.5 ? hover : accent,
+    '--color-accent-glow': mix(background, link, 0.1),
+    '--color-footer': footer,
+    '--on-footer': onFooter,
+    '--color-footer-muted': readable(mix(onFooter, footer, 0.2), onFooter, [footer]),
+    '--color-hero': hero,
+    '--color-hero-title': readable(mix(text, accent, 0.35), text, [hero]),
+  };
+}
+
+// The Worker and the Vue app use the same rules. Keep the system option in
+// CSS so an OS change also takes effect while the app is still loading.
+export function paletteStyles(settings: { palettes?: unknown; accentColor?: string }) {
+  const palettes = resolvePalettes(settings);
+  const declarations = (p: ThemePalette) =>
+    Object.entries(tokens(p))
+      .map(([key, value]) => key + ':' + value)
+      .join(';');
+  const light = 'color-scheme:light;' + declarations(palettes.light);
+  const dark = 'color-scheme:dark;' + declarations(palettes.dark);
+  return [
+    ':root[data-theme]{background:var(--color-bg)}',
+    ':root[data-theme="light"],:root[data-theme="system"]{' + light + '}',
+    ':root[data-theme="dark"]{' + dark + '}',
+    '@media(prefers-color-scheme:dark){:root[data-theme="system"]{' + dark + '}}',
+  ].join('');
 }

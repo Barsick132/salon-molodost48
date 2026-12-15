@@ -501,7 +501,7 @@ onMounted(refreshBlocks);
                     type="checkbox"
                     class="field__checkbox"
                   />
-                  <span class="field__label">Светлая подложка под текст</span>
+                  <span class="field__label">Усилить подложку под текстом</span>
                 </label>
               </div>
 

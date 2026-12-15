@@ -1,3 +1,4 @@
+import { checkThemes } from './check-themes.mjs';
 import { checkCatalog } from './check-catalog.mjs';
 import { checkBlocks } from './check-blocks.mjs';
 import { checkSettings } from './check-settings.mjs';
@@ -41,6 +42,7 @@ export async function checkBrowser(fetchSite, owner) {
     await expect
       .poll(() => page.locator('.hero__bg img').evaluate((img) => img.naturalWidth))
       .toBeGreaterThan(1000);
+    await checkThemes(page);
     for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       await page.evaluate(() => document.fonts.ready);

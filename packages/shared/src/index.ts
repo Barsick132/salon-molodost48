@@ -11,3 +11,5 @@ export * from './site.js';
 export * from './working-hours.js';
 export * from './admin.js';
 export * from './api-responses.js';
+
+export * from './palettes.js';

@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import { useSiteStore } from '@/stores/site';
 import { phoneToTel, pickBookingPhone } from '@/utils/phone';
 import BookingLink from './BookingLink.vue';
+import ThemePicker from './ThemePicker.vue';
 
 const site = useSiteStore();
 const route = useRoute();
@@ -26,6 +27,7 @@ watch(
   },
 );
 function closeMenu() {
+  if (!menuOpen.value) return;
   menuOpen.value = false;
   burger.value?.focus();
 }
@@ -35,8 +37,13 @@ function closeMenu() {
   <header class="site-header" @keydown.esc="closeMenu">
     <div class="container bar">
       <RouterLink to="/" class="brand" @click="menuOpen = false">
+        <span
+          v-if="site.settings.logoUrl === '/images/mark.svg'"
+          class="brand__logo-mark"
+          aria-hidden="true"
+        ></span>
         <img
-          v-if="site.settings.logoUrl"
+          v-else-if="site.settings.logoUrl"
           :src="site.settings.logoUrl"
           alt=""
           class="brand__logo-img"
@@ -61,6 +68,7 @@ function closeMenu() {
         </svg>
         <span>{{ phone }}</span>
       </a>
+      <ThemePicker :key="route.fullPath" @open="menuOpen = false" />
       <BookingLink v-if="site.settings.cta.showInToolbar" class="toolbar-cta" />
       <button
         ref="burger"
@@ -99,7 +107,7 @@ function closeMenu() {
   position: sticky;
   top: 0;
   z-index: 90;
-  box-shadow: 0 1px #51192e0d;
+  box-shadow: 0 1px color-mix(in srgb, var(--color-border) 55%, transparent);
 }
 .bar,
 .brand,
@@ -113,15 +121,21 @@ function closeMenu() {
   gap: clamp(1rem, 2vw, 2.4rem);
 }
 .brand {
-  color: #611b34;
+  color: var(--color-link);
   gap: 0.55rem;
   min-width: 0;
   margin-right: auto;
 }
-.brand__logo-img {
+.brand__logo-img,
+.brand__logo-mark {
+  flex-shrink: 0;
   width: 2.8rem;
   height: 2.8rem;
   object-fit: contain;
+}
+.brand__logo-mark {
+  background: currentColor;
+  mask: url('/images/mark.svg') center / contain no-repeat;
 }
 .brand__text {
   font: 600 clamp(1.95rem, 2.55vw, 2.7rem)/1 var(--display);
@@ -141,7 +155,7 @@ nav a,
 nav a.router-link-exact-active {
   text-decoration: underline;
   text-underline-offset: 0.52rem;
-  text-decoration-color: var(--accent);
+  text-decoration-color: var(--color-link);
 }
 .phone {
   gap: 0.5rem;
@@ -158,7 +172,7 @@ nav a.router-link-exact-active {
 .mobile-menu {
   display: none;
 }
-@media (max-width: 1120px) {
+@media (max-width: 1180px) {
   .phone span {
     display: none;
   }
@@ -167,7 +181,7 @@ nav a.router-link-exact-active {
     justify-content: center;
   }
 }
-@media (max-width: 910px) {
+@media (max-width: 970px) {
   .nav-desktop {
     display: none;
   }
@@ -194,16 +208,28 @@ nav a.router-link-exact-active {
     height: 23px;
   }
 }
-@media (max-width: 600px) {
+@media (max-width: 650px) {
   .toolbar-cta {
     display: none;
   }
-  .brand__logo-img {
+  .brand__logo-img,
+  .brand__logo-mark {
     width: 2.2rem;
     height: 2.2rem;
   }
   .brand__text {
     font-size: clamp(1.55rem, 7.6vw, 2.1rem);
+  }
+}
+@media (max-width: 359px) {
+  .bar {
+    gap: 0;
+  }
+  .brand {
+    gap: 0.25rem;
+  }
+  .brand__text {
+    font-size: 1.4rem;
   }
 }
 </style>
