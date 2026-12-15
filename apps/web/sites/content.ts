@@ -208,6 +208,7 @@ function makeBlock(id: string, data: CreateBlock): BlockBase {
       const hero = BlockPayloadByType.hero.parse(payload);
       checkUrl(hero.secondaryCtaHref, 'link');
       checkUrl(hero.imageUrl, 'media');
+      for (const slide of hero.slides ?? []) checkUrl(slide, 'media');
       return { ...meta, type, payload: hero };
     }
     case 'stats':
@@ -226,10 +227,11 @@ export function defaultBlocks(): BlockBase[] {
       type: 'hero',
       payload: {
         eyebrow: 'Салон красоты в Липецке',
-        lead: 'Стрижки и окрашивание, маникюр, уход за бровями и ресницами.',
+        lead: 'Стрижки, окрашивание, маникюр и уход за бровями и ресницами в центре Липецка.',
         secondaryCtaLabel: 'Услуги и цены',
         secondaryCtaHref: '/services',
         imageUrl: '/images/cover.webp',
+        slides: ['/images/manicure.webp', '/images/copper.webp'],
         showOverlay: false,
         showScrollCue: false,
         textAlignHorizontal: 'left',
@@ -249,26 +251,22 @@ export function defaultBlocks(): BlockBase[] {
     {
       type: 'advantages',
       payload: {
+        title: 'Время для себя',
         items: [
           {
-            icon: 'tag',
-            title: 'Без скрытых платежей',
-            description: 'Цена в прайсе — окончательная. Без доплат и навязанных услуг.',
+            icon: 'scissors',
+            title: 'Твой стиль',
+            description: 'Освежить чёлку, сменить длину или попробовать медный оттенок? Покажи мастеру фото, которое тебя вдохновило.',
           },
           {
-            icon: 'shield',
-            title: 'Стерильные инструменты',
-            description: 'Трёхступенчатая стерилизация после каждого клиента.',
+            icon: 'sparkles',
+            title: 'Тонкие детали',
+            description: 'Подбери форму бровей, завиток ресниц и оттенок маникюра под своё настроение.',
           },
           {
             icon: 'clock',
-            title: 'Гибкий график',
-            description: 'Онлайн-запись в пару кликов в любое время суток.',
-          },
-          {
-            icon: 'coffee',
-            title: 'Уютная атмосфера',
-            description: 'Чай, кофе, спокойная музыка и ни одного телефонного звонка.',
+            title: 'Твой ритм',
+            description: 'Сверь цены и длительность в прайсе. Выбери мастера и свободное время онлайн.',
           },
         ],
       },
@@ -276,8 +274,8 @@ export function defaultBlocks(): BlockBase[] {
     {
       type: 'cta-strip',
       payload: {
-        title: 'Запись в салон',
-        lead: 'Выберите услугу, мастера и удобное время.',
+        title: 'Встретимся в салоне?',
+        lead: 'Выбери услугу, мастера и удобное время.',
       },
     },
   ];

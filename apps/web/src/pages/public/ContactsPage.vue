@@ -115,70 +115,70 @@ const routeUrl = computed(() => {
 
 <style scoped>
 .contact-page {
-  padding-block: clamp(2rem, 4vw, 4.5rem) clamp(3rem, 6vw, 6rem);
+  padding-block: clamp(2.5rem, 5vw, 5.5rem) clamp(3rem, 7vw, 7rem);
   color: var(--color-text-primary);
 }
 h1,
 #route-title {
-  font: 500 clamp(3.25rem, 6.5vw, 6.5rem)/1.04 var(--display);
+  font: 500 clamp(3.5rem, 7vw, 7.5rem)/1.06 var(--display);
   letter-spacing: -0.035em;
+  text-transform: uppercase;
 }
 h1 {
-  margin: 0 0 clamp(1.75rem, 3.6vw, 3rem);
+  margin-bottom: clamp(2rem, 3.7vw, 4rem);
 }
 .contact-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 37fr) minmax(0, 58fr);
   gap: 5vw;
 }
 .contact-card {
   display: grid;
   align-content: start;
-  gap: 1.5rem;
   overflow-wrap: anywhere;
+  border-top: 1px solid currentColor;
 }
-.contact-grid--compact {
-  display: block;
+.contact-card section {
+  padding-block: clamp(1.25rem, 2.3vw, 2rem);
+  border-bottom: 1px solid var(--color-border);
 }
-.contact-grid--compact .contact-card {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  background: var(--color-surface-2);
-  border-radius: 1.5rem;
-  padding: clamp(1.5rem, 4vw, 3rem);
+.contact-card section:last-child {
+  border: none;
+  padding-bottom: 0;
 }
 .contact-card h2 {
-  font: inherit;
-  font-size: 0.9375rem;
+  font: 600 0.9375rem/1.4 var(--font-base);
   color: var(--color-text-secondary);
-  margin: 0 0 0.35rem;
+  margin-bottom: 0.5rem;
 }
 .contact-card p,
 .contact-card ul,
 .contact-card a {
-  margin: 0;
-  font-size: clamp(1rem, 1.4vw, 1.17rem);
-  line-height: 1.5;
+  font-size: clamp(1.125rem, 1.55vw, 1.4rem);
+  font-weight: 550;
+  letter-spacing: -0.025em;
+  line-height: 1.45;
 }
 .contact-card ul {
+  display: flex;
+  gap: 0 1.35rem;
+  flex-wrap: wrap;
   list-style: none;
-  padding: 0;
 }
 .contact-card .address {
-  font: 500 clamp(1.8rem, 2.7vw, 2.65rem)/1.15 var(--display);
-  margin-bottom: 1.25rem;
-}
-.phones,
-.socials {
-  display: flex;
-  gap: 0 1rem;
-  flex-wrap: wrap;
+  font-size: clamp(1.7rem, 2.6vw, 2.9rem);
+  letter-spacing: -0.04em;
+  line-height: 1.16;
+  margin-bottom: 1.6rem;
+  text-wrap: balance;
 }
 .contact-card a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: inherit;
+  max-width: 100%;
   text-decoration: underline;
+  text-decoration-thickness: 1px;
   text-decoration-color: var(--color-border-strong);
   text-underline-offset: 0.24em;
 }
@@ -187,36 +187,45 @@ h1 {
   text-decoration-color: currentColor;
 }
 .map-wrap {
-  border-radius: 1.5rem;
-  background-color: var(--color-surface-2);
+  background: var(--color-surface-1);
   overflow: hidden;
 }
 .map-wrap iframe {
   display: block;
   width: 100%;
   height: 100%;
-  min-height: 26rem;
+  min-height: 27rem;
   border: 0;
 }
+.contact-grid--compact {
+  display: block;
+}
+.contact-grid--compact .contact-card {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  column-gap: clamp(2rem, 5vw, 5rem);
+}
+.contact-grid--compact section {
+  border-bottom: none;
+}
 dialog {
-  width: min(32rem, calc(100% - 2rem));
+  width: min(34rem, calc(100% - 2rem));
   margin: auto;
-  padding: clamp(1.25rem, 4vw, 2rem);
-  border: 1px solid var(--color-border);
-  border-radius: 1.5rem;
+  padding: clamp(1.35rem, 4vw, 2.5rem);
+  border: none;
+  border-top: 4px solid var(--accent);
   color: inherit;
   background: var(--color-surface-1);
 }
 dialog::backdrop {
-  background: rgb(0 0 0 / 45%);
+  background: rgb(0 0 0 / 65%);
 }
 #route-title {
-  font-size: 2rem;
+  font-size: clamp(1.95rem, 6vw, 2.8rem);
 }
 form,
 label {
   display: grid;
-  gap: 1rem;
+  gap: 1.5rem;
   overflow-wrap: anywhere;
 }
 label {
@@ -224,11 +233,12 @@ label {
 }
 input {
   width: 100%;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 0.6rem;
-  padding: 0.85rem;
-  font: inherit;
-  background: var(--color-bg);
+  min-width: 0;
+  border: none;
+  border-bottom: 1px solid var(--color-border-strong);
+  border-radius: 0;
+  padding: 0.75rem 0;
+  background: transparent;
   color: inherit;
 }
 input::placeholder {
@@ -238,28 +248,25 @@ input::placeholder {
 .route-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  gap: 0.5rem 1.5rem;
 }
 .route-actions button {
-  border: 0;
-  background: transparent;
-  color: inherit;
   min-height: 44px;
-  cursor: pointer;
+  font-weight: 600;
 }
 .route-actions button:hover {
   color: var(--color-link);
 }
 @media (max-width: 800px) {
+  h1 {
+    font-size: clamp(2.5rem, 11vw, 4.5rem);
+  }
   .contact-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.8rem;
-  }
-  .contact-card {
-    gap: 1rem;
+    gap: 2rem;
   }
   .map-wrap iframe {
-    min-height: 20rem;
+    min-height: 21rem;
   }
 }
 </style>

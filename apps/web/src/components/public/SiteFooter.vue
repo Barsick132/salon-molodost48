@@ -30,9 +30,23 @@ const socials = computed(() => {
     <div class="container">
       <div class="footer-grid">
         <div class="footer-brand">
-          <h3>{{ site.settings.brand.name }}</h3>
-          <p class="footer-tag">{{ site.settings.brand.tagline }}</p>
-          <p class="footer-addr">{{ site.settings.contact.address }}</p>
+          <h3>
+            <RouterLink to="/" class="footer-wordmark">
+              <span
+                v-if="site.settings.logoUrl === '/images/mark.svg'"
+                class="footer-mark"
+                aria-hidden="true"
+              ></span>
+              <img v-else-if="site.settings.logoUrl" :src="site.settings.logoUrl" alt="" />
+              <span>{{ site.settings.brand.name }}</span>
+            </RouterLink>
+          </h3>
+          <p v-if="site.settings.brand.tagline" class="footer-tag">
+            {{ site.settings.brand.tagline }}
+          </p>
+          <RouterLink v-if="site.settings.contact.address" to="/contacts" class="footer-addr">{{
+            site.settings.contact.address
+          }}</RouterLink>
         </div>
 
         <div
@@ -80,67 +94,114 @@ const socials = computed(() => {
 
 <style scoped>
 .site-footer {
-  padding: 3.5rem 0 2rem;
+  --rule: color-mix(in srgb, var(--on-footer) 24%, transparent);
+  padding: clamp(3rem, 5.5vw, 6rem) 0 2rem;
+  border-top: 1px solid var(--rule);
   background: var(--color-footer);
   color: var(--on-footer);
+  overflow-wrap: anywhere;
 }
 .site-footer :focus-visible {
   outline-color: var(--on-footer);
 }
 .footer-grid {
   display: flex;
-  justify-content: space-between;
-  gap: 2rem;
   flex-wrap: wrap;
+  justify-content: space-between;
   align-items: flex-start;
+  gap: 2rem;
 }
 .footer-grid > * {
-  max-width: 20rem;
-  overflow-wrap: anywhere;
+  max-width: min(100%, 20rem);
 }
 .footer-brand h3 {
-  font: 600 2.4rem/1 var(--display);
-  margin-bottom: 0.75rem;
+  font: 500 clamp(2rem, 3vw, 2.8rem)/1.06 var(--display);
+  text-transform: uppercase;
+  letter-spacing: -0.035em;
+  margin-bottom: 1rem;
+}
+.footer-wordmark {
+  display: inline-flex;
+  gap: 0.6rem;
+  align-items: center;
+  max-width: 100%;
+}
+.footer-wordmark img,
+.footer-mark {
+  width: 1.05em;
+  height: 1.05em;
+  object-fit: contain;
+  flex: none;
+}
+.footer-mark {
+  mask: url('/images/mark.svg') center / contain no-repeat;
+  background: var(--accent);
+  transition: transform 0.65s var(--ease-out);
+}
+.footer-wordmark:hover {
+  color: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .footer-wordmark:hover .footer-mark {
+    transform: rotate(90deg);
+  }
 }
 .footer-grid h4 {
-  font-size: 1rem;
-  margin: 0.65rem 0 1rem;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  margin: 0.55rem 0 1rem;
+  color: var(--color-footer-muted);
 }
-.footer-list,
-.footer-brand,
-.footer-socials {
+.footer-list {
   display: grid;
-  gap: 0.4rem;
+  justify-items: start;
 }
 .footer-socials {
-  margin-top: 0.75rem;
-  grid-auto-flow: column;
-  justify-content: start;
-  gap: 1rem;
+  display: flex;
+  gap: 0 1rem;
+  flex-wrap: wrap;
 }
-.footer-hours,
 .footer-tag,
-.footer-addr,
 .footer-bottom {
   color: var(--color-footer-muted);
 }
+.footer-link,
+.footer-addr,
+.footer-social {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  max-width: 100%;
+  font-weight: 550;
+  text-underline-offset: 0.22em;
+}
+.footer-addr:hover,
 .footer-link:hover,
 .footer-social:hover {
-  text-decoration: underline;
   color: var(--on-footer);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
 }
 .site-footer .site-action {
   background: var(--on-footer);
   color: var(--color-footer);
 }
 .site-footer .site-action:hover {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--on-footer) 24%, transparent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .footer-bottom {
-  border-top: 1px solid color-mix(in srgb, var(--on-footer) 22%, transparent);
-  margin-top: 2.5rem;
+  border-top: 1px solid var(--rule);
+  margin-top: clamp(2rem, 4.5vw, 4rem);
   padding-top: 1.6rem;
   font-size: 0.9rem;
+}
+@media (pointer: coarse) {
+  .footer-link,
+  .footer-addr,
+  .footer-social {
+    min-height: 44px;
+  }
 }
 @media (max-width: 650px) {
   .footer-grid {
@@ -148,6 +209,9 @@ const socials = computed(() => {
   }
   .footer-grid > * {
     max-width: 100%;
+  }
+  .footer-grid h4 {
+    margin: 0 0 0.5rem;
   }
 }
 </style>

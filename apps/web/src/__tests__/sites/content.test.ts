@@ -129,6 +129,21 @@ describe('Sites blocks', () => {
     expect(defaultBlocks()[0]).toMatchObject({ id: blocks[0]!.id, enabled: true });
   });
 
+  it('preserves a reordered gallery and per-block motion without trusting photo URLs', () => {
+    const blocks = defaultBlocks();
+    const hero = url(admin + '/' + blocks[0]!.id);
+    const slides = ['/media/second.webp', '/images/copper.webp'];
+    blocksRoute(blocks, hero, 'PATCH', { payload: { motion: false, slides } });
+    blocksRoute(blocks, hero, 'PATCH', { payload: { lead: 'Салон' } });
+    expect(blocks[0]).toMatchObject({ payload: { motion: false, slides, lead: 'Салон' } });
+    expect(() =>
+      blocksRoute(blocks, hero, 'PATCH', { payload: { slides: ['javascript:1'] } }),
+    ).toThrow(HttpError);
+    expect(blocks[0]).toMatchObject({ payload: { slides } });
+    blocksRoute(blocks, hero, 'PATCH', { payload: { motion: true, imageUrl: '', slides: [] } });
+    expect(blocks[0]).toMatchObject({ payload: { motion: true, imageUrl: '', slides: [] } });
+  });
+
   it('creates, reorders, deletes and restores the initial list', () => {
     const blocks = defaultBlocks();
     blocksRoute(blocks, url(admin), 'POST', { type: 'cta-strip', payload: { title: 'Запись' } });

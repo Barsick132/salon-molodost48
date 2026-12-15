@@ -22,19 +22,35 @@ export async function checkBlocks(page) {
   const initialVisibility = await rows.locator('.status-toggle').allTextContents();
   await button(hero, 'Изменить').click();
   const image = drawer.locator('.image-uploader img');
-  const picker = page.waitForEvent('filechooser');
-  await button(drawer, 'Загрузить').click();
-  const chooser = await picker;
-  await chooser.setFiles({
-    name: 'photo.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-      'base64',
-    ),
-  });
-  await expect(image).toHaveAttribute('src', /^\/media\/.+\.png$/);
-  const uploaded = await image.getAttribute('src');
+  const uploadPhoto = async () => {
+    const picker = page.waitForEvent('filechooser');
+    await button(drawer, 'Загрузить').click();
+    const chooser = await picker;
+    await chooser.setFiles({
+      name: 'photo.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    });
+    await expect(image).toHaveAttribute('src', /^\/media\/.+\.png$/);
+    return image.getAttribute('src');
+  };
+  const motion = drawer.getByLabel('Анимация блока');
+  await expect(motion).toBeChecked();
+  await motion.uncheck();
+  const uploaded = await uploadPhoto();
+  await button(drawer, 'Выбрать фото 2').click();
+  await expect(image).toHaveAttribute('src', '/images/manicure.webp');
+  await button(drawer, 'Удалить').click();
+  await expect(image).toHaveAttribute('src', '/images/copper.webp');
+  await button(drawer, 'Добавить фото').click();
+  const additional = await uploadPhoto();
+  await button(drawer, 'Переместить фото влево').click();
+  await expect(button(drawer, 'Выбрать фото 2')).toHaveAttribute('aria-pressed', 'true');
+  await expect(image).toHaveAttribute('src', additional);
+  expect(await drawer.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await drawer.getByLabel('Начало заголовка').fill('Новая обложка');
   await drawer.getByLabel('Продолжение заголовка').fill('салона');
   await drawer.getByLabel('Текст над заголовком').fill('Для наших гостей');
@@ -60,6 +76,13 @@ export async function checkBlocks(page) {
   const cover = banner.locator('.hero__bg img');
   await expect(cover).toHaveAttribute('src', uploaded);
   await expect.poll(() => cover.evaluate((img) => img.naturalWidth)).toBe(1);
+  await expect(banner).toHaveAttribute('data-motion', 'off');
+  await button(banner, 'Следующее фото').click();
+  await expect(cover).toHaveCount(1);
+  await expect(cover).toHaveAttribute('src', additional);
+  await button(banner, 'Предыдущее фото').click();
+  await expect(cover).toHaveCount(1);
+  await expect(cover).toHaveAttribute('src', uploaded);
   await expect(banner).toHaveClass(/hero--top/);
   await expect(banner).toHaveClass(/hero--h-right/);
   await expect(banner.locator('.hero__bg-overlay')).toBeVisible();
@@ -72,10 +95,16 @@ export async function checkBlocks(page) {
   await expect(drawer.getByLabel('Расположение по вертикали')).toHaveValue('top');
   await expect(drawer.getByLabel('Расположение по горизонтали')).toHaveValue('right');
   await expect(drawer.getByLabel('Усилить подложку')).toBeChecked();
+  await expect(motion).not.toBeChecked();
+  await motion.check();
+  await expect(image).toHaveAttribute('src', uploaded);
   await button(drawer, 'Удалить').click();
+  await expect(button(drawer, 'Выбрать фото 2')).toHaveCount(0);
   await save();
 
   await create('stats');
+  await expect(motion).toBeChecked();
+  await motion.uncheck();
   await drawer.getByLabel('Значение').fill('27');
   await drawer.getByLabel('Подпись').fill('новых оттенков');
   await button(drawer, 'Добавить показатель').click();
@@ -106,6 +135,12 @@ export async function checkBlocks(page) {
   await page.goto('/');
   await expect(banner.locator('.hero__title')).toContainText('Новая обложка');
   await expect(cover).toHaveCount(0);
+  await expect(button(banner, 'Следующее фото')).toHaveCount(0);
+  await expect(banner).not.toHaveAttribute('data-motion', 'off');
+  await expect(page.locator('.stats').filter({ hasText: 'новых оттенков' })).toHaveAttribute(
+    'data-motion',
+    'off',
+  );
   await expect(page.getByText('новых оттенков')).toBeVisible();
   await expect(page.getByText('Подбор стрижки')).toBeVisible();
   await expect(page.getByText('✦', { exact: true })).toBeVisible();
@@ -139,6 +174,8 @@ export async function checkBlocks(page) {
   await expect(rows.locator('.status-toggle')).toHaveText(initialVisibility);
   await button(hero, 'Изменить').click();
   await expect(image).toHaveAttribute('src', '/images/cover.webp');
+  await expect(button(drawer, 'Выбрать фото 3')).toBeVisible();
+  await expect(motion).toBeChecked();
   await expect(drawer.getByLabel('Начало заголовка')).toHaveValue('');
   await drawer.getByLabel('Начало заголовка').fill('Не сохранять');
   await button(drawer, 'Отмена').click();

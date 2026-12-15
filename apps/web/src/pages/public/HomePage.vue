@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch, onBeforeUnmount, type ObjectDirective } from 'vue';
 import { useSiteStore } from '@/stores/site';
 import { useBlocksStore } from '@/stores/blocks';
 import { api } from '@/api/client';
 import { renderAdvantageIcon, isKnownAdvantageIcon } from '@/utils/advantage-icons';
 import { countServices, type ServiceCategorySummary } from '@/types/services';
+import CoverStory from '@/components/public/CoverStory.vue';
 import BookingLink from '@/components/public/BookingLink.vue';
 
 const site = useSiteStore();
@@ -44,21 +45,29 @@ const sections = computed(() => {
   ];
 });
 
-function secondaryLink(target: string) {
-  const href = target === '#' ? site.settings.cta.url : target;
-  return href &&
-    href !== '#' &&
-    (site.settings.pages.servicesEnabled || !/^\/services(?:[/?#]|$)/.test(href))
-    ? href
-    : undefined;
-}
+const firstHeroId = computed(() => sections.value.find((section) => section.type === 'hero')?.id);
 
-function scrollNext(event: MouseEvent) {
-  const section = (event.currentTarget as HTMLElement).closest('section')?.nextElementSibling;
-  section?.scrollIntoView({
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-  });
-}
+// A keyed block owns its animation. Newly inserted blocks can appear in any
+// position. Without observer support the content is already visible.
+let observer: IntersectionObserver | undefined;
+const vReveal: ObjectDirective<HTMLElement> = {
+  mounted(element) {
+    if (!window.IntersectionObserver || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return;
+    observer ??= new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add('in-view');
+        observer?.unobserve(entry.target);
+      }
+    });
+    observer.observe(element);
+  },
+  unmounted(element) {
+    observer?.unobserve(element);
+  },
+};
+onBeforeUnmount(() => observer?.disconnect());
 
 async function loadCatalogue(signal?: AbortSignal) {
   catalogueError.value = false;
@@ -88,6 +97,8 @@ watch(
     <section
       v-for="(b, idx) in sections"
       :key="b.id"
+      v-reveal
+      :data-motion="b.type === 'catalogue' || b.payload.motion !== false ? 'on' : 'off'"
       :class="
         b.type === 'hero'
           ? ['hero', 'hero--' + b.payload.textAlign, 'hero--h-' + b.payload.textAlignHorizontal]
@@ -97,81 +108,12 @@ watch(
       "
       :data-h-align="b.type === 'hero' ? b.payload.textAlignHorizontal : undefined"
     >
-      <template v-if="b.type === 'hero'">
-        <div
-          v-if="b.payload.imageUrl"
-          class="hero__bg"
-          :class="{ 'hero__bg--cover': b.payload.imageUrl === '/images/cover.webp' }"
-        >
-          <img :src="b.payload.imageUrl" alt="" :fetchpriority="idx === 0 ? 'high' : 'auto'" />
-          <div v-if="b.payload.showOverlay" class="hero__bg-overlay"></div>
-        </div>
-        <div class="hero__inner container">
-          <div class="hero__copy">
-            <p v-if="b.payload.eyebrow" class="hero__eyebrow">{{ b.payload.eyebrow }}</p>
-            <h1
-              class="hero__title"
-              :class="{
-                'hero__title--long':
-                  (
-                    b.payload.titleBefore + b.payload.titleAccent ||
-                    b.payload.title ||
-                    site.settings.brand.name
-                  ).length > 11,
-              }"
-            >
-              <template v-if="b.payload.titleBefore || b.payload.titleAccent"
-                >{{ b.payload.titleBefore }}
-                <span v-if="b.payload.titleAccent">{{ b.payload.titleAccent }}</span></template
-              >
-              <template v-else>{{ b.payload.title || site.settings.brand.name }}</template>
-            </h1>
-            <p v-if="b.payload.lead" class="hero__lead">{{ b.payload.lead }}</p>
-            <div class="hero__cta">
-              <BookingLink v-if="site.settings.cta.showInHero" class="hero__cta-primary" />
-              <a
-                v-if="b.payload.secondaryCtaLabel && secondaryLink(b.payload.secondaryCtaHref)"
-                class="hero__cta-secondary"
-                :href="secondaryLink(b.payload.secondaryCtaHref)"
-                >{{ b.payload.secondaryCtaLabel }}</a
-              >
-            </div>
-            <RouterLink v-if="site.settings.contact.address" to="/contacts" class="hero__meta">
-              <svg
-                width="19"
-                height="19"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                aria-hidden="true"
-              >
-                <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
-                <circle cx="12" cy="10" r="2.9" />
-              </svg>
-              {{ site.settings.contact.address }}
-            </RouterLink>
-          </div>
-        </div>
-        <button
-          v-if="b.payload.showScrollCue && idx < sections.length - 1"
-          class="hero__scroll-cue"
-          aria-label="Прокрутить вниз"
-          @click="scrollNext"
-        >
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            aria-hidden="true"
-          >
-            <path d="M5 9l7 7 7-7" />
-          </svg>
-        </button>
-      </template>
+      <CoverStory
+        v-if="b.type === 'hero'"
+        :cover="b.payload"
+        :first="b.id === firstHeroId"
+        :more="idx < sections.length - 1"
+      />
 
       <div v-else-if="b.type === 'catalogue'" class="container">
         <div class="catalogue-heading">
@@ -183,7 +125,12 @@ watch(
           <RouterLink class="all-link" to="/services">Весь прайс</RouterLink>
         </div>
         <div class="service-grid">
-          <article v-for="s in services" :key="s.id" class="service-row">
+          <article
+            v-for="(s, i) in services"
+            :key="s.id"
+            class="service-row"
+            :style="{ '--step': i % 4 }"
+          >
             <RouterLink :to="{ path: '/services', hash: '#cat-' + s.slug }">
               <div v-if="s.imageUrl" class="service-photo">
                 <img :src="s.imageUrl" loading="lazy" alt="" />
@@ -212,7 +159,7 @@ watch(
         <h2 v-if="b.payload.title">{{ b.payload.title }}</h2>
         <p v-if="b.payload.description" class="description">{{ b.payload.description }}</p>
         <div class="feature-list">
-          <article v-for="(item, i) in b.payload.items" :key="i">
+          <article v-for="(item, i) in b.payload.items" :key="i" :style="{ '--step': i % 4 }">
             <div
               v-if="isKnownAdvantageIcon(item.icon)"
               class="feature-icon"
@@ -251,416 +198,236 @@ watch(
 .home > section {
   scroll-margin-top: var(--header-height);
 }
-.hero {
-  position: relative;
-  display: flex;
-  isolation: isolate;
-  align-items: center;
-  min-height: clamp(30rem, 42.6vw, 49rem);
-  background: var(--color-hero);
-}
-.hero__bg,
-.hero__bg-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-}
-.hero__bg img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.hero__bg--cover img {
-  object-position: 55% 36%;
-}
-/* Keep detail in the portrait while giving the copy its own palette.
-   The optional overlay extends the text backdrop on busy uploaded images. */
-@media (min-width: 721px) {
-  .hero__bg::before,
-  .hero__bg-overlay {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    background: linear-gradient(
-      90deg,
-      var(--color-hero) 4%,
-      color-mix(in srgb, var(--color-hero) 96%, transparent) 32%,
-      color-mix(in srgb, var(--color-hero) 82%, transparent) 44%,
-      transparent 65%
-    );
-  }
-  .hero__bg-overlay {
-    background: linear-gradient(90deg, var(--color-hero) 40%, transparent 85%);
-  }
-  .hero--h-right .hero__bg::before,
-  .hero--h-right .hero__bg-overlay {
-    transform: scaleX(-1);
-  }
-  .hero--h-center .hero__bg::before {
-    background: radial-gradient(ellipse, var(--color-hero) 10%, transparent 90%);
-  }
-  .hero--h-center .hero__bg-overlay {
-    background: color-mix(in srgb, var(--color-hero) 70%, transparent);
-  }
-}
-.hero__inner {
-  display: flex;
-  padding-block: clamp(3rem, 4vw, 5rem);
-}
-.hero__copy {
-  width: 49%;
-}
-.hero--top {
-  align-items: flex-start;
-}
-.hero--bottom {
-  align-items: flex-end;
-}
-.hero--h-center .hero__inner {
-  justify-content: center;
-  text-align: center;
-}
-.hero--h-center .hero__copy {
-  width: 72%;
-}
-.hero--h-center .hero__lead {
-  margin-inline: auto;
-}
-.hero--h-center .hero__cta {
-  justify-content: center;
-}
-.hero--h-right .hero__inner {
-  justify-content: flex-end;
-  text-align: right;
-}
-.hero--h-right .hero__lead {
-  margin-left: auto;
-}
-.hero--h-right .hero__cta {
-  justify-content: flex-end;
-}
-.hero__eyebrow {
-  font-size: clamp(1.05rem, 1.38vw, 1.42rem);
-  font-weight: 550;
-  color: var(--color-text-primary);
-}
-.hero__title {
-  font: 500 clamp(4.45rem, 8.8vw, 9rem)/0.98 var(--display);
-  color: var(--color-hero-title);
-  letter-spacing: -0.055em;
-  margin: 0.2em 0 0.21em -0.035em;
-}
-.hero__title--long {
-  font-size: clamp(3.5rem, 5.7vw, 6rem);
-  line-height: 1.02;
-}
-.hero__title span {
-  color: var(--color-link);
-}
-.hero__lead,
-.description {
-  font-size: clamp(1.04rem, 1.32vw, 1.35rem);
-  line-height: 1.55;
-  font-weight: 480;
-  max-width: 26em;
-  text-wrap: pretty;
-  white-space: pre-line;
-}
-.hero__cta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem;
-}
-.hero__cta:not(:empty) {
-  margin-top: clamp(1.65rem, 2.6vw, 2.8rem);
-}
-.hero__cta-secondary,
-.all-link {
-  font-weight: 650;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid currentColor;
-  min-height: 3.35rem;
-  padding: 0.85rem 1.8rem;
-  border-radius: 3rem;
-  transition: background-color 0.2s;
-  color: var(--color-text-primary);
-}
-.hero__cta-secondary:hover,
-.all-link:hover {
-  background: var(--color-surface-1);
-}
-.hero__meta {
-  display: inline-flex;
-  gap: 0.5rem;
-  align-items: center;
-  font-size: 0.98rem;
-  margin-top: clamp(1.4rem, 2.3vw, 2.8rem);
-  padding-block: 0.5rem;
-  color: var(--color-text-primary);
-  font-weight: 550;
-}
-.hero__meta svg {
-  flex: none;
-}
-.hero__meta:hover {
-  text-decoration: underline;
-}
-.hero__scroll-cue {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  left: calc(50% - 22px);
-  bottom: 1rem;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--color-bg);
-}
 .home > section:not(.hero),
 .retry {
-  padding-block: clamp(3rem, 5vw, 5.5rem);
+  padding-block: clamp(3.4rem, 6vw, 7rem);
 }
-h2 {
-  font: 500 clamp(3.1rem, 5vw, 5.6rem)/1.02 var(--display);
+.home > section.services {
+  padding-top: clamp(2.7rem, 4.5vw, 5.6rem);
+}
+h2,
+.stats strong {
+  font: 500 clamp(3.3rem, 6.2vw, 6.6rem)/1.1 var(--display);
   letter-spacing: -0.045em;
+  text-transform: uppercase;
+  text-wrap: balance;
 }
 .subtitle {
   margin-bottom: 0.75rem;
+  font-weight: 650;
 }
 .description {
-  max-width: 44rem;
-  margin-top: 0.75rem;
+  font-size: clamp(1rem, 1.3vw, 1.3rem);
+  max-width: 40rem;
+  margin-top: 1rem;
+  white-space: pre-line;
 }
 .catalogue-heading,
 .booking-row {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 1.5rem;
+  gap: 1.25rem;
+  align-items: center;
 }
 .all-link {
   flex: none;
-  min-height: 2.8rem;
-  font-size: 0.94rem;
-  padding: 0.65rem 1.55rem;
+  padding: 0.8rem 1.65rem;
+  font-weight: 650;
+  border-radius: 2rem;
+  border: 1px solid currentColor;
+  font-size: 1rem;
+  transition:
+    background 0.25s,
+    color 0.25s;
 }
 .all-link:hover {
-  background: var(--color-surface-3);
+  color: var(--color-bg);
+  background: var(--color-text-primary);
 }
 .service-grid,
 .feature-list,
 .stats-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: clamp(0.85rem, 1.7vw, 1.8rem);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: clamp(1rem, 1.5vw, 1.8rem);
+  list-style: none;
+}
+.service-grid,
+.feature-list:not(:first-child) {
+  margin-top: clamp(2rem, 3.25vw, 3.5rem);
 }
 .service-grid {
-  margin-top: clamp(1.5rem, 2.5vw, 2.75rem);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .service-photo {
-  border-radius: 1.15rem;
+  aspect-ratio: 0.83;
   overflow: hidden;
-  aspect-ratio: 1.08;
+  background: var(--color-surface-1);
 }
 .service-photo img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.45s ease;
+  transition:
+    transform 0.75s var(--ease-out),
+    filter 0.65s;
+}
+.service-photo img[src^='/images/'] {
+  filter: saturate(0.68) contrast(1.05);
 }
 .service-row a {
   display: flex;
   flex-direction: column;
   height: 100%;
 }
-.service-row a:hover img {
-  transform: scale(1.045);
+.service-row a:is(:hover, :focus-visible) img {
+  transform: scale(1.055);
+  filter: none;
 }
 .service-row h3 {
-  font: 600 clamp(1.55rem, 2.15vw, 2.25rem)/1.05 var(--display);
-  letter-spacing: -0.025em;
-  margin: 1rem 0 0.75rem;
+  font: 700 clamp(1.3rem, 1.8vw, 1.95rem)/1.15 var(--font-base);
+  letter-spacing: -0.045em;
+  margin: 1.15rem 0 1.5rem;
 }
 .service-row__meta {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem;
   flex-wrap: wrap;
-  font-size: 0.95rem;
-  color: var(--color-text-secondary);
+  gap: 0.5rem;
+  justify-content: space-between;
   margin-top: auto;
+  color: var(--color-text-secondary);
+  border-top: 1px solid var(--color-border);
+  padding-top: 0.75rem;
 }
 .service-row__meta span + span {
-  font-weight: 700;
+  font-weight: 750;
+  color: var(--color-text-primary);
 }
-.stats,
-.advantages {
+.advantages,
+.stats {
   background: var(--color-surface-1);
 }
-.stats-row {
-  list-style: none;
+.stats-row li,
+.feature-list article {
+  border-top: 1px solid var(--color-border-strong);
+  padding-top: 1.5rem;
+}
+.feature-list h3 {
+  font-size: clamp(1.6rem, 2.4vw, 2.35rem);
+  letter-spacing: -0.045em;
+  margin-bottom: 0.6rem;
+}
+.feature-list p {
+  max-width: 36ch;
+  color: var(--color-text-secondary);
+  font-size: clamp(1rem, 1.13vw, 1.2rem);
+}
+.feature-icon {
+  margin-bottom: 1.4rem;
+  min-height: 2.2rem;
+  color: var(--color-link);
 }
 .stats-row strong {
   display: block;
-  font: 500 3.5rem/1.15 var(--display);
-}
-.feature-list:not(:first-child) {
-  margin-top: 2rem;
-}
-.feature-list h3 {
-  font-size: 1.15rem;
-  margin-bottom: 0.5rem;
-}
-.feature-list p {
-  color: var(--color-text-secondary);
-}
-.feature-icon {
-  color: var(--color-link);
-  margin-bottom: 1rem;
+  margin-bottom: 0.7rem;
 }
 .booking-row .site-action {
   flex-shrink: 0;
-  max-width: 42%;
+  max-width: 40%;
 }
-@media (min-width: 721px) and (max-width: 1050px) {
-  .hero__copy {
-    width: 52%;
-  }
-  .hero__bg--cover img {
-    object-position: 44% center;
-  }
-  .hero__lead {
-    max-width: 22em;
-  }
-  .hero__cta {
-    gap: 0.65rem;
-  }
-  .hero__cta a {
-    font-size: 0.9rem;
-    padding-inline: 0.8rem;
-  }
-}
-@media (max-width: 940px) {
+@media (max-width: 980px) {
   .service-grid,
-  .feature-list,
   .stats-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 2rem;
+    row-gap: 2.5rem;
+  }
+  .feature-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   }
 }
-@media (max-width: 720px) {
-  .hero {
-    flex-direction: column;
-    min-height: 0;
+@media (max-width: 760px) {
+  h2,
+  .stats strong {
+    font-size: clamp(2.5rem, 9vw, 3.5rem);
   }
-  .hero__bg {
-    position: relative;
-    width: 100%;
-    height: clamp(16rem, 78vw, 24rem);
+  .feature-list {
+    grid-template-columns: 1fr;
+    gap: 2rem;
   }
-  .hero__bg--cover img {
-    object-position: 88% 32%;
+  .feature-list p {
+    max-width: none;
   }
-  .hero__bg::after {
-    content: '';
-    position: absolute;
-    inset: 70% 0 0;
-    background: linear-gradient(transparent, var(--color-hero));
+  .feature-icon {
+    margin-bottom: 0.6rem;
   }
-  .hero__bg-overlay {
-    background: linear-gradient(transparent 35%, var(--color-hero));
-  }
-  .hero__inner {
-    padding-block: 2.2rem;
-  }
-  .hero__bg + .hero__inner {
-    padding-top: 0;
-    margin-top: -0.35rem;
-  }
-  .hero .hero__copy {
-    width: 100%;
-  }
-  .hero__title {
-    font-size: clamp(3.1rem, 16.8vw, 6rem);
-    margin-block: 0.18em 0.24em;
-  }
-  .hero__title--long {
-    font-size: clamp(2.45rem, 11vw, 4.5rem);
-  }
-  .hero__lead,
-  .hero__eyebrow {
-    font-size: 1rem;
-  }
-  .hero__cta {
-    gap: 0.6rem;
-  }
-  .hero__cta a {
-    font-size: 0.94rem;
-    padding: 0.8rem 1rem;
-    min-height: 3.15rem;
-  }
-  .hero__meta {
-    margin-top: 1rem;
-    font-size: 0.92rem;
-  }
-  .hero:has(.hero__scroll-cue) {
-    padding-bottom: 2.75rem;
-  }
-  .catalogue-heading,
-  .booking-row {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 1rem;
+  .catalogue-heading {
+    gap: 0.65rem;
+    flex-wrap: wrap;
   }
   .all-link {
-    min-height: 44px;
-    padding: 0.45rem 0;
+    font-size: 0.93rem;
+    padding: 0.72rem 0;
     border: none;
     border-radius: 0;
     text-decoration: underline;
     text-underline-offset: 5px;
   }
-  .service-row__meta {
-    font-size: 0.875rem;
-    gap: 0.25rem 0.5rem;
+  .service-photo {
+    aspect-ratio: 0.8;
   }
   .service-row h3 {
-    font-size: clamp(1.2rem, 5.4vw, 1.7rem);
+    font-size: clamp(1rem, 4.3vw, 1.4rem);
+    margin: 1rem 0;
   }
-  .service-photo {
-    border-radius: 0.7rem;
+  .service-row__meta {
+    font-size: 0.875rem;
+    gap: 0.25rem;
   }
-  .service-grid {
-    margin-top: 1rem;
+  .booking-row {
+    flex-direction: column;
+    align-items: flex-start;
   }
   .booking-row .site-action {
     max-width: 100%;
   }
 }
-@media (max-width: 420px) {
-  .hero__cta a {
-    padding-inline: 0.85rem;
-    font-size: 0.88rem;
-  }
-  .feature-list,
+@media (max-width: 475px) {
   .service-grid {
     grid-template-columns: 1fr;
-  }
-  .service-row h3 {
-    font-size: 1.8rem;
+    gap: 2rem;
   }
   .service-photo {
-    aspect-ratio: 1.4;
+    aspect-ratio: 1.38;
+  }
+  .service-row h3 {
+    font-size: 1.4rem;
+  }
+  .service-row__meta {
+    font-size: 0.95rem;
   }
 }
-@media (max-width: 360px) {
-  .hero__cta a {
-    width: 100%;
+@media (prefers-reduced-motion: no-preference) {
+  .in-view[data-motion='on'] .service-row,
+  .in-view[data-motion='on'] .feature-list article,
+  .in-view[data-motion='on'] .booking-row,
+  .in-view[data-motion='on'] .stats-row {
+    animation: reveal 0.74s calc(var(--step, 0) * 80ms) var(--ease-out) backwards;
   }
+}
+@keyframes reveal {
+  from {
+    transform: translateY(1.8rem);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.home :deep([data-motion='off'] *),
+.home :deep([data-motion='off'] *::before),
+.home :deep([data-motion='off'] *::after) {
+  animation: none !important;
+  transition: none !important;
 }
 </style>

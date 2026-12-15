@@ -22,6 +22,10 @@ const ItemValueLabel = z.object({
   label: z.string().max(120),
 });
 
+// Existing saved blocks have no flag. Only explicit false suppresses motion.
+const motion = z.boolean().optional();
+export const MAX_HERO_PHOTOS = 5;
+
 /**
  * Hero / banner block.
  *
@@ -36,6 +40,7 @@ const ItemValueLabel = z.object({
  * page-specific and not part of the global CTA config.
  */
 export const HeroBlock = z.object({
+  motion,
   eyebrow: z.string().max(80).default(''),
   titleBefore: z.string().max(120).default(''),
   titleAccent: z.string().max(120).default(''),
@@ -46,6 +51,11 @@ export const HeroBlock = z.object({
   secondaryCtaLabel: z.string().max(40).default(''),
   secondaryCtaHref: z.string().max(500).default(''),
   imageUrl: z.string().max(1000).default(''),
+  /** Additional photos in display order, after imageUrl. */
+  slides: z
+    .array(z.string().trim().min(1).max(1000))
+    .max(MAX_HERO_PHOTOS - 1)
+    .optional(),
   /** Vertical anchor for the foreground block. */
   textAlign: z.enum(['top', 'center', 'bottom']).default('center'),
   /** Horizontal anchor for the foreground block. */
@@ -58,6 +68,7 @@ export const HeroBlock = z.object({
 export type HeroBlock = z.infer<typeof HeroBlock>;
 
 export const StatsBlock = z.object({
+  motion,
   items: z.array(ItemValueLabel).min(1).max(8),
 });
 export type StatsBlock = z.infer<typeof StatsBlock>;
@@ -73,6 +84,7 @@ export type StatsBlock = z.infer<typeof StatsBlock>;
  * each card.
  */
 export const AdvantagesBlock = z.object({
+  motion,
   title: z.string().max(200).default(''),
   subtitle: z.string().max(200).default(''),
   description: z.string().max(800).default(''),
@@ -88,6 +100,7 @@ export type AdvantagesBlock = z.infer<typeof AdvantagesBlock>;
  * booking destination stays a single source of truth.
  */
 export const CtaStripBlock = z.object({
+  motion,
   eyebrow: z.string().max(80).default(''),
   title: z.string().max(200),
   lead: z.string().max(400).default(''),

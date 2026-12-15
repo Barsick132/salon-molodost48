@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { MAX_HERO_PHOTOS } from '@molodost/shared';
 import { api, ApiError } from '@/api/client';
 import { useDialog } from '@/composables/useDialog';
 import { useSiteStore } from '@/stores/site';
@@ -26,6 +27,7 @@ const formError = ref('');
 
 // Per-type form state. When editing we copy values into these refs.
 const newType = ref<BlockType>('hero');
+const motion = ref(true);
 const heroForm = ref<HeroPayload>(emptyHero());
 const statsForm = ref<StatItem[]>([]);
 const advForm = ref<AdvantageItem[]>([]);
@@ -60,6 +62,35 @@ function emptyCta(): CtaStripPayload {
   return { eyebrow: '', title: '', lead: '' };
 }
 
+// Work on a copy. Cancelling a reorder or replacement leaves the saved block alone.
+const heroPhotos = ref<string[]>([]);
+const photoIndex = ref(0);
+const photoLabel = computed(() => {
+  if (!photoIndex.value) return 'Фотография обложки';
+  return heroPhotos.value[photoIndex.value]
+    ? 'Фотография ' + (photoIndex.value + 1)
+    : 'Новая фотография';
+});
+
+function movePhoto(direction: -1 | 1) {
+  const current = photoIndex.value;
+  const target = current + direction;
+  const photos = heroPhotos.value;
+  if (!photos[target] || !photos[current]) return;
+  [photos[current], photos[target]] = [photos[target], photos[current]];
+  photoIndex.value = target;
+}
+
+function removePhoto() {
+  if (photoIndex.value === 0) {
+    // Keep extra photos in the draft until Save in case the first photo is replaced.
+    heroPhotos.value[0] = '';
+  } else {
+    heroPhotos.value.splice(photoIndex.value, 1);
+    photoIndex.value = Math.min(photoIndex.value, heroPhotos.value.length - 1);
+  }
+}
+
 const heroImageUploading = ref(false);
 async function uploadHeroImage(file: File) {
   if (heroImageUploading.value || formSaving.value) return;
@@ -69,7 +100,7 @@ async function uploadHeroImage(file: File) {
     const body = new FormData();
     body.append('file', file);
     const data = await api<{ url: string }>('/admin/media', { method: 'POST', body });
-    heroForm.value.imageUrl = data.url;
+    heroPhotos.value[photoIndex.value] = data.url;
   } catch (e) {
     formError.value = e instanceof ApiError ? e.message : 'Не удалось загрузить обложку';
   } finally {
@@ -179,6 +210,9 @@ function openCreate() {
   editing.value = { kind: 'new' };
   formError.value = '';
   newType.value = 'hero';
+  motion.value = true;
+  photoIndex.value = 0;
+  heroPhotos.value = [];
   heroForm.value = emptyHero();
   statsForm.value = [{ value: '', label: '' }];
   advForm.value = [{ icon: '', title: '', description: '' }];
@@ -193,7 +227,10 @@ function closeEdit() {
   formError.value = '';
 }
 function populateForm(b: BlockBase) {
+  motion.value = b.payload.motion !== false;
   if (b.type === 'hero') {
+    photoIndex.value = 0;
+    heroPhotos.value = b.payload.imageUrl ? [b.payload.imageUrl, ...(b.payload.slides ?? [])] : [];
     heroForm.value = { ...emptyHero(), ...b.payload };
     // Old blocks may only have a single heading. Edit it in place, without truncation.
     if (b.payload.titleBefore || b.payload.titleAccent) {
@@ -217,7 +254,10 @@ function populateForm(b: BlockBase) {
 }
 
 function buildPayload(type: BlockType) {
-  if (type === 'hero') return { ...heroForm.value };
+  if (type === 'hero') {
+    const [imageUrl = '', ...slides] = heroPhotos.value;
+    return { ...heroForm.value, imageUrl, slides: imageUrl ? slides : [] };
+  }
   if (type === 'stats') {
     return { items: statsForm.value.filter((s) => s.value || s.label) };
   }
@@ -260,13 +300,12 @@ async function save() {
   formSaving.value = true;
   formError.value = '';
   try {
+    const payload = { ...buildPayload(type), motion: motion.value };
     if (editing.value.kind === 'existing') {
       const b = editing.value.block;
-      const payload = buildPayload(b.type);
       await api(`/admin/blocks/${b.id}`, { method: 'PATCH', body: { payload } });
       flash('ok', 'Блок сохранён');
     } else {
-      const payload = buildPayload(newType.value);
       await api('/admin/blocks', {
         method: 'POST',
         body: {
@@ -455,20 +494,77 @@ onMounted(refreshBlocks);
               </select>
             </label>
 
+            <label class="field field--toggle">
+              <input v-model="motion" type="checkbox" class="field__checkbox" />
+              <span class="field__label">Анимация блока</span>
+            </label>
+
             <!-- HERO -->
             <template
               v-if="(editing.kind === 'existing' ? editing.block.type : newType) === 'hero'"
             >
-              <ImageUploader
-                label="Фотография обложки"
-                :model-value="heroForm.imageUrl"
-                :uploading="heroImageUploading"
-                @file="uploadHeroImage"
-                @clear="heroForm.imageUrl = ''"
-              />
-              <p class="field__hint">
-                Лучше всего подходит широкое фото. После замены или удаления нажмите «Сохранить».
-              </p>
+              <section class="gallery" aria-label="Фотографии обложки">
+                <p class="field__hint">
+                  Загрузите до {{ MAX_HERO_PHOTOS }} широких фото. Первое станет обложкой, остальные
+                  можно будет листать на сайте.
+                </p>
+                <div v-if="heroPhotos[0]" class="gallery__strip">
+                  <button
+                    v-for="(url, i) in heroPhotos"
+                    :key="i"
+                    type="button"
+                    :aria-label="'Выбрать фото ' + (i + 1)"
+                    :aria-pressed="i === photoIndex"
+                    @click="photoIndex = i"
+                  >
+                    <img :src="url" alt="" />
+                  </button>
+                  <button
+                    v-if="heroPhotos.length < MAX_HERO_PHOTOS"
+                    type="button"
+                    class="gallery__add"
+                    :aria-pressed="photoIndex === heroPhotos.length"
+                    @click="photoIndex = heroPhotos.length"
+                  >
+                    Добавить фото
+                  </button>
+                </div>
+                <ImageUploader
+                  :key="photoIndex"
+                  :label="photoLabel"
+                  :model-value="heroPhotos[photoIndex]"
+                  :uploading="heroImageUploading"
+                  @file="uploadHeroImage"
+                  @clear="removePhoto"
+                >
+                  <template v-if="heroPhotos[photoIndex] && heroPhotos.length > 1">
+                    <button
+                      type="button"
+                      class="btn"
+                      :disabled="photoIndex === 0"
+                      aria-label="Переместить фото влево"
+                      title="Переместить фото влево"
+                      @click="movePhoto(-1)"
+                    >
+                      ←
+                    </button>
+                    <button
+                      type="button"
+                      class="btn"
+                      :disabled="photoIndex === heroPhotos.length - 1"
+                      aria-label="Переместить фото вправо"
+                      title="Переместить фото вправо"
+                      @click="movePhoto(1)"
+                    >
+                      →
+                    </button>
+                  </template>
+                </ImageUploader>
+                <p v-if="!heroPhotos[0] && heroPhotos.length > 1" class="field__hint" role="status">
+                  Сохранение без обложки уберёт все фото из блока. Загрузите новое первое фото,
+                  чтобы оставить остальные.
+                </p>
+              </section>
 
               <div class="row">
                 <label class="field">
@@ -906,6 +1002,53 @@ onMounted(refreshBlocks);
 }
 .drawer fieldset {
   padding: 1.25rem;
+}
+.gallery {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.gallery .field__hint {
+  font-size: 0.875rem;
+}
+.gallery__strip {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.gallery__strip button {
+  width: 74px;
+  min-height: 48px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+}
+.gallery__strip img {
+  width: 100%;
+  height: 48px;
+  object-fit: cover;
+}
+.gallery__strip .gallery__add {
+  width: auto;
+  padding: 0.5rem;
+  border-style: dashed;
+  font-size: 0.875rem;
+}
+.gallery__strip button[aria-pressed='true'] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.gallery__strip button:focus-visible {
+  outline-offset: 3px;
+}
+.gallery :deep(.image-uploader__actions) {
+  flex-wrap: wrap;
+}
+.gallery :deep(.btn) {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem;
 }
 .drawer :deep(.image-uploader__preview) {
   height: 140px;
