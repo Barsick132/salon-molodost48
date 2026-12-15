@@ -13,7 +13,7 @@
  */
 
 import { defineStore } from 'pinia';
-import { ref, watch } from 'vue';
+import { ref } from 'vue';
 import { api } from '@/api/client';
 import {
   DEFAULT_DIKIDI_URL,
@@ -21,6 +21,9 @@ import {
   DEFAULT_BRAND_NAME,
   DEFAULT_BRAND_TAGLINE,
   DEFAULT_ACCENT_COLOR,
+  DEFAULT_PALETTES,
+  resolvePalettes,
+  type ThemePalettes,
   DEFAULT_ADDRESS,
   DEFAULT_WORKING_HOURS,
   DEFAULT_SITE_SETTINGS,
@@ -28,7 +31,6 @@ import {
   type WorkingHours,
   type ServicesSectionDto,
 } from '@molodost/shared';
-import { applyAccentColor } from '@/utils/accent';
 
 export interface SiteContact {
   address: string;
@@ -78,6 +80,7 @@ export interface SiteSettings {
   servicesSection: ServicesSectionDto;
   seo: { title: string; description: string };
   accentColor: string;
+  palettes: ThemePalettes;
   logoUrl: string | null;
   faviconUrl: string | null;
   loaded: boolean;
@@ -122,6 +125,7 @@ const DEFAULTS: SiteSettings = {
   servicesSection: { ...DEFAULT_SITE_SETTINGS.servicesSection },
   seo: { title: '', description: '' },
   accentColor: DEFAULT_ACCENT_COLOR,
+  palettes: DEFAULT_PALETTES,
   logoUrl: null,
   faviconUrl: null,
   loaded: false,
@@ -162,7 +166,7 @@ export const useSiteStore = defineStore('site', () => {
     const request: Promise<void> = api<Omit<SiteSettings, 'loaded'>>('/settings')
       .then((data) => {
         if (pending !== request) return;
-        settings.value = { ...settings.value, ...data, loaded: true };
+        settings.value = { ...settings.value, ...data, palettes: resolvePalettes(data), loaded: true };
         error.value = null;
       })
       .catch((e: unknown) => {
@@ -177,15 +181,6 @@ export const useSiteStore = defineStore('site', () => {
     pending = request;
     return request;
   }
-
-  // Re-apply the accent color if anything in the store mutates it
-  // (e.g. SettingsPage admin saves the new value before the next
-  // /api/settings fetch returns). Without this watch, the live
-  // preview wouldn't update until the next full refetch.
-  watch(
-    () => settings.value.accentColor,
-    (hex) => applyAccentColor(hex),
-  );
 
   return { settings, error, fetch };
 });

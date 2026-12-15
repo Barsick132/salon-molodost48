@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router';
-import { useSiteStore } from '@/stores/site';
 
 const route = useRoute();
 const router = useRouter();
-const site = useSiteStore();
 
 function goHome() {
   router.push('/');
@@ -45,11 +43,12 @@ function goHome() {
   z-index: 0;
 }
 .nf__bg-grid {
+  --grid-line: color-mix(in srgb, var(--accent) 5%, transparent);
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(225, 29, 72, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(225, 29, 72, 0.04) 1px, transparent 1px);
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 50px 50px;
   mask-image: radial-gradient(ellipse 60% 60% at 50% 50%, black, transparent 80%);
 }
@@ -57,7 +56,7 @@ function goHome() {
   position: absolute;
   width: 500px;
   height: 500px;
-  background: radial-gradient(circle, rgba(225, 29, 72, 0.18), transparent 70%);
+  background: radial-gradient(circle, var(--color-accent-glow), transparent 70%);
   top: -150px;
   left: 50%;
   transform: translateX(-50%);
@@ -73,7 +72,7 @@ function goHome() {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: 3rem 2rem;
-  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-lg);
 }
 .nf__code {
   font-family: var(--font-display);
@@ -81,10 +80,7 @@ function goHome() {
   font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1;
-  background: linear-gradient(135deg, #ff4d6d 0%, #e11d48 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--color-link);
   margin-bottom: 1rem;
 }
 h1 {
@@ -111,11 +107,11 @@ code {
   display: inline-flex;
   align-items: center;
   padding: 0.85rem 1.75rem;
-  background: var(--color-accent);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
   font-size: 0.95rem;
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--accent);
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: background 0.15s ease;

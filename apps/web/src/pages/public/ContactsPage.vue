@@ -116,7 +116,7 @@ const routeUrl = computed(() => {
 <style scoped>
 .contact-page {
   padding-block: clamp(2rem, 4vw, 4.5rem) clamp(3rem, 6vw, 6rem);
-  color: #351926;
+  color: var(--color-text-primary);
 }
 h1,
 #route-title {
@@ -142,14 +142,14 @@ h1 {
 }
 .contact-grid--compact .contact-card {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  background: #fbecef;
+  background: var(--color-surface-2);
   border-radius: 1.5rem;
   padding: clamp(1.5rem, 4vw, 3rem);
 }
 .contact-card h2 {
   font: inherit;
   font-size: 0.9375rem;
-  color: #745560;
+  color: var(--color-text-secondary);
   margin: 0 0 0.35rem;
 }
 .contact-card p,
@@ -179,15 +179,16 @@ h1 {
   min-height: 44px;
   color: inherit;
   text-decoration: underline;
-  text-decoration-color: #bf9ba7;
+  text-decoration-color: var(--color-border-strong);
   text-underline-offset: 0.24em;
 }
 .contact-card a:hover {
+  color: var(--color-link);
   text-decoration-color: currentColor;
 }
 .map-wrap {
   border-radius: 1.5rem;
-  background-color: #fbecef;
+  background-color: var(--color-surface-2);
   overflow: hidden;
 }
 .map-wrap iframe {
@@ -201,13 +202,13 @@ dialog {
   width: min(32rem, calc(100% - 2rem));
   margin: auto;
   padding: clamp(1.25rem, 4vw, 2rem);
-  border: none;
+  border: 1px solid var(--color-border);
   border-radius: 1.5rem;
   color: inherit;
-  background: white;
+  background: var(--color-surface-1);
 }
 dialog::backdrop {
-  background: rgb(53 25 38 / 0.45);
+  background: rgb(0 0 0 / 45%);
 }
 #route-title {
   font-size: 2rem;
@@ -223,10 +224,16 @@ label {
 }
 input {
   width: 100%;
-  border: 1px solid #a88794;
+  border: 1px solid var(--color-border-strong);
   border-radius: 0.6rem;
   padding: 0.85rem;
   font: inherit;
+  background: var(--color-bg);
+  color: inherit;
+}
+input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
 }
 .route-actions {
   display: flex;
@@ -239,6 +246,9 @@ input {
   color: inherit;
   min-height: 44px;
   cursor: pointer;
+}
+.route-actions button:hover {
+  color: var(--color-link);
 }
 @media (max-width: 800px) {
   .contact-grid {

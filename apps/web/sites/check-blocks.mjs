@@ -42,7 +42,7 @@ export async function checkBlocks(page) {
   await drawer.getByLabel('Расположение по вертикали').selectOption('top');
   await drawer.getByLabel('Расположение по горизонтали').selectOption('right');
   await drawer.getByLabel('Прокрутка вниз').selectOption({ label: 'Показывать' });
-  await drawer.getByLabel('Светлая подложка').check();
+  await drawer.getByLabel('Усилить подложку').check();
   await drawer.getByLabel('Кнопка 2 · текст').fill('Маршрут');
   await drawer.getByLabel('Кнопка 2 · ссылка').fill('#');
   await button(drawer, 'Сохранить').click();
@@ -71,7 +71,7 @@ export async function checkBlocks(page) {
   await button(hero, 'Изменить').click();
   await expect(drawer.getByLabel('Расположение по вертикали')).toHaveValue('top');
   await expect(drawer.getByLabel('Расположение по горизонтали')).toHaveValue('right');
-  await expect(drawer.getByLabel('Светлая подложка')).toBeChecked();
+  await expect(drawer.getByLabel('Усилить подложку')).toBeChecked();
   await button(drawer, 'Удалить').click();
   await save();
 

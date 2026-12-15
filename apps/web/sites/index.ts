@@ -1,5 +1,6 @@
 import { type Env, handleApi } from './app';
 import { defaultSettings } from './content';
+import { paletteStyles } from '../src/utils/accent';
 import { readSection } from './storage';
 
 type Asset = { body: string; type: string; binary: boolean };
@@ -20,6 +21,7 @@ async function renderDocument(html: string, env: Env) {
   const description = escapeHtml(data.seo.description || data.brand.tagline);
   const favicon = data.faviconUrl ? `<link rel="icon" href="${escapeHtml(data.faviconUrl)}">` : '';
   return html
+    .replace('</head>', () => `<style id="site-palettes">${paletteStyles(data)}</style></head>`)
     .replace(/<title>.*?<\/title>/, () => `<title>${title}</title>`)
     .replace(
       /<meta name="description"[^>]*>/,

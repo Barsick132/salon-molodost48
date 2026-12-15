@@ -78,6 +78,23 @@ assert.equal((await change('site/brand', 'PUT', { accentColor: 'invalid' })).sta
 assert.equal((await change('site/brand', 'PUT', { brandName: 'Тест' })).status, 200);
 assert.equal((await get('/api/settings')).brand.name, 'Тест');
 
+const { palettes } = await get('/api/settings');
+const putPalettes = (value, headers) => change('site/palettes', 'PUT', { palettes: value }, headers);
+const custom = structuredClone(palettes);
+custom.dark.accent = '#fce670';
+custom.light.accent = '#344156';
+assert.equal((await putPalettes(custom, { origin })).status, 401);
+assert.equal((await putPalettes({ light: custom.light })).status, 400);
+assert.equal((await putPalettes({ ...custom, dark: { ...custom.dark, text: custom.dark.background } })).status, 400);
+assert.equal((await putPalettes({ ...custom, light: { ...custom.light, footer: '</style>' } })).status, 400);
+assert.deepEqual((await get('/api/settings')).palettes, palettes);
+assert.equal((await putPalettes(custom)).status, 200);
+assert.deepEqual((await get('/api/admin/site', owner)).palettes, custom);
+const themedHtml = await (await fetchSite('/contacts')).text();
+assert.ok(themedHtml.includes('--color-accent:#fce670'));
+assert.ok(themedHtml.includes('--color-accent:#344156'));
+assert.equal((await putPalettes(palettes)).status, 200);
+
 const { categories } = await get('/api/services');
 assert.equal(categories.length, 4);
 assert.equal(categories.flatMap((c) => c.services).length, 66);

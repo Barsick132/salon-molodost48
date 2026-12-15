@@ -20,10 +20,32 @@ export async function checkSettings(page) {
   await brand.getByLabel('SEO title').fill('Проверка заголовка');
   await brand.getByLabel('SEO description').fill('Описание салона');
   await brand.getByLabel('Слоган').fill('Наш салон');
-  await design.getByLabel('HEX').fill('#344156');
+  const action = (name) => design.getByRole('button', { name, exact: true });
+  const accent = design.getByLabel('Акцент HEX');
+  const background = design.getByLabel('Фон сайта HEX');
+  const lightDefault = await accent.inputValue();
+  await accent.fill('#zzz');
+  await expect(action('Сохранить')).toBeDisabled();
+  await expect(design.getByRole('alert')).toContainText('Светлая тема');
+  await accent.fill('#344156');
+  await expect(design.locator('.sample-action')).toHaveCSS('background-color', 'rgb(52, 65, 86)');
+  await action('Тёмная').click();
+  const darkDefault = await accent.inputValue();
+  const darkBackground = await background.inputValue();
+  await background.fill(await design.getByLabel('Текст HEX').inputValue());
+  await expect(action('Сохранить')).toBeDisabled();
+  await expect(design.getByRole('alert')).toContainText('Тёмная тема');
+  await action('Светлая').click();
+  await expect(accent).toHaveValue('#344156');
+  await expect(action('Сохранить')).toBeDisabled();
+  await action('Тёмная').click();
+  await action('Сбросить палитру').click();
+  await expect(background).toHaveValue(darkBackground);
+  await background.fill('#0a1625');
+  await design.getByLabel('Выбрать цвет — Акцент').fill('#a4dbc9');
+  await expect(accent).toHaveValue('#a4dbc9');
   await save(design);
   await expect(page).toHaveTitle(previousTitle);
-  await expect(page.locator('html')).toHaveCSS('--color-accent', '#344156');
 
   const file = {
     name: 'salon.svg',
@@ -46,6 +68,35 @@ export async function checkSettings(page) {
     'content',
     'Описание салона',
   );
+
+  // Saving the brand must not replace either of the saved palettes.
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  const bookingButton = page.locator('header .site-action');
+  await expect(bookingButton).toHaveCSS('background-color', 'rgb(52, 65, 86)');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(bookingButton).toHaveCSS('background-color', 'rgb(164, 219, 201)');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/admin/settings');
+  await expect(accent).toHaveValue('#344156');
+  await action('Сбросить палитру').click();
+  await save(design);
+  await page.reload();
+  await expect(accent).toHaveValue(lightDefault);
+  await action('Тёмная').click();
+  await expect(accent).toHaveValue('#a4dbc9');
+  await expect(background).toHaveValue('#0a1625');
+  await action('Светлая').click();
+  await accent.fill('#612d44');
+  await save(design);
+  await action('Сбросить обе').click();
+  await save(design);
+  await page.reload();
+  await expect(accent).toHaveValue(lightDefault);
+  await action('Тёмная').click();
+  await expect(accent).toHaveValue(darkDefault);
+  await expect(background).toHaveValue(darkBackground);
+  await expect(action('Сбросить обе')).toBeDisabled();
 
   await contacts.getByLabel('Адрес').fill('Липецк, Тестовая, 7');
   await contacts.getByLabel('Email').fill('test@example.org');

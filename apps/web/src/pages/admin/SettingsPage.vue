@@ -2,13 +2,16 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { mapEmbedUrl, useSiteStore, type SiteSettings } from '@/stores/site';
+import PaletteEditor from '@/components/admin/PaletteEditor.vue';
 import { Btn, Field, Flash, IconBtn, ImageUploader, Radio, Checkbox } from '@/components/ui';
 import {
   DEFAULT_DIKIDI_URL,
   DEFAULT_BOOKING_LABEL,
   DEFAULT_BRAND_NAME,
   DEFAULT_BRAND_TAGLINE,
-  DEFAULT_ACCENT_COLOR,
+  DEFAULT_PALETTES,
+  type ThemePalettes,
+  paletteIssue,
   DEFAULT_WORKING_HOURS,
   DAYS_OF_WEEK,
   formatWorkingHours,
@@ -20,18 +23,8 @@ import {
 const site = useSiteStore();
 const loading = ref(true);
 const loadError = ref(false);
-const accentPresets = [
-  DEFAULT_ACCENT_COLOR,
-  '#A73555',
-  '#97432E',
-  '#6D5633',
-  '#25654E',
-  '#2A6077',
-  '#524F8D',
-  '#60395B',
-];
 const messages = {
-  design: 'Цвет сохранён',
+  palettes: 'Палитры сохранены',
   brand: 'Бренд сохранён',
   contact: 'Контакты сохранены',
   map: 'Настройки карты сохранены',
@@ -41,8 +34,13 @@ type Section = keyof typeof messages;
 const saving = ref<Section | null>(null);
 const message = ref<Partial<Record<Section, { type: 'ok' | 'error'; text: string }>>>({});
 const uploadError = ref<string | null>(null);
-const accentColor = ref<string>(DEFAULT_ACCENT_COLOR);
-const validColor = computed(() => /^#[0-9a-f]{6}$/i.test(accentColor.value));
+const palettes = ref<ThemePalettes>(structuredClone(DEFAULT_PALETTES));
+const paletteError = computed(() => {
+  const light = paletteIssue(palettes.value.light);
+  if (light) return 'Светлая тема. ' + light;
+  const dark = paletteIssue(palettes.value.dark);
+  return dark ? 'Тёмная тема. ' + dark : null;
+});
 
 const brand = ref({
   brandName: String(DEFAULT_BRAND_NAME),
@@ -106,7 +104,7 @@ const cta = ref({
 
 // A success indicator only applies to the values that were submitted.
 for (const [section, form] of Object.entries({
-  design: accentColor,
+  palettes,
   brand,
   contact,
   map: map_,
@@ -140,7 +138,7 @@ async function loadAll() {
       logoUrl: pub.logoUrl || '',
       faviconUrl: pub.faviconUrl || '',
     };
-    accentColor.value = pub.accentColor || DEFAULT_ACCENT_COLOR;
+    palettes.value = pub.palettes;
     const { address, phones, servicesPhone, email, workingHours, socials } = pub.contact;
     contact.value = {
       address,
@@ -179,9 +177,8 @@ async function save(section: Section, body: object) {
   if (saving.value) return;
   saving.value = section;
   delete message.value[section];
-  const path = section === 'design' ? 'brand' : section;
   try {
-    await api('/admin/site/' + path, { method: 'PUT', body });
+    await api('/admin/site/' + section, { method: 'PUT', body });
     await site.fetch(true);
     if (site.error)
       return showError(section, 'Сохранено. Обновите страницу, чтобы загрузить изменения.');
@@ -350,83 +347,27 @@ onMounted(loadAll);
       <Btn @click="loadAll">Повторить</Btn>
     </div>
     <template v-else>
-      <!-- ====== DESIGN ====== -->
-      <section class="card card--accent">
+      <section class="card">
         <header class="card__head">
           <div>
             <h2>Дизайн</h2>
-            <p>Цвет кнопок и акцентов на сайте.</p>
+            <p>
+              По умолчанию тема сайта совпадает с темой устройства. Посетитель может её сменить.
+            </p>
           </div>
           <Btn
             variant="primary"
-            :loading="saving === 'design'"
-            :disabled="!!saving || !validColor"
-            @click="save('design', { accentColor })"
+            :loading="saving === 'palettes'"
+            :disabled="!!saving || !!paletteError"
+            @click="save('palettes', { palettes })"
           >
-            {{ saving === 'design' ? 'Сохраняем…' : 'Сохранить' }}
+            {{ saving === 'palettes' ? 'Сохраняем…' : 'Сохранить' }}
           </Btn>
         </header>
-        <Flash v-if="message.design" :type="message.design.type">{{ message.design.text }}</Flash>
-
-        <div class="accent-picker">
-          <label class="accent-picker__swatch-wrap">
-            <input
-              :value="validColor ? accentColor : DEFAULT_ACCENT_COLOR"
-              @input="accentColor = ($event.target as HTMLInputElement).value"
-              type="color"
-              class="accent-picker__native"
-              aria-label="Выбор акцентного цвета"
-            />
-            <span
-              class="accent-picker__swatch"
-              :style="{ backgroundColor: validColor ? accentColor : undefined }"
-            />
-          </label>
-          <div class="accent-picker__controls">
-            <Field
-              label="HEX"
-              :error="validColor ? undefined : 'Укажите # и шесть цифр или букв A–F'"
-            >
-              <input
-                v-model="accentColor"
-                class="field__input field__input--mono"
-                spellcheck="false"
-                maxlength="7"
-              />
-            </Field>
-            <div class="accent-picker__presets">
-              <button
-                v-for="preset in accentPresets"
-                :key="preset"
-                type="button"
-                class="accent-picker__preset"
-                :style="{ background: preset }"
-                :aria-label="`Пресет ${preset}`"
-                @click="accentColor = preset"
-              />
-            </div>
-          </div>
-          <div class="accent-picker__preview">
-            <span class="field__hint">Где используется</span>
-            <div class="accent-picker__chips">
-              <span
-                class="accent-chip accent-chip--bg"
-                :style="{ backgroundColor: validColor ? accentColor : undefined }"
-                >Кнопка</span
-              >
-              <span class="accent-chip accent-chip--text" :style="{ color: accentColor }"
-                >Ссылка</span
-              >
-              <span class="accent-chip accent-chip--border" :style="{ borderColor: accentColor }"
-                >Граница</span
-              >
-              <span
-                class="accent-chip accent-chip--dot"
-                :style="{ backgroundColor: validColor ? accentColor : undefined }"
-              />
-            </div>
-          </div>
-        </div>
+        <Flash v-if="message.palettes" :type="message.palettes.type">
+          {{ message.palettes.text }}
+        </Flash>
+        <PaletteEditor v-model="palettes" :disabled="saving === 'palettes'" :error="paletteError" />
       </section>
 
       <!-- ====== BRAND ====== -->
@@ -823,7 +764,7 @@ onMounted(loadAll);
  * apps/web/src/styles/admin.css and are loaded once globally.
  *
  * This <style> block keeps only what's page-specific to
- * SettingsPage: accent picker, grids, phones/socials rows,
+ * SettingsPage: grids, phones/socials rows,
  * map preview, visibility toggles, and hours table.
  */
 
@@ -853,130 +794,6 @@ onMounted(loadAll);
   font-size: 0.875rem;
   color: var(--color-text-secondary);
   width: 100%;
-}
-
-/* ===== Accent colour picker (Дизайн card) =====
-   The native <input type="color"> is visually tiny and ugly on every
-   browser, so we hide it and overlay a big swatch button that proxies
-   clicks to it. The HEX input + preset chips give precise control
-   without making people hand-type a 6-digit hex. */
-.card--accent {
-  border-top: 2px solid var(--color-accent);
-}
-
-.accent-picker {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1.5rem;
-  align-items: start;
-}
-.accent-picker__swatch-wrap {
-  position: relative;
-  width: 96px;
-  height: 96px;
-  border-radius: var(--radius-md, 8px);
-  overflow: hidden;
-  cursor: pointer;
-  box-shadow: var(--shadow-sm);
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease;
-}
-.accent-picker__swatch-wrap:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-md);
-}
-.accent-picker__swatch {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-}
-/* Native picker is invisible but receives clicks via the wrap. */
-.accent-picker__native {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  border: 0;
-  padding: 0;
-}
-
-.accent-picker__controls {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-}
-
-.accent-picker__presets {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
-  gap: 0.4rem;
-}
-.accent-picker__preset {
-  width: 100%;
-  min-height: 44px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  cursor: pointer;
-  transition:
-    transform 0.12s ease,
-    border-color 0.12s ease;
-  padding: 0;
-}
-.accent-picker__preset:hover {
-  transform: scale(1.08);
-  border-color: rgba(255, 255, 255, 0.4);
-}
-
-.accent-picker__preview {
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-}
-.accent-picker__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-.accent-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.4rem 0.7rem;
-  font-size: 0.78rem;
-  border-radius: 6px;
-  font-weight: 600;
-}
-.accent-chip--bg {
-  color: #fff;
-}
-.accent-chip--text {
-  background: var(--color-surface-2, #1f1f1f);
-  border: 1px solid var(--color-border, #2a2a2a);
-}
-.accent-chip--border {
-  background: transparent;
-  color: var(--color-text-primary, #fff);
-  border: 2px solid;
-}
-.accent-chip--dot {
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  border-radius: 50%;
-}
-
-@media (max-width: 800px) {
-  .accent-picker {
-    grid-template-columns: 1fr;
-  }
-  .accent-picker__swatch-wrap {
-    width: 72px;
-    height: 72px;
-  }
 }
 
 .grid {
