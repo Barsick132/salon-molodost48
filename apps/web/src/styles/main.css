@@ -8,6 +8,7 @@
 /* Fonts */
 @import '@fontsource-variable/manrope';
 @import '@fontsource-variable/cormorant-garamond';
+@import '@fontsource-variable/cormorant-garamond/wght-italic.css';
 @import '@fontsource-variable/oswald';
 @import './tokens.css';
 
@@ -80,6 +81,12 @@ h6 {
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.2;
+}
+
+.site-wordmark {
+  font: italic 580 clamp(2.1rem, 2.6vw, 2.5rem) / 1.05 var(--font-brand);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 
 /* ── Layout utilities ── */

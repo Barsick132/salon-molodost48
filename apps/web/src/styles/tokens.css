@@ -23,9 +23,9 @@
   --color-warning: #8e470c;
   --color-danger: #b11834;
   --font-base: 'Manrope Variable', system-ui, sans-serif;
-  --display: 'Cormorant Garamond Variable', Georgia, serif;
+  --font-brand: 'Cormorant Garamond Variable', Georgia, serif;
+  --display: var(--font-brand);
   --font-display: var(--display);
-  --font-brand: var(--display);
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-base: 1rem;

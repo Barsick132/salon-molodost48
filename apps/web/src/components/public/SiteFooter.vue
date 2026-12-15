@@ -30,7 +30,7 @@ const socials = computed(() => {
     <div class="container">
       <div class="footer-grid">
         <div class="footer-brand">
-          <h3>
+          <h3 class="site-wordmark">
             <RouterLink to="/" class="footer-wordmark">
               <span
                 v-if="site.settings.logoUrl === '/images/mark.svg'"
@@ -115,9 +115,6 @@ const socials = computed(() => {
   max-width: min(100%, 20rem);
 }
 .footer-brand h3 {
-  font: 500 clamp(2rem, 3vw, 2.8rem)/1.06 var(--display);
-  text-transform: uppercase;
-  letter-spacing: -0.035em;
   margin-bottom: 1rem;
 }
 .footer-wordmark {
@@ -128,8 +125,8 @@ const socials = computed(() => {
 }
 .footer-wordmark img,
 .footer-mark {
-  width: 1.05em;
-  height: 1.05em;
+  width: 1.2em;
+  height: 1.2em;
   object-fit: contain;
   flex: none;
 }
