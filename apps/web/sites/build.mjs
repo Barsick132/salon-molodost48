@@ -7,7 +7,14 @@ const web = fileURLToPath(new URL('../', import.meta.url));
 const root = resolve(web, '../..');
 const output = resolve(root, 'dist');
 const client = resolve(web, 'dist');
-const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
+const types = {
+  '.html': 'text/html',
+  '.css': 'text/css',
+  '.js': 'text/javascript',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+};
 
 await build({
   root: web,
@@ -21,7 +28,9 @@ for (const entry of await readdir(client, { recursive: true, withFileTypes: true
   const path = resolve(entry.parentPath, entry.name);
   const type = types[extname(path)];
   if (!type) throw new Error('Add support for this Vite asset before publishing: ' + entry.name);
-  files[path.slice(client.length).replaceAll('\\', '/')] = { type, body: await readFile(path, 'utf8') };
+  const binary = type === 'image/webp' || type === 'font/woff2';
+  const body = await readFile(path, binary ? 'base64' : 'utf8');
+  files[path.slice(client.length).replaceAll('\\', '/')] = { type, body, binary };
 }
 if (!files['/index.html']) throw new Error('Missing SPA entry');
 await rm(output, { recursive: true, force: true });

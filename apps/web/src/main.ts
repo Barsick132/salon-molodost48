@@ -1,43 +1,47 @@
-import { createApp } from 'vue';
+import { createApp, watchEffect } from 'vue';
 import { createPinia } from 'pinia';
 import App from './App.vue';
 import { router } from './router';
+import { useSiteStore } from './stores/site';
+import { applyAccentColor } from './utils/accent';
 import './styles/main.css';
 import './styles/admin.css';
 
 const app = createApp(App);
-// Pinia MUST be installed before any `useStore()` call — otherwise
-// the store factory can't find an active Pinia and the resulting
-// store has no `_s` (internal state) slot, which throws
-// `Cannot read properties of undefined (reading '_s')` from the
-// first ref access (this was the bug behind the black screen).
 app.use(createPinia());
 app.use(router);
-app.mount('#app');
 
-// Apply the saved accent color AFTER `createPinia()` so the store
-// has an active hookup. We do it post-mount on purpose: the first
-// paint already shows the hard-coded rose from tokens.css; once the
-// store's `applyAccentColor()` watcher fires, the variable gets
-// overwritten with the operator's chosen colour. Skipping the first
-// rose flash would mean racing the bundle parse against the CSS
-// load, which isn't worth a flicker-prevention hack.
-import { applyAccentColor } from './utils/accent';
-import { useSiteStore } from './stores/site';
 const site = useSiteStore();
 applyAccentColor(site.settings.accentColor);
+void site.fetch();
 
-site.fetch().then(() => {
-  // Apply dynamic favicon once the public site settings load. Until then the
-  // static /favicon.svg in index.html stays in place — no broken tab icon.
-  const url = site.settings.faviconUrl;
-  if (!url) return;
-  let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
-  if (!link) {
-    link = document.createElement('link');
-    link.rel = 'icon';
-    document.head.appendChild(link);
+// The initial HTML is server-rendered. Keep the open tab in sync with
+// edits too, including the case where the owner removes the icon.
+watchEffect(() => {
+  const { loaded, seo, brand, faviconUrl } = site.settings;
+  if (!loaded || site.error) return;
+
+  document.title = seo.title || brand.name;
+  let description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+  if (!description) {
+    description = document.createElement('meta');
+    description.name = 'description';
+    document.head.appendChild(description);
   }
-  link.type = url.endsWith('.svg') ? 'image/svg+xml' : 'image/png';
-  link.href = url;
+  description.content = seo.description || brand.tagline;
+
+  let icon = document.querySelector<HTMLLinkElement>('link[rel~="icon"]');
+  if (!faviconUrl) {
+    icon?.remove();
+    return;
+  }
+  if (!icon) {
+    icon = document.createElement('link');
+    icon.rel = 'icon';
+    document.head.appendChild(icon);
+  }
+  icon.removeAttribute('type');
+  if (icon.getAttribute('href') !== faviconUrl) icon.href = faviconUrl;
 });
+
+app.mount('#app');

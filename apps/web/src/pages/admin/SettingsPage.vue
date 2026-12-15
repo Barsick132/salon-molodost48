@@ -1,19 +1,7 @@
 <script setup lang="ts">
-/**
- * Admin SettingsPage — manages SiteSettings.
- *
- * Sections:
- *   • Brand       — name, tagline, SEO, accent color, **logo upload**, **favicon upload**
- *   • Contact     — short/long address, phones, email, hours, socials
- *   • Map         — provider (Yandex by default), coords, custom iframe, custom marker URL, zoom
- *   • Visibility  — page and section toggles (services, masters, contacts …)
- *
- * Each section saves independently via PUT /admin/site/{section}.
- */
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { api, ApiError } from '@/api/client';
-import { useSiteStore } from '@/stores/site';
-import { useDialog } from '@/composables/useDialog';
+import { mapEmbedUrl, useSiteStore, type SiteSettings } from '@/stores/site';
 import { Btn, Field, Flash, IconBtn, ImageUploader, Radio, Checkbox } from '@/components/ui';
 import {
   DEFAULT_DIKIDI_URL,
@@ -21,58 +9,46 @@ import {
   DEFAULT_BRAND_NAME,
   DEFAULT_BRAND_TAGLINE,
   DEFAULT_ACCENT_COLOR,
-  DEFAULT_ADDRESS,
   DEFAULT_WORKING_HOURS,
   DAYS_OF_WEEK,
   formatWorkingHours,
   makeDefaultWeekly,
-  type WorkingHours,
-  type DaySchedule,
+  WorkingHours,
+  ContactDto,
 } from '@molodost/shared';
 
-// Mirror shared site state into this form so callers (e.g. a save
-// handler) can keep the Pinia store in sync with what was just PUT.
-// The store's own watcher applies any new accent color to <html>.
 const site = useSiteStore();
-const dialog = useDialog();
-
-// Accent colour presets for the picker UI. Each one is balanced for
-// the dark theme (saturation + lightness picked together) so nothing
-// looks washed out or harsh on the surface. The default #E11D48
-// (rose-600) is the current brand colour and is always present.
-const ACCENT_PRESETS = [
-  '#E11D48', // rose-600, current default
-  '#DC2626', // red-600, pure fire
-  '#F59E0B', // amber-500, warm gold
-  '#10B981', // emerald-500, fresh green
-  '#0EA5E9', // sky-500, cool blue
-  '#8B5CF6', // violet-500, mystical purple
-  '#EC4899', // pink-500, flirty pink
-  '#F97316', // orange-500, citrus pop
-] as const;
-
-type Section = 'contact' | 'map' | 'brand' | 'cta';
-const saving = ref<Record<Section, boolean>>({
-  contact: false,
-  map: false,
-  brand: false,
-  cta: false,
-});
-const message = ref<Record<Section, { type: 'ok' | 'error'; text: string } | null>>({
-  contact: null,
-  map: null,
-  brand: null,
-  cta: null,
-});
+const loading = ref(true);
+const loadError = ref(false);
+const accentPresets = [
+  DEFAULT_ACCENT_COLOR,
+  '#A73555',
+  '#97432E',
+  '#6D5633',
+  '#25654E',
+  '#2A6077',
+  '#524F8D',
+  '#60395B',
+];
+const messages = {
+  design: 'Цвет сохранён',
+  brand: 'Бренд сохранён',
+  contact: 'Контакты сохранены',
+  map: 'Настройки карты сохранены',
+  cta: 'Кнопка «Записаться онлайн» обновлена',
+};
+type Section = keyof typeof messages;
+const saving = ref<Section | null>(null);
+const message = ref<Partial<Record<Section, { type: 'ok' | 'error'; text: string }>>>({});
 const uploadError = ref<string | null>(null);
+const accentColor = ref<string>(DEFAULT_ACCENT_COLOR);
+const validColor = computed(() => /^#[0-9a-f]{6}$/i.test(accentColor.value));
 
-// Brand
 const brand = ref({
-  brandName: DEFAULT_BRAND_NAME,
-  brandTagline: DEFAULT_BRAND_TAGLINE,
+  brandName: String(DEFAULT_BRAND_NAME),
+  brandTagline: String(DEFAULT_BRAND_TAGLINE),
   seoTitle: '',
   seoDescription: '',
-  accentColor: DEFAULT_ACCENT_COLOR,
   logoUrl: '',
   faviconUrl: '',
 });
@@ -86,256 +62,210 @@ async function uploadImage(field: 'logo' | 'favicon', file: File) {
   try {
     const fd = new FormData();
     fd.append('file', file);
-    const res = await fetch('/api/admin/media', {
-      method: 'POST',
-      body: fd,
-      credentials: 'include',
-    });
-    if (!res.ok) {
-      const t = await res.text();
-      throw new Error(t || `${res.status}`);
-    }
-    const data = (await res.json()) as { url: string };
+    const data = await api<{ url: string }>('/admin/media', { method: 'POST', body: fd });
     if (field === 'logo') brand.value.logoUrl = data.url;
     else brand.value.faviconUrl = data.url;
   } catch (e) {
-    uploadError.value = e instanceof Error ? e.message : 'upload failed';
+    uploadError.value = e instanceof ApiError ? e.message : 'Не удалось загрузить изображение';
   } finally {
     if (field === 'logo') logoUploading.value = false;
     else faviconUploading.value = false;
   }
 }
 
-function pickFile(field: 'logo' | 'favicon') {
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = 'image/png,image/jpeg,image/webp,image/svg+xml';
-  input.onchange = () => {
-    const f = input.files?.[0];
-    if (f) uploadImage(field, f);
-  };
-  input.click();
-}
-
-async function clearImage(field: 'logo' | 'favicon') {
-  if (field === 'logo') brand.value.logoUrl = '';
-  else brand.value.faviconUrl = '';
-}
-
-// Contact — single `address` field. The DB schema (ContactDto in
-// @molodost/shared) and the public projection both expose a single
-// string; no need for a separate short/long pair any more. The
-// `servicesPhone` is the phone shown in the bottom CTA of the public
-// Services page; the value must match an entry in `phones` exactly.
 const contact = ref({
   address: '',
   phones: [''],
-  // Index of the phone that's selected as the booking phone. -1 means
-  // none / fall back to the first phone. Stored as an index for cheap
-  // UI updates; we resolve it to the actual phone string at save time.
   servicesPhoneIndex: -1,
   email: '',
-  // Structured working hours. The admin form picks either `daily`
-  // (one time for every day) or `weekly` (7 per-day entries with
-  // optional isClosed flag). See @molodost/shared → working-hours.
   workingHours: structuredClone(DEFAULT_WORKING_HOURS) as WorkingHours,
-  socials: { vk: '', telegram: '', whatsapp: '', instagram: '' } as Record<string, string>,
+  socials: [] as { name: string; url: string }[],
 });
 
-// Map: only three things matter — provider (yandex / custom / hidden),
-// iframeUrl (only when provider = "custom"), zoom. No more
-// coords / custom marker / route start hint.
 const map_ = ref({
   provider: 'yandex' as 'yandex' | 'custom' | 'hidden',
   iframeUrl: '',
   zoom: 15,
 });
+const mapPreviewSrc = computed(() =>
+  mapEmbedUrl(
+    { ...map_.value, hidden: false },
+    site.settings.brand.name,
+    site.settings.contact.address,
+  ),
+);
 
-// Visibility for the Services module (page / nav / home section) lives
-// in the admin Services page now — see pages/admin/ServicesPage.vue.
-// (It was here in an earlier revision; moving it next to the data it
-// controls makes more sense for the editor.)
-
-// CTA — single source of truth for the "Записаться онлайн" button.
-// Visibility toggles one per surface that renders the button:
-// toolbar (site header), hero (home banner), cta-strip block
-// ("Готовы записаться" on the home page), footer (site footer).
 const cta = ref({
-  ctaLabel: DEFAULT_BOOKING_LABEL,
-  ctaUrl: DEFAULT_DIKIDI_URL,
+  ctaLabel: String(DEFAULT_BOOKING_LABEL),
+  ctaUrl: String(DEFAULT_DIKIDI_URL),
   ctaShowInToolbar: true,
   ctaShowInHero: true,
   ctaShowInCtaStripBlock: true,
   ctaShowInFooter: true,
 });
 
-const accentPresets = ACCENT_PRESETS;
-
-// Map preview iframe src. Yandex has a free map-widget generator that
-// takes a query string. When provider = "yandex" we point the iframe
-// at the brand name + address (comma-separated) so Yandex can match
-// the POI directly when the brand is a known place on Yandex Maps.
-// Falls back to address only when the brand name is empty.
-// provider = "custom" → use the user-supplied iframe URL. Hidden →
-// no iframe.
-const mapPreviewSrc = computed(() => {
-  const m = map_.value;
-  if (m.provider === 'hidden') return '';
-  if (m.provider === 'custom') return m.iframeUrl || '';
-  const address = contact.value.address?.trim() ?? '';
-  const brandName = brand.value.brandName?.trim() ?? '';
-  const query = [brandName, address].filter(Boolean).join(', ');
-  const q = encodeURIComponent(query);
-  const z = m.zoom ?? 15;
-  return `https://yandex.ru/map-widget/v1/?text=${q}&z=${z}`;
-});
+// A success indicator only applies to the values that were submitted.
+for (const [section, form] of Object.entries({
+  design: accentColor,
+  brand,
+  contact,
+  map: map_,
+  cta,
+})) {
+  watch(
+    form,
+    () => {
+      delete message.value[section as Section];
+    },
+    { deep: true },
+  );
+}
 
 async function loadAll() {
-  const pub = await api<any>('/settings');
-  brand.value.brandName = pub.brand.name;
-  brand.value.brandTagline = pub.brand.tagline;
-  brand.value.seoTitle = pub.seo.title || '';
-  brand.value.seoDescription = pub.seo.description || '';
-  brand.value.accentColor = pub.accentColor || DEFAULT_ACCENT_COLOR;
-  brand.value.logoUrl = pub.logoUrl || '';
-  brand.value.faviconUrl = pub.faviconUrl || '';
-
-  // API exposes a single `address` field (see settings.public.ts → safe()).
-  // The form uses a single input — both the map iframe and the contacts
-  // card share the same string.
-  contact.value.address = pub.contact.address || '';
-  const loadedPhones = pub.contact.phones?.length ? pub.contact.phones : [''];
-  contact.value.phones = loadedPhones;
-  // Resolve servicesPhoneIndex: the API returns the chosen phone string,
-  // not its index — match it back to the loaded phones array.
-  const servicesPhoneStr = pub.contact.servicesPhone || '';
-  contact.value.servicesPhoneIndex = servicesPhoneStr ? loadedPhones.indexOf(servicesPhoneStr) : -1;
-  contact.value.email = pub.contact.email || '';
-  // The API may have omitted workingHours during the first paint
-  // before the admin saved it once; fall back to the historical
-  // "daily 10:00-20:00" default in that case.
-  contact.value.workingHours =
-    (pub.contact.workingHours as WorkingHours | undefined) ??
-    structuredClone(DEFAULT_WORKING_HOURS);
-  if (pub.contact.socials && Object.keys(pub.contact.socials).length) {
-    contact.value.socials = {
-      vk: '',
-      telegram: '',
-      whatsapp: '',
-      instagram: '',
-      ...pub.contact.socials,
+  loading.value = true;
+  loadError.value = false;
+  try {
+    await site.fetch(true);
+    if (site.error) {
+      loadError.value = true;
+      return;
+    }
+    // A draft must not mutate public data before the owner clicks Save.
+    const pub: SiteSettings = JSON.parse(JSON.stringify(site.settings));
+    brand.value = {
+      brandName: pub.brand.name,
+      brandTagline: pub.brand.tagline,
+      seoTitle: pub.seo.title || '',
+      seoDescription: pub.seo.description || '',
+      logoUrl: pub.logoUrl || '',
+      faviconUrl: pub.faviconUrl || '',
     };
-  }
-
-  map_.value.provider = pub.map.provider || 'yandex';
-  map_.value.iframeUrl = pub.map.iframeUrl || '';
-  map_.value.zoom = pub.map.zoom || 15;
-
-  if (pub.cta) {
-    cta.value.ctaLabel = pub.cta.label || DEFAULT_BOOKING_LABEL;
-    cta.value.ctaUrl = pub.cta.url || DEFAULT_DIKIDI_URL;
-    cta.value.ctaShowInToolbar = pub.cta.showInToolbar !== false;
-    cta.value.ctaShowInHero = pub.cta.showInHero !== false;
-    cta.value.ctaShowInCtaStripBlock = pub.cta.showInCtaStripBlock !== false;
-    cta.value.ctaShowInFooter = pub.cta.showInFooter !== false;
-  }
-}
-
-function setMsg(s: Section, type: 'ok' | 'error', text: string) {
-  message.value[s] = { type, text };
-  setTimeout(() => {
-    if (message.value[s]?.text === text) message.value[s] = null;
-  }, 5000);
-}
-
-async function saveBrand() {
-  saving.value.brand = true;
-  try {
-    await api('/admin/site/brand', { method: 'PUT', body: brand.value });
-    await site.fetch(true);
-    setMsg('brand', 'ok', 'Бренд сохранён');
-  } catch (e) {
-    setMsg('brand', 'error', e instanceof ApiError ? e.message : 'Не удалось');
-  } finally {
-    saving.value.brand = false;
-  }
-}
-
-async function saveContact() {
-  saving.value.contact = true;
-  try {
-    const cleanedPhones = contact.value.phones.map((p) => p.trim()).filter(Boolean);
-    // Resolve the selected servicesPhone string. If the saved index is
-    // out of bounds (e.g. admin just deleted that row) we fall back to
-    // the first cleaned phone; if no phones remain we send empty.
-    const idx = contact.value.servicesPhoneIndex;
-    const servicesPhone =
-      idx >= 0 && idx < cleanedPhones.length ? cleanedPhones[idx]! : (cleanedPhones[0] ?? '');
-    const body: Record<string, unknown> = {
-      address: contact.value.address?.trim() || '',
-      phones: cleanedPhones,
-      servicesPhone,
-      email: contact.value.email,
-      workingHours: contact.value.workingHours,
-      socials: Object.fromEntries(
-        Object.entries(contact.value.socials).filter(([, v]) => v.trim()),
-      ),
+    accentColor.value = pub.accentColor || DEFAULT_ACCENT_COLOR;
+    const { address, phones, servicesPhone, email, workingHours, socials } = pub.contact;
+    contact.value = {
+      address,
+      phones: phones.length ? phones : [''],
+      servicesPhoneIndex: phones.indexOf(servicesPhone),
+      email,
+      workingHours:
+        typeof workingHours === 'object' ? workingHours : structuredClone(DEFAULT_WORKING_HOURS),
+      socials: Object.entries(socials).map(([name, url]) => ({ name, url })),
     };
-    await api('/admin/site/contact', { method: 'PUT', body });
-    await site.fetch(true);
-    setMsg('contact', 'ok', 'Контакты сохранены');
-  } catch (e) {
-    setMsg('contact', 'error', e instanceof ApiError ? e.message : 'Не удалось');
-  } finally {
-    saving.value.contact = false;
-  }
-}
-
-async function saveMap() {
-  saving.value.map = true;
-  try {
-    const body: Record<string, unknown> = {
-      provider: map_.value.provider,
-      iframeUrl: map_.value.iframeUrl,
-      zoom: map_.value.zoom,
+    map_.value = {
+      provider: pub.map.hidden ? 'hidden' : pub.map.provider,
+      iframeUrl: pub.map.iframeUrl || '',
+      zoom: pub.map.zoom,
     };
-    await api('/admin/site/map', { method: 'PUT', body });
-    await site.fetch(true);
-    setMsg('map', 'ok', 'Настройки карты сохранены');
-  } catch (e) {
-    setMsg('map', 'error', e instanceof ApiError ? e.message : 'Не удалось');
+    cta.value = {
+      ctaLabel: pub.cta.label,
+      ctaUrl: pub.cta.url,
+      ctaShowInToolbar: pub.cta.showInToolbar,
+      ctaShowInHero: pub.cta.showInHero,
+      ctaShowInCtaStripBlock: pub.cta.showInCtaStripBlock,
+      ctaShowInFooter: pub.cta.showInFooter,
+    };
+  } catch {
+    loadError.value = true;
   } finally {
-    saving.value.map = false;
+    loading.value = false;
   }
 }
 
-async function saveCta() {
-  saving.value.cta = true;
+function showError(section: Section, text: string) {
+  message.value[section] = { type: 'error', text };
+}
+
+async function save(section: Section, body: object) {
+  if (saving.value) return;
+  saving.value = section;
+  delete message.value[section];
+  const path = section === 'design' ? 'brand' : section;
   try {
-    await api('/admin/site/cta', { method: 'PUT', body: cta.value });
+    await api('/admin/site/' + path, { method: 'PUT', body });
     await site.fetch(true);
-    setMsg('cta', 'ok', 'Кнопка «Записаться онлайн» обновлена');
+    if (site.error)
+      return showError(section, 'Сохранено. Обновите страницу, чтобы загрузить изменения.');
+    message.value[section] = { type: 'ok', text: messages[section] };
   } catch (e) {
-    setMsg('cta', 'error', e instanceof ApiError ? e.message : 'Не удалось');
+    showError(
+      section,
+      e instanceof ApiError ? e.message : 'Не удалось сохранить. Проверьте соединение.',
+    );
   } finally {
-    saving.value.cta = false;
+    saving.value = null;
   }
 }
 
-function addPhone() {
-  contact.value.phones.push('');
+function saveBrand() {
+  if (!brand.value.brandName.trim()) return showError('brand', 'Введите название салона');
+  return save('brand', brand.value);
 }
+
+function saveContact() {
+  const { address, phones, servicesPhoneIndex, email, workingHours, socials } = contact.value;
+  if (!address.trim()) return showError('contact', 'Укажите адрес салона');
+  if (!WorkingHours.safeParse(workingHours).success) {
+    return showError(
+      'contact',
+      'Укажите часы каждого рабочего дня. Закрытие должно быть позже открытия.',
+    );
+  }
+  const cleaned = phones.map((phone) => phone.trim()).filter(Boolean);
+  const selected = phones[servicesPhoneIndex]?.trim();
+  const links: Record<string, string> = Object.create(null);
+  const seen = new Set<string>();
+  for (const item of socials) {
+    const name = item.name.trim();
+    const url = item.url.trim();
+    if (!name && !url) continue;
+    if (!name || name === '__proto__' || !/^https:\/\//i.test(url)) {
+      return showError('contact', 'Укажите название и ссылку с https:// для каждой соцсети.');
+    }
+    if (seen.has(name.toLowerCase())) return showError('contact', 'Название соцсети повторяется.');
+    seen.add(name.toLowerCase());
+    links[name] = url;
+  }
+  const body = ContactDto.safeParse({
+    address: address.trim(),
+    phones: cleaned,
+    servicesPhone: selected || cleaned[0] || '',
+    email: email.trim(),
+    workingHours,
+    socials: links,
+  });
+  if (!body.success) {
+    const field = body.error.issues[0]?.path[0];
+    return showError(
+      'contact',
+      field === 'phones'
+        ? 'Проверьте номера телефонов.'
+        : field === 'email'
+          ? 'Проверьте адрес электронной почты.'
+          : 'Проверьте ссылки на соцсети.',
+    );
+  }
+  return save('contact', body.data);
+}
+
+function saveMap() {
+  const { provider, iframeUrl, zoom } = map_.value;
+  if (provider === 'custom') {
+    if (!mapPreviewSrc.value) return showError('map', 'Введите HTTPS-ссылку на карту.');
+    return save('map', { provider, iframeUrl: iframeUrl.trim() });
+  }
+  if (provider === 'hidden') return save('map', { provider });
+  if (!Number.isInteger(zoom) || zoom < 1 || zoom > 21) {
+    return showError('map', 'Выберите целый масштаб от 1 до 21.');
+  }
+  return save('map', { provider, zoom });
+}
+
 function removePhone(i: number) {
-  contact.value.phones.splice(i, 1);
-  if (!contact.value.phones.length) contact.value.phones.push('');
-  // If the deleted phone was the booking phone, drop the selection so
-  // saveContact falls back to the first phone instead of sending a
-  // stale string that's no longer in the list.
-  if (contact.value.servicesPhoneIndex === i) {
-    contact.value.servicesPhoneIndex = -1;
-  } else if (contact.value.servicesPhoneIndex > i) {
-    contact.value.servicesPhoneIndex -= 1;
-  }
+  const form = contact.value;
+  form.phones.splice(i, 1);
+  if (!form.phones.length) form.phones.push('');
+  if (form.servicesPhoneIndex === i) form.servicesPhoneIndex = -1;
+  else if (form.servicesPhoneIndex > i) form.servicesPhoneIndex--;
 }
 
 /** Switch between 'daily' and 'weekly' in the form. */
@@ -404,24 +334,6 @@ function applyBulk() {
   }
 }
 
-function addSocial() {
-  // Inline dialog with a free-text input. We use confirm() with a
-  // placeholder in the message and read the answer back from the
-  // user via a sibling modal — but to keep the UX simple, fall back
-  // to a prompt dialog implemented via window.prompt here. The
-  // rest of the admin uses the styled dialog for non-input flows.
-  const key = window.prompt('Название сети (vk, telegram, whatsapp, instagram, …):')?.toLowerCase();
-  if (!key) return;
-  if (contact.value.socials[key]) {
-    void dialog.alert({ title: 'Уже добавлено', message: `Сеть «${key}» уже есть в списке.` });
-    return;
-  }
-  contact.value.socials[key] = '';
-}
-function removeSocial(key: string) {
-  delete contact.value.socials[key];
-}
-
 onMounted(loadAll);
 </script>
 
@@ -429,398 +341,478 @@ onMounted(loadAll);
   <div class="admin-settings">
     <header class="page-head">
       <h1>Настройки сайта</h1>
-      <p class="page-sub">
-        Бренд, контакты, карта. Видимость раздела «Услуги» — в админке модуля «Услуги и цены».
-      </p>
+      <p class="page-sub">Сохраняйте изменения отдельно в каждом разделе.</p>
     </header>
 
-    <!-- ====== DESIGN ====== -->
-    <section class="card card--accent">
-      <header class="card__head">
-        <div>
-          <h2>Дизайн</h2>
-          <p>Акцентный цвет — определяет кнопки, ссылки, hover-состояния и hero accent.</p>
-        </div>
-        <Btn variant="primary" :loading="saving.brand" @click="saveBrand">
-          {{ saving.brand ? 'Сохраняем…' : 'Сохранить' }}
-        </Btn>
-      </header>
-      <Flash v-if="message.brand" :type="message.brand.type">{{ message.brand.text }}</Flash>
+    <p v-if="loading" role="status">Загружаем настройки…</p>
+    <div v-else-if="loadError" role="alert">
+      Не удалось загрузить настройки.
+      <Btn @click="loadAll">Повторить</Btn>
+    </div>
+    <template v-else>
+      <!-- ====== DESIGN ====== -->
+      <section class="card card--accent">
+        <header class="card__head">
+          <div>
+            <h2>Дизайн</h2>
+            <p>Цвет кнопок и акцентов на сайте.</p>
+          </div>
+          <Btn
+            variant="primary"
+            :loading="saving === 'design'"
+            :disabled="!!saving || !validColor"
+            @click="save('design', { accentColor })"
+          >
+            {{ saving === 'design' ? 'Сохраняем…' : 'Сохранить' }}
+          </Btn>
+        </header>
+        <Flash v-if="message.design" :type="message.design.type">{{ message.design.text }}</Flash>
 
-      <div class="accent-picker">
-        <label class="accent-picker__swatch-wrap">
-          <input
-            v-model="brand.accentColor"
-            type="color"
-            class="accent-picker__native"
-            aria-label="Выбор акцентного цвета"
-          />
-          <span class="accent-picker__swatch" :style="{ background: brand.accentColor }" />
-        </label>
-        <div class="accent-picker__controls">
-          <Field label="HEX">
+        <div class="accent-picker">
+          <label class="accent-picker__swatch-wrap">
             <input
-              v-model="brand.accentColor"
-              class="field__input field__input--mono"
-              spellcheck="false"
-              maxlength="7"
+              :value="validColor ? accentColor : DEFAULT_ACCENT_COLOR"
+              @input="accentColor = ($event.target as HTMLInputElement).value"
+              type="color"
+              class="accent-picker__native"
+              aria-label="Выбор акцентного цвета"
+            />
+            <span
+              class="accent-picker__swatch"
+              :style="{ backgroundColor: validColor ? accentColor : undefined }"
+            />
+          </label>
+          <div class="accent-picker__controls">
+            <Field
+              label="HEX"
+              :error="validColor ? undefined : 'Укажите # и шесть цифр или букв A–F'"
+            >
+              <input
+                v-model="accentColor"
+                class="field__input field__input--mono"
+                spellcheck="false"
+                maxlength="7"
+              />
+            </Field>
+            <div class="accent-picker__presets">
+              <button
+                v-for="preset in accentPresets"
+                :key="preset"
+                type="button"
+                class="accent-picker__preset"
+                :style="{ background: preset }"
+                :aria-label="`Пресет ${preset}`"
+                @click="accentColor = preset"
+              />
+            </div>
+          </div>
+          <div class="accent-picker__preview">
+            <span class="field__hint">Где используется</span>
+            <div class="accent-picker__chips">
+              <span
+                class="accent-chip accent-chip--bg"
+                :style="{ backgroundColor: validColor ? accentColor : undefined }"
+                >Кнопка</span
+              >
+              <span class="accent-chip accent-chip--text" :style="{ color: accentColor }"
+                >Ссылка</span
+              >
+              <span class="accent-chip accent-chip--border" :style="{ borderColor: accentColor }"
+                >Граница</span
+              >
+              <span
+                class="accent-chip accent-chip--dot"
+                :style="{ backgroundColor: validColor ? accentColor : undefined }"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====== BRAND ====== -->
+      <section class="card">
+        <header class="card__head">
+          <div>
+            <h2>Бренд</h2>
+            <p>Название, слоган, логотип, SEO</p>
+          </div>
+          <Btn
+            variant="primary"
+            :loading="saving === 'brand'"
+            :disabled="!!saving || logoUploading || faviconUploading"
+            @click="saveBrand"
+          >
+            {{ saving === 'brand' ? 'Сохраняем…' : 'Сохранить' }}
+          </Btn>
+        </header>
+        <Flash v-if="message.brand" :type="message.brand.type">{{ message.brand.text }}</Flash>
+
+        <!-- Logo + Favicon uploaders -->
+        <div class="grid grid--two">
+          <ImageUploader
+            label="Логотип"
+            :model-value="brand.logoUrl"
+            :uploading="logoUploading"
+            empty-text="Логотип не загружен"
+            @file="uploadImage('logo', $event)"
+            @clear="brand.logoUrl = ''"
+          />
+          <ImageUploader
+            label="Иконка вкладки (favicon)"
+            :model-value="brand.faviconUrl"
+            :uploading="faviconUploading"
+            square
+            empty-text="Иконка не загружена"
+            @file="uploadImage('favicon', $event)"
+            @clear="brand.faviconUrl = ''"
+          />
+        </div>
+        <Flash v-if="uploadError" type="error">{{ uploadError }}</Flash>
+
+        <div class="grid">
+          <Field label="Название">
+            <input v-model.trim="brand.brandName" maxlength="120" class="field__input" />
+          </Field>
+          <Field label="Слоган">
+            <input v-model.trim="brand.brandTagline" maxlength="300" class="field__input" />
+          </Field>
+          <Field label="SEO title">
+            <input v-model.trim="brand.seoTitle" maxlength="300" class="field__input" />
+          </Field>
+          <Field label="SEO description" class="field--full">
+            <textarea
+              v-model.trim="brand.seoDescription"
+              maxlength="1000"
+              class="field__input"
+              rows="2"
             />
           </Field>
-          <div class="accent-picker__presets">
-            <button
-              v-for="preset in accentPresets"
-              :key="preset"
-              type="button"
-              class="accent-picker__preset"
-              :style="{ background: preset }"
-              :aria-label="`Пресет ${preset}`"
-              @click="brand.accentColor = preset"
+        </div>
+      </section>
+
+      <!-- ====== CONTACT ====== -->
+      <section class="card">
+        <header class="card__head">
+          <div>
+            <h2>Контакты</h2>
+            <p>Адрес, телефоны, email, часы работы, соцсети</p>
+          </div>
+          <Btn
+            variant="primary"
+            :loading="saving === 'contact'"
+            :disabled="!!saving"
+            @click="saveContact"
+          >
+            {{ saving === 'contact' ? 'Сохраняем…' : 'Сохранить' }}
+          </Btn>
+        </header>
+        <Flash v-if="message.contact" :type="message.contact.type">{{
+          message.contact.text
+        }}</Flash>
+
+        <div class="grid">
+          <Field label="Адрес">
+            <input v-model.trim="contact.address" maxlength="300" class="field__input" />
+          </Field>
+          <Field label="Email">
+            <input v-model.trim="contact.email" maxlength="160" type="email" class="field__input" />
+          </Field>
+
+          <div class="field field--full">
+            <span class="field__label">Телефоны</span>
+            <div class="phones">
+              <div v-for="(p, i) in contact.phones" :key="i" class="phones__row">
+                <input
+                  v-model="contact.phones[i]"
+                  :aria-label="`Телефон ${i + 1}`"
+                  maxlength="40"
+                  type="tel"
+                  class="field__input"
+                />
+                <label class="phones__booking" :title="'Показывать в блоке «Услуги»'">
+                  <input
+                    type="radio"
+                    name="servicesPhone"
+                    :checked="contact.servicesPhoneIndex === i"
+                    @change="contact.servicesPhoneIndex = i"
+                  />
+                  <span>Для записи на услуги</span>
+                </label>
+                <IconBtn danger aria-label="Удалить телефон" @click="removePhone(i)">✕</IconBtn>
+              </div>
+              <button
+                type="button"
+                class="link-btn"
+                v-if="contact.phones.length < 10"
+                @click="contact.phones.push('')"
+              >
+                + телефон
+              </button>
+              <span class="field__hint">
+                На странице услуг показывается выбранный номер. По умолчанию используется первый.
+              </span>
+            </div>
+          </div>
+
+          <div class="field field--full">
+            <span class="field__label">Часы работы</span>
+
+            <!-- Mode picker: daily ↔ weekly. Radio uses the shared UI
+               primitive so the look matches the rest of the admin. -->
+            <div class="hours-mode">
+              <Radio
+                v-model="hoursMode"
+                name="hoursMode"
+                value="daily"
+                label="Ежедневно одинаково"
+              />
+              <Radio v-model="hoursMode" name="hoursMode" value="weekly" label="По дням недели" />
+            </div>
+
+            <!-- DAILY block -->
+            <div v-if="contact.workingHours.mode === 'daily'" class="hours-block">
+              <div class="hours-block__times">
+                <Field label="Открытие">
+                  <input
+                    type="time"
+                    class="field__input"
+                    :value="contact.workingHours.daily.start"
+                    @input="setDaily('start', ($event.target as HTMLInputElement).value)"
+                  />
+                </Field>
+                <Field label="Закрытие">
+                  <input
+                    type="time"
+                    class="field__input"
+                    :value="contact.workingHours.daily.end"
+                    @input="setDaily('end', ($event.target as HTMLInputElement).value)"
+                  />
+                </Field>
+              </div>
+            </div>
+
+            <!-- WEEKLY block -->
+            <div v-else class="hours-block">
+              <div class="hours-week">
+                <div
+                  v-for="(day, i) in (
+                    contact.workingHours as Extract<WorkingHours, { mode: 'weekly' }>
+                  ).weekly"
+                  :key="day.day"
+                  class="hours-week__row"
+                >
+                  <span class="hours-week__day">{{ DAYS_OF_WEEK[i] }}</span>
+                  <Checkbox
+                    :model-value="day.isClosed"
+                    @update:model-value="(v: boolean) => setDayClosed(i, v)"
+                    label="выходной"
+                  />
+                  <div class="hours-week__times">
+                    <Field label="Открытие">
+                      <input
+                        type="time"
+                        class="field__input"
+                        :value="day.start"
+                        :disabled="day.isClosed"
+                        @input="setDayTime(i, 'start', ($event.target as HTMLInputElement).value)"
+                      />
+                    </Field>
+                    <Field label="Закрытие">
+                      <input
+                        type="time"
+                        class="field__input"
+                        :value="day.end"
+                        :disabled="day.isClosed"
+                        @input="setDayTime(i, 'end', ($event.target as HTMLInputElement).value)"
+                      />
+                    </Field>
+                  </div>
+                </div>
+              </div>
+              <!-- Mass-edit shortcut: "apply same hours to every day".
+                 Fills weekly from the current daily pair if we're in
+                 weekly mode; otherwise ignored. -->
+              <div class="hours-bulk">
+                <span class="hours-bulk__label">Применить ко всем рабочим дням</span>
+                <input
+                  type="time"
+                  class="field__input hours-bulk__time"
+                  aria-label="Открытие в рабочие дни"
+                  :value="bulkStart"
+                  @input="bulkStart = ($event.target as HTMLInputElement).value"
+                />
+                <span class="hours-bulk__sep">–</span>
+                <input
+                  type="time"
+                  class="field__input hours-bulk__time"
+                  aria-label="Закрытие в рабочие дни"
+                  :value="bulkEnd"
+                  @input="bulkEnd = ($event.target as HTMLInputElement).value"
+                />
+                <Btn
+                  variant="primary"
+                  size="sm"
+                  :disabled="!bulkStart || !bulkEnd || bulkEnd <= bulkStart"
+                  @click="applyBulk"
+                  >Применить</Btn
+                >
+              </div>
+            </div>
+
+            <span class="field__hint">
+              <strong>Предпросмотр:</strong> {{ formatWorkingHours(contact.workingHours) }}
+            </span>
+          </div>
+
+          <div class="field field--full">
+            <span class="field__label">Соцсети</span>
+            <div class="socials-list">
+              <div v-for="(social, i) in contact.socials" :key="i" class="socials-list__row">
+                <Field label="Название сети">
+                  <input class="field__input" v-model.trim="social.name" maxlength="40" />
+                </Field>
+                <Field label="Ссылка на профиль">
+                  <input
+                    class="field__input"
+                    type="url"
+                    v-model.trim="social.url"
+                    placeholder="https://"
+                  />
+                </Field>
+                <IconBtn
+                  danger
+                  :aria-label="`Удалить сеть ${social.name}`"
+                  @click="contact.socials.splice(i, 1)"
+                  >✕</IconBtn
+                >
+              </div>
+              <button
+                type="button"
+                class="link-btn"
+                @click="contact.socials.push({ name: '', url: '' })"
+              >
+                Добавить соцсеть
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====== MAP ====== -->
+      <section class="card">
+        <header class="card__head">
+          <div>
+            <h2>Карта</h2>
+            <p>
+              Яндекс Карты используют сохранённый адрес. Можно указать другую карту или скрыть её.
+            </p>
+          </div>
+          <Btn variant="primary" :loading="saving === 'map'" :disabled="!!saving" @click="saveMap">
+            {{ saving === 'map' ? 'Сохраняем…' : 'Сохранить' }}
+          </Btn>
+        </header>
+        <Flash v-if="message.map" :type="message.map.type">{{ message.map.text }}</Flash>
+
+        <div class="grid">
+          <Field label="Провайдер">
+            <select v-model="map_.provider" class="field__input">
+              <option value="yandex">Яндекс Карты по адресу</option>
+              <option value="custom">Своя карта</option>
+              <option value="hidden">Скрыть карту</option>
+            </select>
+          </Field>
+          <Field v-if="map_.provider === 'yandex'" label="Масштаб">
+            <input v-model.number="map_.zoom" type="number" min="1" max="21" class="field__input" />
+          </Field>
+
+          <Field
+            v-if="map_.provider === 'custom'"
+            label="URL iframe (любой провайдер)"
+            class="field--full"
+            hint="Вставьте полный src из встраивания любого картографического сервиса."
+          >
+            <input
+              v-model.trim="map_.iframeUrl"
+              maxlength="2000"
+              class="field__input"
+              placeholder="https://"
+            />
+          </Field>
+
+          <div v-if="mapPreviewSrc" class="map-preview field--full">
+            <p class="map-preview__caption">Предпросмотр</p>
+            <iframe
+              :src="mapPreviewSrc"
+              title="Предпросмотр карты"
+              loading="lazy"
+              referrerpolicy="no-referrer"
             />
           </div>
         </div>
-        <div class="accent-picker__preview">
-          <span class="field__hint">Где используется</span>
-          <div class="accent-picker__chips">
-            <span class="accent-chip accent-chip--bg" :style="{ background: brand.accentColor }"
-              >Кнопка</span
-            >
-            <span class="accent-chip accent-chip--text" :style="{ color: brand.accentColor }"
-              >Ссылка / hover</span
-            >
-            <span
-              class="accent-chip accent-chip--border"
-              :style="{ borderColor: brand.accentColor }"
-              >Граница</span
-            >
-            <span class="accent-chip accent-chip--dot" :style="{ background: brand.accentColor }" />
+      </section>
+
+      <!-- ====== CTA ====== -->
+      <section class="card">
+        <header class="card__head">
+          <div>
+            <h2>Кнопка «Записаться онлайн»</h2>
+            <p>Задайте ссылку и выберите, где показывать кнопку записи.</p>
+          </div>
+          <Btn
+            variant="primary"
+            :loading="saving === 'cta'"
+            :disabled="!!saving"
+            @click="save('cta', cta)"
+          >
+            {{ saving === 'cta' ? 'Сохраняем…' : 'Сохранить' }}
+          </Btn>
+        </header>
+        <Flash v-if="message.cta" :type="message.cta.type">{{ message.cta.text }}</Flash>
+
+        <div class="grid">
+          <Field label="Текст кнопки">
+            <input
+              v-model.trim="cta.ctaLabel"
+              maxlength="60"
+              class="field__input"
+              :placeholder="DEFAULT_BOOKING_LABEL"
+            />
+          </Field>
+          <Field
+            label="Ссылка (URL)"
+            class="field--full"
+            hint="Для онлайн-записи укажите HTTPS-ссылку. Для звонка используйте tel:+7…"
+          >
+            <input
+              v-model.trim="cta.ctaUrl"
+              maxlength="500"
+              class="field__input"
+              placeholder="https://"
+            />
+          </Field>
+
+          <div class="cta-toggles">
+            <strong class="cta-toggles__heading">Где показывать кнопку</strong>
+            <label class="check">
+              <input type="checkbox" v-model="cta.ctaShowInToolbar" />
+              <span>В шапке сайта</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" v-model="cta.ctaShowInHero" />
+              <span>На обложке</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" v-model="cta.ctaShowInCtaStripBlock" />
+              <span>В блоке записи</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" v-model="cta.ctaShowInFooter" />
+              <span>Внизу страницы</span>
+            </label>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- ====== BRAND ====== -->
-    <section class="card">
-      <header class="card__head">
-        <div>
-          <h2>Бренд</h2>
-          <p>Название, слоган, логотип, SEO</p>
-        </div>
-        <Btn variant="primary" :loading="saving.brand" @click="saveBrand">
-          {{ saving.brand ? 'Сохраняем…' : 'Сохранить' }}
-        </Btn>
-      </header>
-      <Flash v-if="message.brand" :type="message.brand.type">{{ message.brand.text }}</Flash>
-
-      <!-- Logo + Favicon uploaders -->
-      <div class="grid grid--two">
-        <ImageUploader
-          label="Логотип"
-          :model-value="brand.logoUrl"
-          :uploading="logoUploading"
-          empty-text="Логотип не загружен"
-          @pick="pickFile('logo')"
-          @clear="clearImage('logo')"
-        />
-        <ImageUploader
-          label="Иконка вкладки (favicon)"
-          :model-value="brand.faviconUrl"
-          :uploading="faviconUploading"
-          square
-          empty-text="—"
-          @pick="pickFile('favicon')"
-          @clear="clearImage('favicon')"
-        />
-      </div>
-      <Flash v-if="uploadError" type="error">{{ uploadError }}</Flash>
-
-      <div class="grid">
-        <Field label="Название">
-          <input v-model="brand.brandName" class="field__input" />
-        </Field>
-        <Field label="Слоган">
-          <input v-model="brand.brandTagline" class="field__input" />
-        </Field>
-        <Field label="SEO title">
-          <input v-model="brand.seoTitle" class="field__input" />
-        </Field>
-        <Field label="SEO description" class="field--full">
-          <textarea v-model="brand.seoDescription" class="field__input" rows="2" />
-        </Field>
-      </div>
-    </section>
-
-    <!-- ====== CONTACT ====== -->
-    <section class="card">
-      <header class="card__head">
-        <div>
-          <h2>Контакты</h2>
-          <p>Адрес, телефоны, email, часы работы, соцсети</p>
-        </div>
-        <Btn variant="primary" :loading="saving.contact" @click="saveContact">
-          {{ saving.contact ? 'Сохраняем…' : 'Сохранить' }}
-        </Btn>
-      </header>
-      <Flash v-if="message.contact" :type="message.contact.type">{{ message.contact.text }}</Flash>
-
-      <div class="grid">
-        <Field label="Адрес">
-          <input
-            v-model="contact.address"
-            class="field__input"
-            :placeholder="DEFAULT_ADDRESS"
-            hint="Этот же адрес подставляется в Яндекс.Карты вместе с названием салона."
-          />
-        </Field>
-        <Field label="Email">
-          <input v-model="contact.email" type="email" class="field__input" />
-        </Field>
-
-        <div class="field">
-          <span class="field__label">Телефоны</span>
-          <div class="phones">
-            <div v-for="(p, i) in contact.phones" :key="i" class="phones__row">
-              <input v-model="contact.phones[i]" class="field__input" placeholder="8 (4742) ..." />
-              <label class="phones__booking" :title="'Показывать в блоке «Услуги»'">
-                <input
-                  type="radio"
-                  name="servicesPhone"
-                  :checked="contact.servicesPhoneIndex === i"
-                  @change="contact.servicesPhoneIndex = i"
-                />
-                <span>Для записи на услуги</span>
-              </label>
-              <IconBtn danger aria-label="Удалить телефон" @click="removePhone(i)">✕</IconBtn>
-            </div>
-            <button type="button" class="link-btn" @click="addPhone">+ телефон</button>
-            <span class="field__hint">
-              Этот телефон показывается в нижней кнопке модуля «Услуги» («Не нашли подходящую
-              услугу?»). Если ничего не выбрано — берётся первый номер сверху.
-            </span>
-          </div>
-        </div>
-
-        <div class="field field--full">
-          <span class="field__label">Часы работы</span>
-
-          <!-- Mode picker: daily ↔ weekly. Radio uses the shared UI
-               primitive so the look matches the rest of the admin. -->
-          <div class="hours-mode">
-            <Radio v-model="hoursMode" value="daily" label="Ежедневно одинаково" />
-            <Radio v-model="hoursMode" value="weekly" label="По дням недели" />
-          </div>
-
-          <!-- DAILY block -->
-          <div v-if="contact.workingHours.mode === 'daily'" class="hours-block">
-            <div class="hours-block__times">
-              <Field label="Открытие">
-                <input
-                  type="time"
-                  class="field__input"
-                  :value="contact.workingHours.daily.start"
-                  @input="setDaily('start', ($event.target as HTMLInputElement).value)"
-                />
-              </Field>
-              <Field label="Закрытие">
-                <input
-                  type="time"
-                  class="field__input"
-                  :value="contact.workingHours.daily.end"
-                  @input="setDaily('end', ($event.target as HTMLInputElement).value)"
-                />
-              </Field>
-            </div>
-          </div>
-
-          <!-- WEEKLY block -->
-          <div v-else class="hours-block">
-            <div class="hours-week">
-              <div
-                v-for="(day, i) in (
-                  contact.workingHours as Extract<WorkingHours, { mode: 'weekly' }>
-                ).weekly"
-                :key="day.day"
-                class="hours-week__row"
-              >
-                <span class="hours-week__day">{{ DAYS_OF_WEEK[i] }}</span>
-                <Checkbox
-                  :model-value="day.isClosed"
-                  @update:model-value="(v: boolean) => setDayClosed(i, v)"
-                  label="выходной"
-                />
-                <div class="hours-week__times">
-                  <Field label="Открытие">
-                    <input
-                      type="time"
-                      class="field__input"
-                      :value="day.start"
-                      :disabled="day.isClosed"
-                      @input="setDayTime(i, 'start', ($event.target as HTMLInputElement).value)"
-                    />
-                  </Field>
-                  <Field label="Закрытие">
-                    <input
-                      type="time"
-                      class="field__input"
-                      :value="day.end"
-                      :disabled="day.isClosed"
-                      @input="setDayTime(i, 'end', ($event.target as HTMLInputElement).value)"
-                    />
-                  </Field>
-                </div>
-              </div>
-            </div>
-            <!-- Mass-edit shortcut: "apply same hours to every day".
-                 Fills weekly from the current daily pair if we're in
-                 weekly mode; otherwise ignored. -->
-            <div class="hours-bulk">
-              <span class="hours-bulk__label">Применить ко всем дням:</span>
-              <input
-                type="time"
-                class="field__input hours-bulk__time"
-                :value="bulkStart"
-                @input="bulkStart = ($event.target as HTMLInputElement).value"
-              />
-              <span class="hours-bulk__sep">–</span>
-              <input
-                type="time"
-                class="field__input hours-bulk__time"
-                :value="bulkEnd"
-                @input="bulkEnd = ($event.target as HTMLInputElement).value"
-              />
-              <Btn variant="primary" size="sm" @click="applyBulk">Применить</Btn>
-            </div>
-          </div>
-
-          <span class="field__hint">
-            <strong>Предпросмотр:</strong> {{ formatWorkingHours(contact.workingHours) }}
-          </span>
-        </div>
-
-        <div class="field field--full">
-          <span class="field__label">Соцсети</span>
-          <div class="socials-list">
-            <div v-for="(url, key) in contact.socials" :key="key" class="socials-list__row">
-              <span class="socials-list__label">{{ key }}</span>
-              <input
-                v-model="contact.socials[key]"
-                class="field__input"
-                :placeholder="`https://${key}.com/...`"
-              />
-              <IconBtn danger :aria-label="`Удалить ${key}`" @click="removeSocial(String(key))"
-                >✕</IconBtn
-              >
-            </div>
-            <button type="button" class="link-btn" @click="addSocial">+ сеть</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ====== MAP ====== -->
-    <section class="card">
-      <header class="card__head">
-        <div>
-          <h2>Карта</h2>
-          <p>
-            Яндекс.Карты бесплатно, генерируются по адресу автоматически. Можно скрыть или вставить
-            свой iframe.
-          </p>
-        </div>
-        <Btn variant="primary" :loading="saving.map" @click="saveMap">
-          {{ saving.map ? 'Сохраняем…' : 'Сохранить' }}
-        </Btn>
-      </header>
-      <Flash v-if="message.map" :type="message.map.type">{{ message.map.text }}</Flash>
-
-      <div class="grid">
-        <Field label="Провайдер">
-          <select v-model="map_.provider" class="field__input">
-            <option value="yandex">Яндекс.Карты (по адресу, бесплатно)</option>
-            <option value="custom">Кастомный iframe</option>
-            <option value="hidden">Скрыть карту</option>
-          </select>
-        </Field>
-        <Field v-if="map_.provider !== 'hidden'" label="Масштаб">
-          <input v-model.number="map_.zoom" type="number" min="1" max="21" class="field__input" />
-        </Field>
-
-        <Field
-          v-if="map_.provider === 'custom'"
-          label="URL iframe (любой провайдер)"
-          class="field--full"
-          hint="Вставьте полный src из встраивания любого картографического сервиса."
-        >
-          <input
-            v-model="map_.iframeUrl"
-            class="field__input"
-            placeholder="https://yandex.ru/map-widget/v1/?text=г.%20Липецк&z=15"
-          />
-        </Field>
-
-        <div v-if="mapPreviewSrc" class="map-preview" style="grid-column: 1 / -1">
-          <p class="map-preview__caption">Предпросмотр</p>
-          <iframe :src="mapPreviewSrc" loading="lazy" />
-        </div>
-      </div>
-    </section>
-
-    <!-- ====== VISIBILITY ======
-         Moved to the admin Services page (pages/admin/ServicesPage.vue)
-         where the data it controls lives. The card used to live here;
-         it's intentionally absent now. -->
-
-    <!-- ====== CTA ====== -->
-    <section class="card">
-      <header class="card__head">
-        <div>
-          <h2>Кнопка «Записаться онлайн»</h2>
-          <p>
-            Один источник для тулбара и блока «Готовы записаться». Везде одинаковый текст и ссылка.
-          </p>
-        </div>
-        <Btn variant="primary" :loading="saving.cta" @click="saveCta">
-          {{ saving.cta ? 'Сохраняем…' : 'Сохранить' }}
-        </Btn>
-      </header>
-      <Flash v-if="message.cta" :type="message.cta.type">{{ message.cta.text }}</Flash>
-
-      <div class="grid">
-        <Field label="Текст кнопки">
-          <input v-model="cta.ctaLabel" class="field__input" :placeholder="DEFAULT_BOOKING_LABEL" />
-        </Field>
-        <Field
-          label="Ссылка (URL)"
-          class="field--full"
-          hint="Куда ведёт кнопка: запись через Dikidi, WhatsApp, прямой телефон — что угодно."
-        >
-          <input
-            v-model="cta.ctaUrl"
-            class="field__input"
-            placeholder="https://dikidi.ru/#widget=..."
-          />
-        </Field>
-
-        <div class="cta-toggles">
-          <strong class="cta-toggles__heading">Показывать на:</strong>
-          <label class="check">
-            <input type="checkbox" v-model="cta.ctaShowInToolbar" />
-            <span>Тулбар (вверху страницы)</span>
-          </label>
-          <label class="check">
-            <input type="checkbox" v-model="cta.ctaShowInHero" />
-            <span>Баннерный блок (главная)</span>
-          </label>
-          <label class="check">
-            <input type="checkbox" v-model="cta.ctaShowInCtaStripBlock" />
-            <span>Блок «Готовы записаться» (главная)</span>
-          </label>
-          <label class="check">
-            <input type="checkbox" v-model="cta.ctaShowInFooter" />
-            <span>Футер (внизу страницы)</span>
-          </label>
-        </div>
-      </div>
-    </section>
+      </section>
+    </template>
   </div>
 </template>
 
@@ -839,7 +831,8 @@ onMounted(loadAll);
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  max-width: 880px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 /* Field wrapper modifiers: spans the full grid row. */
@@ -851,13 +844,13 @@ onMounted(loadAll);
 .cta-toggles {
   grid-column: 1 / -1;
   display: flex;
-  gap: 1.5rem;
+  gap: 0.5rem 1.5rem;
   flex-wrap: wrap;
   align-items: center;
   padding: 0.5rem 0;
 }
 .cta-toggles__heading {
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   color: var(--color-text-secondary);
   width: 100%;
 }
@@ -873,7 +866,7 @@ onMounted(loadAll);
 
 .accent-picker {
   display: grid;
-  grid-template-columns: auto 1fr 1fr;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.5rem;
   align-items: start;
 }
@@ -884,14 +877,14 @@ onMounted(loadAll);
   border-radius: var(--radius-md, 8px);
   overflow: hidden;
   cursor: pointer;
-  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-sm);
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease;
 }
 .accent-picker__swatch-wrap:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-md);
 }
 .accent-picker__swatch {
   display: block;
@@ -919,13 +912,13 @@ onMounted(loadAll);
 
 .accent-picker__presets {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
   gap: 0.4rem;
 }
 .accent-picker__preset {
   width: 100%;
-  aspect-ratio: 1;
-  border-radius: 6px;
+  min-height: 44px;
+  border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   cursor: pointer;
   transition:
@@ -984,14 +977,11 @@ onMounted(loadAll);
     width: 72px;
     height: 72px;
   }
-  .accent-picker__presets {
-    grid-template-columns: repeat(8, 1fr);
-  }
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 1rem;
   /* Horizontal + vertical padding all inherited from
      .card > :not(.card__head) so this grid sits at the same rhythm
@@ -1018,8 +1008,15 @@ onMounted(loadAll);
   align-items: center;
   flex-wrap: wrap;
 }
+.field,
+.field__input {
+  min-width: 0;
+}
+.socials-list__row {
+  align-items: flex-end;
+}
 .phones__row .field__input,
-.socials-list__row .field__input {
+.socials-list__row .field {
   flex: 1 1 180px;
   min-width: 0;
 }
@@ -1030,13 +1027,13 @@ onMounted(loadAll);
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   color: var(--color-text-secondary);
   cursor: pointer;
   padding: 0.25rem 0.5rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-border);
-  white-space: nowrap;
+  min-height: 44px;
   user-select: none;
 }
 .phones__booking:hover {
@@ -1117,7 +1114,7 @@ onMounted(loadAll);
     text-align: left;
   }
   .hours-week__times {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
   }
 }
 .hours-bulk {
@@ -1136,7 +1133,7 @@ onMounted(loadAll);
   flex: 1 1 100%;
 }
 .hours-bulk__time {
-  max-width: 110px;
+  max-width: 140px;
   padding: 0.4rem 0.5rem;
   font-size: 0.85rem;
 }
@@ -1144,54 +1141,20 @@ onMounted(loadAll);
   color: var(--color-text-muted);
   padding-bottom: 0.4rem;
 }
-.socials-list__label {
-  font-size: 0.8rem;
-  color: var(--color-text-muted);
-  text-transform: capitalize;
-  min-width: 90px;
-}
-
-.hours-table {
-  display: grid;
-  grid-template-columns: 60px 1fr 1fr 80px;
-  gap: 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: 0.6rem 0.75rem;
-  background: var(--color-surface-2);
-}
-.hours-table__head {
-  display: contents;
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
-  font-weight: 600;
-}
-.hours-table__head > span {
-  padding: 0 0.4rem 0.4rem;
-  border-bottom: 1px solid var(--color-border);
-}
-.hours-table__row {
-  display: contents;
-}
-.hours-table__row > .hours-table__day {
-  padding: 0.4rem 0.4rem 0;
-  font-weight: 600;
-  font-size: 0.9rem;
-}
-.hours-table__row .field__input {
-  padding: 0.35rem 0.5rem;
-  font-size: 0.85rem;
-}
 .check {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   padding-top: 0.4rem;
 }
+.cta-toggles .check {
+  cursor: pointer;
+  min-height: 44px;
+}
 .check input {
+  width: 18px;
+  height: 18px;
   accent-color: var(--color-accent);
 }
 
@@ -1218,44 +1181,12 @@ onMounted(loadAll);
   border: none;
 }
 
-.vis-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 0.4rem;
-  padding: 1.25rem 1.5rem 1.5rem;
-}
-.toggle-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
-  background: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-.toggle-row:hover {
-  border-color: var(--color-accent);
-}
-.toggle-row input {
-  accent-color: var(--color-accent);
-  width: 18px;
-  height: 18px;
-}
-
 @media (max-width: 700px) {
   .grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .grid--two {
-    grid-template-columns: 1fr;
-  }
-  .hours-table {
-    grid-template-columns: 50px 1fr 1fr 60px;
-    gap: 0.35rem;
-    font-size: 0.85rem;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

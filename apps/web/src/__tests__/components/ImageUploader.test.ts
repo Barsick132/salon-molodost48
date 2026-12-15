@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import ImageUploader from '../../components/ui/ImageUploader.vue';
 
@@ -39,13 +39,30 @@ describe('web/components/ui/ImageUploader', () => {
     const buttons = w.findAll('button');
     expect(buttons[0].text()).toBe('Загрузка…');
     expect((buttons[0].element as HTMLButtonElement).disabled).toBe(true);
+    expect((buttons[1].element as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('emits `pick` when the upload button is clicked', async () => {
+  it('opens a picker and sends the chosen file to the form', async () => {
     const w = mount(ImageUploader);
-    const uploadBtn = w.findAll('button')[0];
-    await uploadBtn.trigger('click');
-    expect(w.emitted('pick')).toHaveLength(1);
+    const picker = w.get('input[type=file]');
+    const open = vi.spyOn(picker.element as HTMLInputElement, 'click');
+    await w.get('button').trigger('click');
+    expect(open).toHaveBeenCalledOnce();
+    const file = new File(['svg'], 'mark.svg', { type: 'image/svg+xml' });
+    Object.defineProperty(picker.element, 'files', { value: [file] });
+    await picker.trigger('change');
+    expect(w.emitted('file')).toEqual([[file]]);
+    expect(picker.attributes('accept')).toContain('image/svg+xml');
+  });
+
+  it('rejects unsupported formats and does not upload them', async () => {
+    const w = mount(ImageUploader, { props: { accept: 'image/jpeg' } });
+    const picker = w.get('input[type=file]');
+    const file = new File(['x'], 'x.txt', { type: 'text/plain' });
+    Object.defineProperty(picker.element, 'files', { value: [file] });
+    await picker.trigger('change');
+    expect(w.emitted('file')).toBeUndefined();
+    expect(w.get('[role=alert]').text()).toContain('формат');
   });
 
   it('emits `clear` when the remove button is clicked', async () => {

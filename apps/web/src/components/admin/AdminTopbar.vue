@@ -31,7 +31,7 @@ const auth = useAuthStore();
         />
       </svg>
     </button>
-    <div v-else class="brand-mini">Молодость</div>
+    <a class="brand-mini" href="/" target="_blank" rel="noopener">Открыть сайт</a>
     <div class="grow" />
     <div class="user">
       <span class="user__email">{{ auth.user?.email }}</span>
@@ -55,10 +55,11 @@ const auth = useAuthStore();
   z-index: 50;
 }
 .brand-mini {
-  font-size: 1rem;
-  font-weight: 700;
+  font-size: .95rem;
+  font-weight: 600; text-decoration:underline; text-underline-offset:3px;
   padding-left: 0.25rem;
 }
+.burger { width:44px; height:44px; display:grid; place-items:center; }
 .grow {
   flex: 1;
 }
@@ -81,7 +82,7 @@ const auth = useAuthStore();
   border: 1px solid var(--color-border);
   color: var(--color-text-secondary);
   font-size: 0.825rem;
-  padding: 0.35rem 0.7rem;
+  padding: 0.55rem 0.85rem;
   border-radius: var(--radius-sm);
   cursor: pointer;
   flex-shrink: 0;

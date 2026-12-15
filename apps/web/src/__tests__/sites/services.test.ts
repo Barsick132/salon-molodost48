@@ -18,7 +18,10 @@ describe('Sites catalogue', () => {
     const items = data.flatMap((c) => c.services);
     expect(new Set(items.map((s) => s.id)).size).toBe(66);
     expect(items[0]).toMatchObject({
-      name: 'Стрижка', priceFrom: 2000, priceTo: 2000, durationMinutes: 60,
+      name: 'Стрижка',
+      priceFrom: 2000,
+      priceTo: 2000,
+      durationMinutes: 60,
     });
     data[0]!.services.length = 0;
     expect(defaultCategories()[0]!.services).toHaveLength(30);
@@ -82,10 +85,37 @@ describe('Sites catalogue', () => {
     expect(() => call(cats + '/' + category.id, 'PATCH', { slug: data[1]!.slug })).toThrow('Slug');
     const path = admin + '/' + service.id;
     expect(() => call(path, 'PATCH', { priceFrom: -10 })).toThrow();
+    expect(() => call(path, 'PATCH', { priceTo: 150 })).toThrow('Цена');
+    expect(() => call(path, 'PATCH', { name: '  ' })).toThrow();
+    expect(() => call(cats + '/' + category.id, 'PATCH', { imageUrl: 'javascript:x' })).toThrow();
+    expect(() =>
+      call(cats, 'POST', { name: 'A', slug: 'a', imageUrl: '//bad.test/x.png' }),
+    ).toThrow();
     expect(() => call(path, 'PATCH', { categoryId: 'missing' })).toThrow('Категория');
     expect(() => call(admin, 'POST', { categoryId: 'missing', name: 'x' })).toThrow('Категория');
     expect(() => call(admin + '/missing', 'DELETE')).toThrow('Услуга');
     expect(data).toEqual(defaultCategories());
+  });
+
+  it('publishes editable category photos and hides categories without visible services', () => {
+    const data = defaultCategories();
+    const call = routes(data);
+    expect(data.map((item) => item.imageUrl)).toEqual(
+      ['women', 'men', 'nails', 'eyes'].map((name) => '/images/' + name + '.webp'),
+    );
+    call(cats, 'POST', { name: 'Новая', slug: 'new', imageUrl: '/images/eyes.webp' });
+    const category = data[4]!;
+    expect((call(catalogue) as { categories: Category[] }).categories).toHaveLength(4);
+    call(admin, 'POST', { name: 'Первая', categoryId: category.id });
+    call(admin, 'POST', { name: 'Вторая', categoryId: category.id });
+    const imageUrl = '/media/810d91c1-a37d-4e30-a295-67c9d11b5afc.jpg';
+    call(cats + '/' + category.id, 'PATCH', { slug: 'salon', icon: 'A', imageUrl });
+    const result = () => (call(catalogue + '/salon') as { category: Category }).category;
+    expect(result()).toMatchObject({ imageUrl, icon: 'A', services: [{ order: 0 }, { order: 1 }] });
+    call(cats + '/' + category.id, 'PATCH', { imageUrl: '' });
+    expect(result().imageUrl).toBe('');
+    for (const item of category.services) call(admin + '/' + item.id, 'PATCH', { isActive: false });
+    expect(result).toThrow('Категория не найдена');
   });
 
   it('reorders categories and services without moving unrelated or hidden items', () => {
@@ -94,7 +124,9 @@ describe('Sites catalogue', () => {
     const category = data[0]!;
     const ids = data.map((c) => c.id).reverse();
     call(cats + '/reorder', 'POST', { orderedIds: ids });
-    expect((call(catalogue) as { categories: Category[] }).categories.map((c) => c.id)).toEqual(ids);
+    expect((call(catalogue) as { categories: Category[] }).categories.map((c) => c.id)).toEqual(
+      ids,
+    );
     const [a, b, c] = category.services;
     const reorder = (orderedIds: string[]) =>
       call(admin + '/reorder', 'POST', { categoryId: category.id, orderedIds });

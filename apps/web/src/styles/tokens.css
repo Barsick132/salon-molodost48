@@ -1,46 +1,25 @@
-/**
- * Design tokens — single source of truth for the dark theme.
- *
- * Anything visual that other stylesheets (or runtime JS) reference
- * lives here. Overridable per-site via JS by writing
- *   document.documentElement.style.setProperty('--color-accent', value)
- * — see stores/site.ts.
- *
- * Layout constants (e.g. --header-height) live here too so the
- * "real height of the sticky header" only needs to be updated in
- * one place.
- */
-
 :root {
-  /* ── Surfaces ── */
-  --color-bg: #0a0a0a;
-  --color-surface-1: #111111;
-  --color-surface-2: #1a1a1a;
-  --color-surface-3: #242424;
-
-  /* ── Text ── */
-  --color-text-primary: #f5f5f5;
-  --color-text-secondary: #a1a1aa;
-  --color-text-muted: #52525b;
-
-  /* ── Borders ── */
-  --color-border: #2a2a2a;
-  --color-border-strong: #3f3f46;
-
-  /* ── Accent (overridable via site settings) ── */
-  --color-accent: #e11d48;
-  --color-accent-hover: #f43f5e;
-  --color-accent-glow: rgba(225, 29, 72, 0.4);
-
-  /* ── States ── */
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
-
-  /* ── Typography ── */
-  --font-base: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Fraunces', 'Inter', Georgia, serif;
-  --font-brand: 'Cormorant Garamond', 'Fraunces', Georgia, serif;
+  --color-bg: #fffdfc;
+  --color-surface-1: #fff;
+  --color-surface-2: #fbf5f6;
+  --color-surface-3: #f4e8ea;
+  --color-text-primary: #351926;
+  --color-text-secondary: #5c414b;
+  --color-text-muted: #735d67;
+  --color-border: #e5d6da;
+  --color-border-strong: #a98e99;
+  --color-accent: #77213e;
+  --color-accent-hover: #5c142d;
+  --color-accent-glow: rgb(119 33 62 / 12%);
+  --accent: var(--color-accent);
+  --on-accent: white;
+  --color-success: #126540;
+  --color-warning: #8e470c;
+  --color-danger: #b11834;
+  --font-base: 'Manrope Variable', system-ui, sans-serif;
+  --display: 'Cormorant Garamond Variable', Georgia, serif;
+  --font-display: var(--display);
+  --font-brand: var(--display);
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-base: 1rem;
@@ -71,9 +50,9 @@
   --radius-full: 9999px;
 
   /* ── Shadows ── */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 12px 24px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 1px 2px rgba(60, 25, 33, 0.03);
+  --shadow-md: 0 4px 8px rgba(60, 25, 33, 0.04);
+  --shadow-lg: 0 12px 24px rgba(60, 25, 33, 0.05);
   --shadow-glow: 0 0 24px var(--color-accent-glow);
 
   /* ── Motion ── */
@@ -83,15 +62,14 @@
   --duration-slow: 400ms;
 
   /* ── Layout ── */
-  --max-width: 1280px;
-  /* Real height of SiteHeader (`.site-header > .container { height: 64px }`).
-     Single source of truth — referenced from HomePage scroll-margin-top
-     and any future sticky-aware scroll math. Update here only. */
-  --header-height: 64px;
+  --max-width: 1480px;
+  --gutter: clamp(1.25rem, 6vw, 6rem);
+  --header-height: 84px;
 }
 
 @media (max-width: 768px) {
   :root {
+    --header-height: 68px;
     --font-size-5xl: 2.5rem;
     --font-size-6xl: 3rem;
   }

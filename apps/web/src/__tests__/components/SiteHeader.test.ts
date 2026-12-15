@@ -42,10 +42,11 @@ describe('web/components/public/SiteHeader — nav link gating', () => {
     document.body.innerHTML = '';
   });
 
-  it('renders both desktop nav links when servicesEnabled + servicesInNavEnabled', async () => {
+  it('renders all desktop nav links when servicesEnabled + servicesInNavEnabled', async () => {
     const w = await mountHeader({ servicesEnabled: true, servicesInNavEnabled: true });
     const navLinks = w.findAll('.nav-desktop a');
-    expect(navLinks).toHaveLength(2);
+    expect(navLinks).toHaveLength(3);
+    expect(navLinks.map(a => a.attributes('href'))).toEqual(['/', '/services', '/contacts']);
     expect(navLinks.some((a) => a.text() === 'Услуги')).toBe(true);
     expect(navLinks.some((a) => a.text() === 'Контакты')).toBe(true);
   });
@@ -53,23 +54,19 @@ describe('web/components/public/SiteHeader — nav link gating', () => {
   it('hides the Услуги link when servicesEnabled is false (even if nav flag is on)', async () => {
     const w = await mountHeader({ servicesEnabled: false, servicesInNavEnabled: true });
     const navLinks = w.findAll('.nav-desktop a');
-    // Only Контакты should be present
-    expect(navLinks).toHaveLength(1);
-    expect(navLinks[0]?.text()).toBe('Контакты');
+    expect(navLinks.map(a => a.text())).toEqual(['Главная', 'Контакты']);
   });
 
   it('hides the Услуги link when only servicesInNavEnabled is false', async () => {
     const w = await mountHeader({ servicesEnabled: true, servicesInNavEnabled: false });
     const navLinks = w.findAll('.nav-desktop a');
-    expect(navLinks).toHaveLength(1);
-    expect(navLinks[0]?.text()).toBe('Контакты');
+    expect(navLinks.map(a => a.text())).toEqual(['Главная', 'Контакты']);
   });
 
   it('hides the Услуги link when both flags are false', async () => {
     const w = await mountHeader({ servicesEnabled: false, servicesInNavEnabled: false });
     const navLinks = w.findAll('.nav-desktop a');
-    expect(navLinks).toHaveLength(1);
-    expect(navLinks[0]?.text()).toBe('Контакты');
+    expect(navLinks.map(a => a.text())).toEqual(['Главная', 'Контакты']);
   });
 
   it('keeps Контакты visible across all configurations', async () => {

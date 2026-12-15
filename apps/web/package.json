@@ -18,6 +18,8 @@
     "test:e2e:update-snapshots": "UPDATE_SCREENSHOTS=1 playwright test tests-e2e/screenshots.spec.ts --reporter=list"
   },
   "dependencies": {
+    "@fontsource-variable/cormorant-garamond": "^5.3.1",
+    "@fontsource-variable/manrope": "^5.3.2",
     "@molodost/shared": "workspace:*",
     "@vueuse/core": "^10.11.0",
     "pinia": "^2.1.7",

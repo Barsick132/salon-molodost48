@@ -55,14 +55,14 @@ async function submit() {
       <p v-if="auth.accessDenied" class="login-lead" role="alert">
         У этого аккаунта нет доступа. Войдите с учётной записью владельца сайта.
       </p>
-      <p v-else class="login-lead">Вход доступен владельцу «Молодости» через ChatGPT.</p>
+      <p v-else class="login-lead">Вход доступен владельцу сайта через ChatGPT.</p>
       <a class="submit" href="/signin-with-chatgpt?return_to=%2Fadmin" target="_top">Войти через ChatGPT</a>
       <RouterLink to="/">Вернуться на главную</RouterLink>
     </section>
     <form v-else class="login-card" @submit.prevent="submit" novalidate>
       <div class="login-brand">
         <span class="login-brand__dot" />
-        <span class="login-brand__text">Молодость · admin</span>
+        <span class="login-brand__text">Управление сайтом</span>
       </div>
       <h1>Вход</h1>
       <p class="login-lead">Войдите, чтобы управлять сайтом</p>
@@ -75,7 +75,6 @@ async function submit() {
           autocomplete="email"
           autofocus
           required
-          placeholder="support@molodost48.ru"
         />
       </label>
 

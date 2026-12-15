@@ -57,7 +57,7 @@ describe('shared/site — ContactDto', () => {
 
   it('rejects an invalid email', () => {
     expect(() => ContactDto.parse({ email: 'not-an-email' })).toThrow();
-    expect(() => ContactDto.parse({ email: '' })).toThrow();
+    expect(ContactDto.parse({ email: '' }).email).toBe(''); // Remove a previously saved address.
     expect(() => ContactDto.parse({ email: 'a@b.c' })).toThrow(); // 1-char TLD not allowed
     expect(() => ContactDto.parse({ email: 'a@b.co' })).not.toThrow();
     expect(() => ContactDto.parse({ email: 'support@molodost48.ru' })).not.toThrow();
@@ -176,7 +176,9 @@ describe('shared/site — BrandDto', () => {
   it('rejects malformed hex colour', () => {
     expect(() => BrandDto.parse({ accentColor: 'red' })).toThrow();
     expect(() => BrandDto.parse({ accentColor: 'E11D48' })).toThrow(); // missing #
-    // Regex accepts 3..8 hex chars — short / long / 6-char forms all pass.
+    expect(() => BrandDto.parse({ accentColor: '#FFFFF' })).toThrow();
+    expect(() => BrandDto.parse({ accentColor: '#FFAABB0' })).toThrow();
+    expect(() => BrandDto.parse({ brandName: '   ' })).toThrow();
     expect(() => BrandDto.parse({ accentColor: '#FFF' })).not.toThrow();
     expect(() => BrandDto.parse({ accentColor: '#E11D48' })).not.toThrow();
     expect(() => BrandDto.parse({ accentColor: '#E11D48FF' })).not.toThrow();

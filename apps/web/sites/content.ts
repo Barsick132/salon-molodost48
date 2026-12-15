@@ -53,8 +53,8 @@ export function defaultSettings(): Settings {
     servicesSection: { ...d.servicesSection },
     seo: { title: d.seoTitle, description: d.seoDescription },
     accentColor: d.accentColor,
-    logoUrl: null,
-    faviconUrl: null,
+    logoUrl: '/images/mark.svg',
+    faviconUrl: '/images/mark.svg',
   };
 }
 
@@ -90,8 +90,9 @@ function adminSettings(s: Settings) {
   };
 }
 
-function checkUrl(value: string | undefined, kind: 'link' | 'media' | 'external') {
+export function checkUrl(value: string | undefined, kind: 'link' | 'media' | 'external') {
   if (!value) return;
+  if (kind === 'media' && /^\/images\/[\w-]+\.(?:webp|svg)$/.test(value)) return;
   if (kind === 'media' && /^\/media\/[\w-]+\.[a-z0-9]+$/i.test(value)) return;
   if (kind === 'link' && /^(?:#|\/(?![\\/])|tel:\+?[\d ()-]+$|mailto:[^\s@]+@[^\s@]+$)/i.test(value)
     && !/[\u0000-\u001f]/.test(value)) return;
@@ -117,6 +118,7 @@ export function settingsRoute(settings: Settings, url: URL, method: string, body
       const patch = ContactDto.parse(body);
       for (const href of Object.values(patch.socials ?? {})) checkUrl(href, 'external');
       const contact = { ...settings.contact, ...patch };
+      contact.socials = Object.fromEntries(Object.entries(contact.socials).filter(([, href]) => href));
       if (!contact.phones.includes(contact.servicesPhone)) contact.servicesPhone = '';
       if (contact.workingHours.mode === 'weekly' && contact.workingHours.weekly.some((d, i) => d.day !== i)) {
         throw new HttpError(400, 'invalid_days', 'Укажите дни недели с понедельника по воскресенье');
@@ -163,13 +165,20 @@ export function settingsRoute(settings: Settings, url: URL, method: string, body
     case '/api/admin/site/cta': {
       const p = CtaDto.parse(body);
       checkUrl(p.ctaUrl, 'link');
-      const c = settings.cta;
-      c.label = p.ctaLabel ?? c.label;
-      c.url = p.ctaUrl ?? c.url;
-      c.showInToolbar = p.ctaShowInToolbar ?? c.showInToolbar;
-      c.showInHero = p.ctaShowInHero ?? c.showInHero;
-      c.showInCtaStripBlock = p.ctaShowInCtaStripBlock ?? c.showInCtaStripBlock;
-      c.showInFooter = p.ctaShowInFooter ?? c.showInFooter;
+      const current = settings.cta;
+      const c = {
+        label: p.ctaLabel ?? current.label,
+        url: p.ctaUrl ?? current.url,
+        showInToolbar: p.ctaShowInToolbar ?? current.showInToolbar,
+        showInHero: p.ctaShowInHero ?? current.showInHero,
+        showInCtaStripBlock: p.ctaShowInCtaStripBlock ?? current.showInCtaStripBlock,
+        showInFooter: p.ctaShowInFooter ?? current.showInFooter,
+      };
+      if ((c.showInToolbar || c.showInHero || c.showInCtaStripBlock || c.showInFooter) &&
+          (!c.label || !c.url || c.url.startsWith('#'))) {
+        throw new HttpError(400, 'invalid_cta', 'Укажите текст и ссылку для записи или отключите все кнопки');
+      }
+      settings.cta = c;
       return { ok: true };
     }
     default:
@@ -202,12 +211,13 @@ export function defaultBlocks(): BlockBase[] {
     {
       type: 'hero',
       payload: {
-        eyebrow: 'Липецк · с 2013',
-        titleBefore: 'Молодость — это не возраст.',
-        titleAccent: 'Это состояние.',
-        lead: 'Стрижки, уход, маникюр, косметология. В самом центре Липецка — тихий двор, без спешки.',
-        secondaryCtaLabel: 'Как нас найти',
-        secondaryCtaHref: '/contacts',
+        eyebrow: 'Салон красоты в Липецке',
+        lead: 'Стрижки и окрашивание, маникюр, уход за бровями и ресницами.',
+        secondaryCtaLabel: 'Услуги и цены',
+        secondaryCtaHref: '/services',
+        imageUrl: '/images/cover.webp',
+        showOverlay: false,
+        showScrollCue: false,
         textAlignHorizontal: 'left',
       },
     },
@@ -252,14 +262,13 @@ export function defaultBlocks(): BlockBase[] {
     {
       type: 'cta-strip',
       payload: {
-        eyebrow: 'Запись',
-        title: 'Готовы записаться?',
-        lead: 'Выберите услугу, мастера и удобное время — займёт меньше минуты.',
+        title: 'Запись в салон',
+        lead: 'Выберите услугу, мастера и удобное время.',
       },
     },
   ];
   return initial.map((item, order) =>
-    makeBlock('default-' + item.type, { ...item, enabled: true, order }),
+    makeBlock('default-' + item.type, { ...item, enabled: item.type !== 'stats', order }),
   );
 }
 

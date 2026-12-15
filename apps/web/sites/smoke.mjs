@@ -54,6 +54,11 @@ if (process.argv.includes('--browser')) {
   const { checkBrowser } = await import('./browser.mjs');
   await checkBrowser(fetchSite, owner);
 }
+for (const asset of ['/images/cover.webp', '/images/mark.svg']) {
+  const photo = await fetchSite(asset);
+  assert.equal(photo.status, 200);
+  assert.ok(photo.headers.get('Content-Type').startsWith('image/'));
+}
 const html = await (await fetchSite('/')).text();
 assert.match(html, /<div id="app">/);
 for (const page of ['/services', '/contacts', '/admin/services', '/admin/login']) {
@@ -85,7 +90,9 @@ assert.equal((await get('/api/admin/services', owner)).services.length, 66);
 const { blocks } = await get('/api/blocks');
 assert.equal((await change('blocks/' + blocks[0].id, 'PATCH', { enabled: false })).status, 200);
 assert.equal((await get('/api/blocks')).blocks.length, blocks.length - 1);
-assert.equal((await get('/api/admin/blocks', owner)).blocks.length, blocks.length);
+const adminBlocks = (await get('/api/admin/blocks', owner)).blocks;
+assert.ok(adminBlocks.some(b => b.id === blocks[0].id && !b.enabled));
+assert.equal(adminBlocks.filter(b => b.enabled).length, blocks.length - 1);
 const form = new FormData();
 const picture = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>';
 form.append('file', new Blob([picture], { type: 'image/svg+xml' }), 'logo.svg');
@@ -97,5 +104,13 @@ assert.equal(await media.text(), picture);
 assert.match(media.headers.get('Content-Security-Policy'), /sandbox/);
 assert.equal((await fetchSite('/api/admin' + url, { method: 'DELETE', headers: owner })).status, 200);
 assert.equal((await fetchSite(url)).status, 404);
+const meta = await change('site/brand', 'PUT', {
+  seoTitle: 'Салон <тест>', seoDescription: '"Тест" & уход', faviconUrl: '/media/test.png',
+});
+assert.equal(meta.status, 200);
+const document = await (await fetchSite('/services')).text();
+assert.ok(document.includes('<title>Салон &lt;тест&gt;</title>'));
+assert.ok(document.includes('content="&quot;Тест&quot; &amp; уход"'));
+assert.ok(document.includes('rel="icon" href="/media/test.png"'));
 db.close();
 console.log('Sites bundle passed SPA, access, SQLite persistence, catalogue and media checks.');

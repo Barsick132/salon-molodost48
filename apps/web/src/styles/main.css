@@ -6,7 +6,8 @@
  */
 
 /* Fonts */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,800&display=swap');
+@import '@fontsource-variable/manrope';
+@import '@fontsource-variable/cormorant-garamond';
 @import './tokens.css';
 
 * {
@@ -63,7 +64,12 @@ img {
   display: block;
 }
 
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.2;
@@ -74,7 +80,7 @@ h1, h2, h3, h4, h5, h6 {
   width: 100%;
   max-width: var(--max-width);
   margin: 0 auto;
-  padding: 0 var(--space-6);
+  padding: 0 var(--gutter);
 }
 
 /* ── Motion utilities ── */
@@ -85,4 +91,55 @@ h1, h2, h3, h4, h5, h6 {
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
+}
+:focus-visible {
+  outline: 3px solid #9c3459;
+  outline-offset: 4px;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+main {
+  flex: 1;
+}
+.site-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.62rem;
+  min-height: 3.35rem;
+  padding: 0.9rem 1.8rem;
+  border-radius: 3rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: center;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+.site-action:hover {
+  background: color-mix(in srgb, var(--accent) 90%, black);
+  color: var(--on-accent);
+  box-shadow: 0 4px 18px #3d0c211a;
+}
+.site-action svg {
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

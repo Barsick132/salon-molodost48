@@ -10,7 +10,6 @@ import {
   DEFAULT_SEO_TITLE,
   DEFAULT_SEO_DESCRIPTION,
   DEFAULT_ACCENT_COLOR,
-  DEFAULT_WORKING_HOURS_TEXT,
 } from './constants.js';
 import { WorkingHours, DEFAULT_WORKING_HOURS } from './working-hours.js';
 
@@ -26,8 +25,17 @@ export { WorkingHours, DEFAULT_WORKING_HOURS } from './working-hours.js';
 
 /** Address + phones + email + free-form working-hours text + socials. */
 export const ContactDto = z.object({
-  address: z.string().min(1).max(300).optional(),
-  phones: z.array(z.string().max(40)).max(10).optional(),
+  address: z.string().trim().min(1).max(300).optional(),
+  phones: z
+    .array(
+      z
+        .string()
+        .trim()
+        .max(40)
+        .regex(/^\+?[\d ()-]*\d[\d ()-]*$/),
+    )
+    .max(10)
+    .optional(),
   /**
    * One of `phones` is shown as the booking phone in the bottom CTA
    * of the public Services module ("Не нашли подходящую услугу?").
@@ -36,7 +44,7 @@ export const ContactDto = z.object({
    * — the admin already formats each phone the way it should display).
    */
   servicesPhone: z.string().max(40).optional(),
-  email: z.string().email().max(160).optional(),
+  email: z.string().trim().email().max(160).or(z.literal('')).optional(),
   /**
    * Structured working-hours schedule. Discriminated union (see
    * `working-hours.ts`):
@@ -46,7 +54,9 @@ export const ContactDto = z.object({
    * a short Russian string for the public site.
    */
   workingHours: WorkingHours.optional(),
-  socials: z.record(z.string(), z.string().url().or(z.literal(''))).optional(),
+  socials: z
+    .record(z.string().trim().min(1).max(40), z.string().trim().url().or(z.literal('')))
+    .optional(),
 });
 export type ContactDto = z.infer<typeof ContactDto>;
 
@@ -88,13 +98,13 @@ export type ServicesSectionDto = z.infer<typeof ServicesSectionDto>;
 
 /** Brand identity + SEO defaults + accent colour. */
 export const BrandDto = z.object({
-  brandName: z.string().max(120).optional(),
+  brandName: z.string().trim().min(1).max(120).optional(),
   brandTagline: z.string().max(300).optional(),
   seoTitle: z.string().max(300).optional(),
   seoDescription: z.string().max(1000).optional(),
   accentColor: z
     .string()
-    .regex(/^#[0-9A-Fa-f]{3,8}$/)
+    .regex(/^#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/)
     .optional(),
   logoUrl: z.string().max(500).optional(),
   faviconUrl: z.string().max(500).optional(),
@@ -103,8 +113,8 @@ export type BrandDto = z.infer<typeof BrandDto>;
 
 /** Centralised "Записаться онлайн" CTA. */
 export const CtaDto = z.object({
-  ctaLabel: z.string().max(60).optional(),
-  ctaUrl: z.string().max(500).optional(),
+  ctaLabel: z.string().trim().max(60).optional(),
+  ctaUrl: z.string().trim().max(500).optional(),
   /** Show the CTA button in the site header (top). */
   ctaShowInToolbar: z.boolean().optional(),
   /** Show the CTA button in the home-page hero banner. */
@@ -145,9 +155,8 @@ export const DEFAULT_SITE_SETTINGS = {
   homeServicesSectionEnabled: true,
   servicesInNavEnabled: true,
   servicesSection: {
-    subtitle: 'Услуги',
-    title: 'Полный спектр.',
-    description:
-      'От стрижки до комплексного ухода — всё в одном месте. Записывайтесь онлайн, выбирайте мастера и удобное время.',
+    subtitle: '',
+    title: 'Услуги и цены',
+    description: '',
   },
 } as const;

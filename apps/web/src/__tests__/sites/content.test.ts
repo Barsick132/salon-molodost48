@@ -24,7 +24,7 @@ describe('Sites settings', () => {
       seo: { title: 'Салон в Липецке' },
       cta: { showInHero: false, showInToolbar: true, url: '/contacts' },
       pages: { servicesEnabled: false, servicesInNavEnabled: true },
-      servicesSection: { title: 'Цены', subtitle: 'Услуги' },
+      servicesSection: { title: 'Цены', subtitle: '' },
       map: { provider: 'custom', iframeUrl: 'https://maps.example/embed' },
     });
     expect(settingsRoute(settings, url('/api/admin/site'), 'GET', null)).toMatchObject({
@@ -36,6 +36,37 @@ describe('Sites settings', () => {
     update('brand', { logoUrl: '' });
     expect(settings.logoUrl).toBeNull();
     expect(defaultSettings().servicesSection.title).not.toBe('Цены');
+  });
+
+  it('uses the bundled mark, accepts bundled assets and can remove both images', () => {
+    const s = defaultSettings();
+    const endpoint = url('/api/admin/site/brand');
+    expect(s.logoUrl).toBe('/images/mark.svg');
+    settingsRoute(s, endpoint, 'PUT', { logoUrl: '/images/women.webp', faviconUrl: '/images/mark.svg' });
+    expect(s.logoUrl).toBe('/images/women.webp');
+    settingsRoute(s, endpoint, 'PUT', { logoUrl: '', faviconUrl: '' });
+    expect(s).toMatchObject({ logoUrl: null, faviconUrl: null });
+  });
+
+  it('allows clearing contact details without leaving orphaned links', () => {
+    const s = defaultSettings();
+    settingsRoute(s, url('/api/admin/site/contact'), 'PUT', {
+      phones: [], email: '', socials: { telegram: '' },
+    });
+    expect(s.contact).toMatchObject({ phones: [], servicesPhone: '', email: '', socials: {} });
+  });
+
+  it('requires a valid destination and label when enabling booking', () => {
+    const s = defaultSettings();
+    const update = (patch: object) => settingsRoute(s, url('/api/admin/site/cta'), 'PUT', patch);
+    expect(() => update({ ctaUrl: '  ' })).toThrow(HttpError);
+    expect(() => update({ ctaUrl: '#' })).toThrow(HttpError);
+    update({ ctaUrl: '', ctaLabel: '', ctaShowInToolbar: false, ctaShowInHero: false,
+      ctaShowInCtaStripBlock: false, ctaShowInFooter: false });
+    expect(() => update({ ctaShowInToolbar: true })).toThrow(HttpError);
+    expect(s.cta.showInToolbar).toBe(false);
+    update({ ctaUrl: 'tel:+79001234567', ctaLabel: 'Позвонить', ctaShowInToolbar: true });
+    expect(s.cta.showInToolbar).toBe(true);
   });
 
   it('hides and restores the map when the admin changes provider', () => {
@@ -93,7 +124,7 @@ describe('Sites blocks', () => {
     });
     expect(blocksRoute(blocks, url(admin), 'GET', null)).toEqual({ blocks });
     expect(blocksRoute(blocks, url('/api/blocks'), 'GET', null)).toEqual({
-      blocks: blocks.slice(1).map(({ enabled, ...block }) => block),
+      blocks: blocks.slice(1).filter(b => b.enabled).map(({ enabled, ...block }) => block),
     });
     expect(defaultBlocks()[0]).toMatchObject({ id: blocks[0]!.id, enabled: true });
   });

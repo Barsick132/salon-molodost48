@@ -1,7 +1,11 @@
 import { HttpError, json } from './http';
 
 export interface Bucket {
-  put(key: string, file: ArrayBuffer, options: { httpMetadata: { contentType: string } }): Promise<unknown>;
+  put(
+    key: string,
+    file: ArrayBuffer,
+    options: { httpMetadata: { contentType: string } },
+  ): Promise<unknown>;
   get(key: string): Promise<{ body: ReadableStream; httpEtag: string } | null>;
   delete(key: string): Promise<void>;
 }
@@ -14,6 +18,30 @@ const types = new Map([
 ]);
 const maxBytes = 12 * 1024 * 1024;
 
+// File.type comes from the browser; reject obvious mismatches before storing an unusable image.
+function matchesFormat(data: ArrayBuffer, ext: string): boolean {
+  const bytes = new Uint8Array(data);
+  switch (ext) {
+    case 'jpg':
+      return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    case 'png':
+      return [137, 80, 78, 71, 13, 10, 26, 10].every((b, i) => bytes[i] === b);
+    case 'webp':
+      return (
+        String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF' &&
+        String.fromCharCode(...bytes.subarray(8, 12)) === 'WEBP'
+      );
+    case 'svg': {
+      const prefix = new TextDecoder().decode(bytes.subarray(0, 8192));
+      return /^\s*<svg[\s/>]/i.test(
+        prefix.replace(/<\?xml[^>]*>|<!--[^]*?-->|<!DOCTYPE[^>]*>/gi, ''),
+      );
+    }
+    default:
+      return false;
+  }
+}
+
 export async function upload(request: Request, bucket: Bucket) {
   if (Number(request.headers.get('content-length')) > maxBytes + 65536) {
     throw new HttpError(413, 'too_large', 'Максимальный размер файла 12 МБ');
@@ -23,13 +51,28 @@ export async function upload(request: Request, bucket: Bucket) {
   if (!file || typeof file === 'string' || !file.size) {
     throw new HttpError(400, 'no_file', 'Выберите изображение');
   }
-  if (file.size > maxBytes) throw new HttpError(413, 'too_large', 'Максимальный размер файла 12 МБ');
+  if (file.size > maxBytes)
+    throw new HttpError(413, 'too_large', 'Максимальный размер файла 12 МБ');
   const ext = [...types].find(([, mime]) => mime === file.type)?.[0];
   if (!ext) throw new HttpError(415, 'unsupported_type', 'Выберите JPEG, PNG, WebP или SVG');
 
+  const data = await file.arrayBuffer();
+  if (!matchesFormat(data, ext)) {
+    throw new HttpError(
+      415,
+      'invalid_image',
+      'Файл не соответствует формату изображения. Выберите другой файл.',
+    );
+  }
   const storedAs = crypto.randomUUID() + '.' + ext;
-  await bucket.put(storedAs, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
-  return json({ url: '/media/' + storedAs, storedAs, filename: file.name, size: file.size, mime: file.type });
+  await bucket.put(storedAs, data, { httpMetadata: { contentType: file.type } });
+  return json({
+    url: '/media/' + storedAs,
+    storedAs,
+    filename: file.name,
+    size: file.size,
+    mime: file.type,
+  });
 }
 
 export async function serveMedia(request: Request, bucket: Bucket, name: string) {
