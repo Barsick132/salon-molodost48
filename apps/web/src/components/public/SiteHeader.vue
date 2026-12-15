@@ -107,7 +107,7 @@ function closeMenu() {
   position: sticky;
   top: 0;
   z-index: 90;
-  box-shadow: 0 1px color-mix(in srgb, var(--color-border) 55%, transparent);
+  box-shadow: 0 1px color-mix(in srgb, var(--color-border) 45%, transparent);
 }
 .bar,
 .brand,
@@ -121,25 +121,33 @@ function closeMenu() {
   gap: clamp(1rem, 2vw, 2.4rem);
 }
 .brand {
-  color: var(--color-link);
-  gap: 0.55rem;
+  color: var(--color-text-primary);
+  gap: 0.56rem;
   min-width: 0;
   margin-right: auto;
 }
 .brand__logo-img,
 .brand__logo-mark {
   flex-shrink: 0;
-  width: 2.8rem;
-  height: 2.8rem;
+  width: 2.55rem;
+  height: 2.55rem;
   object-fit: contain;
 }
 .brand__logo-mark {
-  background: currentColor;
+  background: var(--accent);
+  transition: transform 0.65s var(--ease-out);
   mask: url('/images/mark.svg') center / contain no-repeat;
 }
+.brand:hover .brand__logo-mark {
+  transform: rotate(90deg);
+}
+.brand:hover {
+  color: var(--color-text-primary);
+}
 .brand__text {
-  font: 600 clamp(1.95rem, 2.55vw, 2.7rem)/1 var(--display);
-  letter-spacing: -0.045em;
+  font: 800 clamp(1.55rem, 2.15vw, 2.25rem)/1 var(--font-base);
+  text-transform: lowercase;
+  letter-spacing: -0.065em;
   overflow-wrap: anywhere;
 }
 .nav-desktop {
@@ -149,17 +157,26 @@ function closeMenu() {
 nav a,
 .phone {
   font-size: 0.96rem;
-  font-weight: 600;
+  font-weight: 630;
+  letter-spacing: -0.023em;
   padding: 0.7rem 0;
+  position: relative;
 }
-nav a.router-link-exact-active {
-  text-decoration: underline;
-  text-underline-offset: 0.52rem;
-  text-decoration-color: var(--color-link);
+nav a.router-link-exact-active::after {
+  content: '';
+  position: absolute;
+  bottom: 0.3rem;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--accent);
 }
 .phone {
-  gap: 0.5rem;
+  gap: 0.4rem;
   white-space: nowrap;
+}
+.toolbar-cta :deep(svg) {
+  display: none;
 }
 .toolbar-cta {
   min-height: 2.85rem;
@@ -218,18 +235,23 @@ nav a.router-link-exact-active {
     height: 2.2rem;
   }
   .brand__text {
-    font-size: clamp(1.55rem, 7.6vw, 2.1rem);
+    font-size: clamp(1.38rem, 6vw, 1.65rem);
   }
 }
 @media (max-width: 359px) {
   .bar {
     gap: 0;
   }
+  .brand__logo-mark,
+  .brand__logo-img {
+    width: 1.8rem;
+    height: 1.8rem;
+  }
   .brand {
     gap: 0.25rem;
   }
   .brand__text {
-    font-size: 1.4rem;
+    font-size: 1.18rem;
   }
 }
 </style>

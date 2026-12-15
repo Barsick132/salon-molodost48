@@ -129,6 +129,9 @@ importers:
       '@fontsource-variable/manrope':
         specifier: ^5.3.2
         version: 5.3.2
+      '@fontsource-variable/oswald':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@molodost/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -586,6 +589,9 @@ packages:
 
   '@fontsource-variable/manrope@5.3.2':
     resolution: {integrity: sha512-j5bkPIJfdCdwLbeqxTn+/eCWEA5MYDC47nQTQI55OaXT6JfjjeHZpSkFpVsEVHaZC9DU63RITWnw0UDoro6raw==}
+
+  '@fontsource-variable/oswald@5.3.1':
+    resolution: {integrity: sha512-UDeUPQDpMDP9V1PKDAcbP7YOtdy/9Uu3Zardqx9ZOXsqEnlM2zPO0eMyN9M/OTJEGb8M4vkNGyWA63SigYvHhA==}
 
   '@img/sharp-darwin-arm64@0.33.5':
     resolution: {integrity: sha512-UT4p+iz/2H4twwAoLCqfA9UH5pI6DggwKEGuaPy7nCVQ8ZsiY5PIcrRvD1DzuY3qYL07NtIQcWnBSY/heikIFQ==}
@@ -2815,6 +2821,8 @@ snapshots:
   '@fontsource-variable/cormorant-garamond@5.3.1': {}
 
   '@fontsource-variable/manrope@5.3.2': {}
+
+  '@fontsource-variable/oswald@5.3.1': {}
 
   '@img/sharp-darwin-arm64@0.33.5':
     optionalDependencies:

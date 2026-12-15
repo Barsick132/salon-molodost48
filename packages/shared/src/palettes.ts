@@ -19,18 +19,18 @@ export type ThemePalettes = Record<ThemeMode, ThemePalette>;
 
 export const DEFAULT_PALETTES: ThemePalettes = {
   light: {
-    background: '#fffdfc',
-    surface: '#fbf1f2',
-    text: '#351926',
+    background: '#f8f7f3',
+    surface: '#eceae4',
+    text: '#191818',
     accent: DEFAULT_ACCENT_COLOR,
-    footer: '#351926',
+    footer: '#171717',
   },
   dark: {
-    background: '#1c131b',
-    surface: '#30202a',
-    text: '#fff1ed',
-    accent: '#ffb2c4',
-    footer: '#120c11',
+    background: '#141414',
+    surface: '#202020',
+    text: '#faf8f3',
+    accent: '#ff6247',
+    footer: '#0c0c0c',
   },
 };
 

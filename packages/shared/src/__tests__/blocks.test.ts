@@ -64,6 +64,17 @@ describe('shared/blocks — HeroBlock', () => {
     expect(r.showScrollCue).toBe(false);
   });
 
+  it('keeps up to four additional photos in order and accepts old single covers', () => {
+    const imageUrl = '/images/cover.webp';
+    const slides = ['/media/3.png', '/media/1.png', '/media/4.png', '/media/2.png'];
+    expect(HeroBlock.parse({ imageUrl }).slides).toBeUndefined();
+    expect(HeroBlock.parse({ imageUrl, slides }).slides).toEqual(slides);
+    expect(HeroBlock.parse({ imageUrl, slides: [] }).slides).toEqual([]);
+    for (const invalid of [[...slides, '/media/5.png'], ['   '], ['x'.repeat(1001)], [42]]) {
+      expect(HeroBlock.safeParse({ imageUrl, slides: invalid }).success).toBe(false);
+    }
+  });
+
   it('rejects out-of-range textAlign', () => {
     expect(() => HeroBlock.parse({ textAlign: 'middle' })).toThrow();
     expect(() => HeroBlock.parse({ textAlignHorizontal: 'centerish' })).toThrow();
@@ -161,6 +172,24 @@ describe('shared/blocks — CtaStripBlock', () => {
 });
 
 describe('shared/blocks — BlockPayloadByType', () => {
+  it('accepts the per-block animation switch and preserves absent legacy values', () => {
+    const samples = {
+      hero: {},
+      stats: { items: [{ value: '12', label: 'лет' }] },
+      advantages: { items: [{ title: 'Забота', description: 'Описание' }] },
+      'cta-strip': { title: 'Записаться' },
+    };
+    for (const type of BlockType.options) {
+      const schema = BlockPayloadByType[type];
+      const payload = samples[type];
+      expect(schema.parse(payload).motion).toBeUndefined();
+      for (const motion of [true, false]) {
+        expect(schema.parse({ ...payload, motion }).motion).toBe(motion);
+      }
+      expect(schema.safeParse({ ...payload, motion: 'false' }).success).toBe(false);
+    }
+  });
+
   it('is keyed by every BlockType and parses each payload', () => {
     expect(BlockPayloadByType.hero.parse({})).toBeDefined();
     expect(BlockPayloadByType.stats.parse({ items: [{ value: '1', label: 'x' }] })).toBeDefined();

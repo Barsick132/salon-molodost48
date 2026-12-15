@@ -1,4 +1,5 @@
 import { checkThemes } from './check-themes.mjs';
+import { checkLoft } from './check-loft.mjs';
 import { checkCatalog } from './check-catalog.mjs';
 import { checkBlocks } from './check-blocks.mjs';
 import { checkSettings } from './check-settings.mjs';
@@ -43,9 +44,13 @@ export async function checkBrowser(fetchSite, owner) {
       .poll(() => page.locator('.hero__bg img').evaluate((img) => img.naturalWidth))
       .toBeGreaterThan(1000);
     await checkThemes(page);
+    await checkLoft(page);
     for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       await page.evaluate(() => document.fonts.ready);
+      const header = page.getByRole('banner');
+      await expect(header).toBeVisible();
+      expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );
