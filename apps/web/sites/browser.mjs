@@ -45,11 +45,19 @@ export async function checkBrowser(fetchSite, owner) {
       .toBeGreaterThan(1000);
     await checkThemes(page);
     await checkLoft(page);
-    for (const width of [320, 390, 768, 1024, 1440]) {
+    for (const width of [320, 359, 360, 375, 390, 650, 651, 768, 971, 1024, 1181, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       await page.evaluate(() => document.fonts.ready);
       const header = page.getByRole('banner');
       await expect(header).toBeVisible();
+      const names = page.locator('.brand__text, .footer-wordmark span:last-child');
+      await expect(names).toHaveText(['Молодость', 'Молодость']);
+      const lines = await names.evaluateAll((labels) =>
+        labels.map((el) =>
+          Math.round(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight)),
+        ),
+      );
+      expect(lines, 'Brand name at ' + width + 'px').toEqual([1, 1]);
       expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,

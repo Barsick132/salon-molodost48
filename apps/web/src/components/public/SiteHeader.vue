@@ -48,7 +48,7 @@ function closeMenu() {
           alt=""
           class="brand__logo-img"
         />
-        <span class="brand__text">{{ site.settings.brand.name }}</span>
+        <span class="brand__text site-wordmark">{{ site.settings.brand.name }}</span>
       </RouterLink>
       <nav class="nav-desktop" aria-label="Навигация по сайту">
         <RouterLink v-for="link in links" :key="link.to" :to="link.to">{{ link.label }}</RouterLink>
@@ -122,15 +122,16 @@ function closeMenu() {
 }
 .brand {
   color: var(--color-text-primary);
-  gap: 0.56rem;
+  gap: 0.5rem;
+  min-height: 44px;
   min-width: 0;
   margin-right: auto;
 }
 .brand__logo-img,
 .brand__logo-mark {
   flex-shrink: 0;
-  width: 2.55rem;
-  height: 2.55rem;
+  width: 3rem;
+  height: 3rem;
   object-fit: contain;
 }
 .brand__logo-mark {
@@ -143,12 +144,6 @@ function closeMenu() {
 }
 .brand:hover {
   color: var(--color-text-primary);
-}
-.brand__text {
-  font: 800 clamp(1.55rem, 2.15vw, 2.25rem)/1 var(--font-base);
-  text-transform: lowercase;
-  letter-spacing: -0.065em;
-  overflow-wrap: anywhere;
 }
 .nav-desktop {
   gap: clamp(1.5rem, 2.7vw, 3rem);
@@ -231,11 +226,11 @@ nav a.router-link-exact-active::after {
   }
   .brand__logo-img,
   .brand__logo-mark {
-    width: 2.2rem;
-    height: 2.2rem;
+    width: 2.4rem;
+    height: 2.4rem;
   }
   .brand__text {
-    font-size: clamp(1.38rem, 6vw, 1.65rem);
+    font-size: clamp(1.4rem, 6.75vw, 1.95rem);
   }
 }
 @media (max-width: 359px) {
@@ -244,14 +239,11 @@ nav a.router-link-exact-active::after {
   }
   .brand__logo-mark,
   .brand__logo-img {
-    width: 1.8rem;
-    height: 1.8rem;
+    width: 2rem;
+    height: 2rem;
   }
   .brand {
     gap: 0.25rem;
-  }
-  .brand__text {
-    font-size: 1.18rem;
   }
 }
 </style>
