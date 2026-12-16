@@ -15,9 +15,7 @@ const phone = computed(() =>
 );
 const links = computed(() => [
   { to: '/', label: 'Главная' },
-  ...(site.settings.pages.servicesEnabled && site.settings.pages.servicesInNavEnabled
-    ? [{ to: '/services', label: 'Услуги' }]
-    : []),
+  ...(site.settings.pages.servicesEnabled ? [{ to: '/services', label: 'Услуги' }] : []),
   ...(site.settings.gallery?.inNav ? [{ to: '/gallery', label: site.settings.gallery.title }] : []),
   { to: '/contacts', label: 'Контакты' },
 ]);

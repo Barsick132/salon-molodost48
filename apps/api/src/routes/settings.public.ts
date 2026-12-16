@@ -74,7 +74,7 @@ export function safe(d: SiteSettings) {
     pages: {
       servicesEnabled: d.servicesPageEnabled,
       homeServicesSectionEnabled: d.homeServicesSectionEnabled,
-      servicesInNavEnabled: d.servicesInNavEnabled,
+      servicesInNavEnabled: d.servicesPageEnabled,
     },
     servicesSection: {
       subtitle: d.servicesSectionSubtitle,

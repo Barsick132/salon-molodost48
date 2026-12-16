@@ -138,7 +138,7 @@ describe('shared/site — VisibilityDto', () => {
     expect(VisibilityDto.parse({})).toEqual({});
   });
 
-  it('accepts boolean flags', () => {
+  it('accepts module and home visibility, ignoring legacy menu overrides', () => {
     const r = VisibilityDto.parse({
       servicesPageEnabled: false,
       homeServicesSectionEnabled: true,
@@ -146,6 +146,7 @@ describe('shared/site — VisibilityDto', () => {
     });
     expect(r.servicesPageEnabled).toBe(false);
     expect(r.homeServicesSectionEnabled).toBe(true);
+    expect(r).not.toHaveProperty('servicesInNavEnabled');
   });
 
   it('rejects non-boolean flag values', () => {
@@ -257,6 +258,5 @@ describe('shared/site — DEFAULT_SITE_SETTINGS', () => {
   it('enables every service visibility flag by default', () => {
     expect(DEFAULT_SITE_SETTINGS.servicesPageEnabled).toBe(true);
     expect(DEFAULT_SITE_SETTINGS.homeServicesSectionEnabled).toBe(true);
-    expect(DEFAULT_SITE_SETTINGS.servicesInNavEnabled).toBe(true);
   });
 });

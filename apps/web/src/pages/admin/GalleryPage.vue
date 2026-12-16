@@ -17,6 +17,7 @@ import { useDialog } from '@/composables/useDialog';
 import type { ServiceCategorySummary } from '@/types/services';
 import type { BlockBase } from '@/stores/blocks';
 import { Field } from '@/components/ui';
+import ModuleHeader from '@/components/admin/ModuleHeader.vue';
 import WorkThumb from '@/components/public/WorkThumb.vue';
 
 type AdminGallery = Gallery & { revision: number };
@@ -219,47 +220,34 @@ async function upload(files?: FileList | null) {
       Не удалось загрузить галерею. <button class="btn" @click="load">Повторить</button>
     </div>
     <template v-else>
-      <header class="page-head">
-        <div>
-          <p class="label">Фото и видео</p>
-          <h1>{{ data.options.title }}</h1>
-        </div>
-        <div class="actions">
-          <button class="btn" @click="edit()" :disabled="busy">Настроить модуль</button>
-          <button
-            type="button"
-            role="switch"
-            :aria-checked="data.options.enabled"
-            aria-label="Включить модуль"
-            class="switch"
-            @click="switchModule"
-            :disabled="busy"
-          >
-            <span></span>{{ data.options.enabled ? 'Включён' : 'Выключен' }}
-          </button>
-        </div>
-      </header>
-      <div class="module">
-        <div>
-          <strong>{{
+      <ModuleHeader
+        label="Фото и видео"
+        :title="data.options.title"
+        :enabled="data.options.enabled"
+        :busy="busy"
+        @configure="edit()"
+        @toggle="switchModule"
+      >
+        <template #status>
+          {{
             !data.options.enabled
               ? 'Галерея скрыта от посетителей'
               : activeCount
                 ? 'Галерея доступна на сайте'
                 : 'Галерея пока пуста'
-          }}</strong>
-          <p v-if="!data.options.enabled">
-            После включения модуля посетители увидят все работы, кроме архивных.
-          </p>
-          <p v-else-if="!activeCount">
-            Загрузите работу{{ archivedCount ? ' или верните её из архива' : '' }}, чтобы галерея
-            появилась на сайте.
-          </p>
-          <p v-else>
-            {{ data.options.inNav ? 'Ссылка в меню видна.' : 'Ссылка в меню скрыта.' }}
-          </p>
-        </div>
-        <div class="actions">
+          }}
+        </template>
+        <template v-if="!data.options.enabled">
+          После включения модуля посетители увидят все работы, кроме архивных.
+        </template>
+        <template v-else-if="!activeCount">
+          Загрузите работу{{ archivedCount ? ' или верните её из архива' : '' }}, чтобы галерея
+          появилась на сайте.
+        </template>
+        <template v-else>
+          {{ data.options.inNav ? 'Ссылка в меню видна.' : 'Ссылка в меню скрыта.' }}
+        </template>
+        <template #links>
           <RouterLink
             v-if="data.options.enabled && activeCount"
             class="btn"
@@ -270,8 +258,8 @@ async function upload(files?: FileList | null) {
           <RouterLink class="btn" :to="blockLink">{{
             slots.length ? 'Блок на главной' : 'Добавить на главную'
           }}</RouterLink>
-        </div>
-      </div>
+        </template>
+      </ModuleHeader>
       <div v-if="error" role="alert" class="issue">{{ error }}</div>
       <p v-if="notice && !error" role="status" class="notice">{{ notice }}</p>
       <input
@@ -500,11 +488,8 @@ async function upload(files?: FileList | null) {
   overflow-wrap: anywhere;
 }
 header,
-.actions,
-.module,
 .tools,
 footer,
-.switch,
 .drop,
 .line {
   display: flex;
@@ -513,73 +498,24 @@ footer,
   flex-wrap: wrap;
 }
 header,
-.module,
 .tools {
   justify-content: space-between;
   gap: 1rem;
-}
-.page-head {
-  margin: 0;
-}
-.page-head div:first-child {
-  min-width: 0;
-}
-.label {
-  font-size: 0.875rem;
-  font-weight: 650;
-  color: var(--accent);
 }
 p,
 small {
   font-size: 0.9rem;
   color: var(--color-text-secondary);
 }
-.module,
 article,
 .drop {
   background: var(--color-surface-1);
   border: 1px solid var(--color-border);
   border-radius: 1rem;
 }
-.module {
-  padding: 1.15rem 1.35rem;
-}
-.module p {
-  margin-top: 0.3rem;
-  max-width: 50ch;
-}
-.actions .btn,
-.switch,
 .btn,
 .close {
   min-height: 42px;
-}
-.switch {
-  font-size: 0.93rem;
-  font-weight: 650;
-  padding: 0 0.4rem;
-  flex-wrap: nowrap;
-}
-.switch span {
-  width: 44px;
-  height: 26px;
-  display: flex;
-  padding: 3px;
-  background: var(--color-border-strong);
-  border-radius: 2rem;
-}
-.switch span:after {
-  content: '';
-  background: var(--on-accent);
-  border-radius: 100%;
-  width: 20px;
-  transition: transform 0.2s;
-}
-.switch[aria-checked='true'] span {
-  background: var(--accent);
-}
-.switch[aria-checked='true'] span:after {
-  transform: translateX(18px);
 }
 .drop {
   position: relative;
@@ -782,14 +718,6 @@ fieldset :deep(.field__hint) {
     order: -1;
     flex-basis: 100%;
     max-width: none;
-  }
-}
-@media (max-width: 550px) {
-  .actions {
-    gap: 0.3rem;
-  }
-  .actions .btn {
-    padding: 0.4rem 0.65rem;
   }
 }
 @media (max-width: 380px) {

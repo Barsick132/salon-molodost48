@@ -1,5 +1,88 @@
 import { expect } from '@playwright/test';
 
+async function checkServicesModule(page) {
+  const master = page.getByRole('switch', { name: 'Включить модуль' });
+  const priceList = page.getByRole('link', { name: 'Открыть прайс' });
+  const blockLink = page.getByRole('link', { name: 'Блок на главной' });
+  const block = page.locator('.block-row').filter({ has: page.locator('.tag--catalogue') });
+  const toggle = block.locator('.status-toggle');
+  const preview = page.locator('section.services');
+  const setHeading = async (value) => {
+    await page.getByRole('button', { name: 'Настроить модуль' }).click();
+    const dialog = page.getByRole('dialog');
+    const title = dialog.getByLabel('Заголовок', { exact: true });
+    const previous = await title.inputValue();
+    await title.fill(value);
+    await dialog.getByRole('button', { name: 'Сохранить' }).click();
+    await expect(dialog).toHaveCount(0);
+    return previous;
+  };
+  const checkHome = async (enabled, showBlock) => {
+    await page.goto('/');
+    await expect(page.locator('.hero')).toBeVisible();
+    await expect(preview).toHaveCount(showBlock ? 1 : 0);
+    await expect(page.locator('header a[href="/services"]')).toHaveCount(enabled ? 1 : 0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Меню', exact: true }).click();
+    const menu = page.getByRole('navigation', { name: 'Мобильное меню' });
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('a[href="/services"]')).toHaveCount(enabled ? 1 : 0);
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+
+  await expect(master).toBeChecked();
+  await expect(priceList).toHaveAttribute('href', '/services');
+  await expect(page.locator('[data-test="visibility-card"]')).toHaveCount(0);
+  const previousTitle = await setHeading('Прайс для проверки');
+
+  // Switching off the module hides the page, menu and even an enabled homepage block.
+  await page.setViewportSize({ width: 320, height: 760 });
+  const position = await master.boundingBox();
+  await master.press('Space');
+  await expect(master).not.toBeChecked();
+  expect((await master.boundingBox()).y).toBeCloseTo(position.y, 0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await expect(priceList).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/services');
+  await expect(page.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible();
+  await checkHome(false, false);
+  await expect(page.locator('a[href="/services"]')).toHaveCount(0);
+
+  await page.goto('/admin/services');
+  await expect(page.locator('.data-row')).toHaveCount(66);
+  await expect(master).not.toBeChecked();
+  await blockLink.click();
+  await expect(page).toHaveURL(/\/admin\/blocks\?focus=catalogue$/);
+  await expect(toggle).toBeInViewport();
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(block.locator('.reason')).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+  // A hidden homepage block stays hidden when the module and its menu link return.
+  await page.goto('/admin/services');
+  await expect(master).not.toBeChecked();
+  await master.click();
+  await expect(master).toBeChecked();
+  await expect(priceList).toBeVisible();
+  await checkHome(true, false);
+  await page.goto('/services');
+  await expect(page.locator('.hero-title')).toHaveText('Прайс для проверки');
+  await expect(page.locator('header a[href="/services"]')).toBeVisible();
+
+  await page.goto('/admin/services');
+  await blockLink.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await checkHome(true, true);
+  await expect(preview.locator('h2')).toHaveText('Прайс для проверки');
+  await page.goto('/admin/services');
+  await setHeading(previousTitle);
+}
+
 // This test only runs against the bundled Worker with the in-memory DB and bucket.
 export async function checkCatalog(page) {
   const button = (name) => page.getByRole('button', { name, exact: true });
@@ -14,45 +97,7 @@ export async function checkCatalog(page) {
   const service = rows.filter({ hasText: 'Тестовая услуга' });
   await page.goto('/admin/services');
   await expect(rows).toHaveCount(66);
-  const heading = page.locator('[data-test="services-section-card"]');
-  const title = heading.getByLabel('Заголовок', { exact: true });
-  const previousTitle = await title.inputValue();
-  const setHeading = async (value) => {
-    await title.fill(value);
-    await heading.getByRole('button', { name: 'Сохранить' }).click();
-    await expect(heading.locator('.flash--ok')).toBeVisible();
-  };
-  const visibility = page.locator('[data-test="visibility-card"]');
-  const setVisibility = async (value) => {
-    await visibility.locator('[data-test="toggle-services-in-nav"]').setChecked(value);
-    await visibility.locator('[data-test="toggle-home-services-section"]').setChecked(value);
-    await visibility.getByRole('button', { name: 'Сохранить' }).click();
-    await expect(visibility.locator('.alert--ok')).toBeVisible();
-  };
-  await setHeading('Прайс для проверки');
-  await setVisibility(false);
-  await page.goto('/services');
-  await expect(page.locator('.hero-title')).toHaveText('Прайс для проверки');
-  await expect(page.locator('header a[href="/services"]')).toHaveCount(0);
-  await page.goto('/');
-  await expect(page.locator('h1')).toBeVisible();
-  await expect(page.locator('section.services')).toHaveCount(0);
-  await page.goto('/admin/services');
-  await expect(rows).toHaveCount(66);
-  const master = visibility.getByRole('checkbox').first();
-  await master.uncheck();
-  await visibility.getByRole('button', { name: 'Сохранить' }).click();
-  await expect(visibility.locator('.alert--ok')).toBeVisible();
-  await page.goto('/services');
-  await expect(page.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible();
-  await page.goto('/');
-  await expect(page.locator('.hero')).toBeVisible();
-  await expect(page.locator('a[href="/services"]')).toHaveCount(0);
-  await page.goto('/admin/services');
-  await expect(rows).toHaveCount(66);
-  await master.check();
-  await setVisibility(true);
-  await setHeading(previousTitle);
+  await checkServicesModule(page);
   await button('Категории').click();
   await button('+ Добавить категорию').click();
   await form.getByLabel('Название').fill('Тестовый раздел');

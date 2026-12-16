@@ -23,7 +23,7 @@ describe('Sites settings', () => {
       accentColor: '#112233',
       seo: { title: 'Салон в Липецке' },
       cta: { showInHero: false, showInToolbar: true, url: '/contacts' },
-      pages: { servicesEnabled: false, servicesInNavEnabled: true },
+      pages: { servicesEnabled: false, servicesInNavEnabled: false },
       servicesSection: { title: 'Цены', subtitle: '' },
       map: { provider: 'custom', iframeUrl: 'https://maps.example/embed' },
     });
@@ -36,6 +36,25 @@ describe('Sites settings', () => {
     update('brand', { logoUrl: '' });
     expect(settings.logoUrl).toBeNull();
     expect(defaultSettings().servicesSection.title).not.toBe('Цены');
+  });
+
+  it('ignores old menu overrides and preserves the home block across module changes', () => {
+    const settings = defaultSettings();
+    settings.pages.servicesInNavEnabled = false;
+    const update = (patch: object) =>
+      settingsRoute(settings, url('/api/admin/site/visibility'), 'PUT', patch);
+    const read = () => settingsRoute(settings, url('/api/settings'), 'GET', null);
+    expect(read()).toMatchObject({ pages: { servicesInNavEnabled: true } });
+    expect(settingsRoute(settings, url('/api/admin/site'), 'GET', null)).toMatchObject({
+      servicesInNavEnabled: true,
+    });
+    update({ homeServicesSectionEnabled: false });
+    update({ servicesPageEnabled: false, servicesInNavEnabled: true });
+    expect(read()).toMatchObject({ pages: { servicesEnabled: false, servicesInNavEnabled: false } });
+    update({ servicesPageEnabled: true, servicesInNavEnabled: false });
+    expect(read()).toMatchObject({
+      pages: { servicesEnabled: true, servicesInNavEnabled: true, homeServicesSectionEnabled: false },
+    });
   });
 
   it('uses the bundled mark, accepts bundled assets and can remove both images', () => {

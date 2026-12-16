@@ -4,7 +4,7 @@
  *   GET   /api/admin/site                       — all fields
  *   PUT   /api/admin/site/contact                — phones, address, workingHoursText, socials, email
  *   PUT   /api/admin/site/map                    — provider, iframeUrl, zoom, hidden
- *   PUT   /api/admin/site/visibility             — servicesPageEnabled, homeServicesSectionEnabled, servicesInNavEnabled
+ *   PUT   /api/admin/site/visibility             — servicesPageEnabled, homeServicesSectionEnabled
  *   PUT   /api/admin/site/brand                  — name, tagline, seo, accent
  *   PUT   /api/admin/site/cta                    — booking button label, url, showIn* flags
  *
@@ -66,7 +66,7 @@ const plugin: FastifyPluginAsync = async (app) => {
   // GET full row
   app.get('/site', async () => {
     const row = await getOrCreate(app);
-    return row;
+    return { ...row, servicesInNavEnabled: row.servicesPageEnabled };
   });
 
   // PUT contact
@@ -142,7 +142,7 @@ const plugin: FastifyPluginAsync = async (app) => {
       schema: { body: js(Visibility) },
     },
     async (req) => {
-      const patch = req.body as z.infer<typeof Visibility>;
+      const patch = Visibility.parse(req.body);
       await app.prisma.siteSettings.update({
         where: { id: 'singleton' },
         data: { ...patch },

@@ -73,11 +73,10 @@ export const MapDto = z.object({
 });
 export type MapDto = z.infer<typeof MapDto>;
 
-/** Page / section visibility flags. */
+/** The module controls the page and menu together. Its home block has a separate preference. */
 export const VisibilityDto = z.object({
   servicesPageEnabled: z.boolean().optional(),
   homeServicesSectionEnabled: z.boolean().optional(),
-  servicesInNavEnabled: z.boolean().optional(),
 });
 export type VisibilityDto = z.infer<typeof VisibilityDto>;
 
@@ -153,7 +152,6 @@ export const DEFAULT_SITE_SETTINGS = {
   ctaShowInFooter: true,
   servicesPageEnabled: true,
   homeServicesSectionEnabled: true,
-  servicesInNavEnabled: true,
   servicesSection: {
     subtitle: '',
     title: 'Услуги и цены',

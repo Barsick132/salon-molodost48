@@ -50,7 +50,7 @@ export function defaultSettings(): Settings {
     pages: {
       servicesEnabled: d.servicesPageEnabled,
       homeServicesSectionEnabled: d.homeServicesSectionEnabled,
-      servicesInNavEnabled: d.servicesInNavEnabled,
+      servicesInNavEnabled: d.servicesPageEnabled,
     },
     servicesSection: { ...d.servicesSection },
     seo: { title: d.seoTitle, description: d.seoDescription },
@@ -77,7 +77,7 @@ function adminSettings(s: Settings) {
     seoDescription: s.seo.description,
     servicesPageEnabled: s.pages.servicesEnabled,
     homeServicesSectionEnabled: s.pages.homeServicesSectionEnabled,
-    servicesInNavEnabled: s.pages.servicesInNavEnabled,
+    servicesInNavEnabled: s.pages.servicesEnabled,
     servicesSectionTitle: s.servicesSection.title,
     servicesSectionSubtitle: s.servicesSection.subtitle,
     servicesSectionDescription: s.servicesSection.description,
@@ -123,7 +123,11 @@ export function settingsRoute(
 ): unknown {
   const path = url.pathname;
   settings.palettes = resolvePalettes(settings);
-  if (method === 'GET' && path === '/api/settings') return settings;
+  if (method === 'GET' && path === '/api/settings') {
+    // Older clients read this field. Ignore any independent value left in D1.
+    settings.pages.servicesInNavEnabled = settings.pages.servicesEnabled;
+    return settings;
+  }
   if (method === 'GET' && path === '/api/admin/site') return adminSettings(settings);
   if (method !== 'PUT') throw new HttpError(405, 'method_not_allowed', 'Метод не поддерживается');
 
@@ -165,7 +169,10 @@ export function settingsRoute(
     case '/api/admin/site/visibility': {
       const { servicesPageEnabled, ...patch } = VisibilityDto.parse(body);
       Object.assign(settings.pages, patch);
-      if (servicesPageEnabled !== undefined) settings.pages.servicesEnabled = servicesPageEnabled;
+      if (servicesPageEnabled !== undefined) {
+        settings.pages.servicesEnabled = servicesPageEnabled;
+        settings.pages.servicesInNavEnabled = servicesPageEnabled;
+      }
       return { ok: true };
     }
     case '/api/admin/site/services-section': {
@@ -395,7 +402,11 @@ export function blocksRoute(blocks: BlockBase[], url: URL, method: string, body:
   if (!current) throw new HttpError(404, 'not_found', 'Блок не найден');
   if (method === 'DELETE') {
     if (current.type === 'catalogue')
-      throw new HttpError(400, 'catalogue', 'Витрину можно скрыть в настройках услуг.');
+      throw new HttpError(
+        400,
+        'catalogue',
+        'Скройте блок услуг переключателем на главной странице.',
+      );
     blocks.splice(index, 1);
     return { ok: true };
   }
