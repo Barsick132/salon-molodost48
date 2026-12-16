@@ -2,12 +2,13 @@
 import { nextTick, ref, watch } from 'vue';
 import { useTheme } from '@/utils/theme';
 
+defineProps<{ showLabel?: boolean }>();
 const emit = defineEmits<{ open: [] }>();
 const { preference, setPreference } = useTheme();
 const themes = {
   system: {
     label: 'Системная',
-    icon: 'M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM12 17v4m-4 0h8',
+    icon: 'M13.4 5.3a7 7 0 1 0 5.3 9.5A7.1 7.1 0 0 1 13.4 5.3ZM11 1v1.3M4.1 4.2l1.2 1.2M1 12h1.4m1.7 7.8 1.2-1.2M12 21.6V23m6.8-4.1 1 1M19 3v5m-2.5-2.5h5',
   },
   light: {
     label: 'Светлая',
@@ -75,8 +76,10 @@ function navigate(event: KeyboardEvent) {
       ref="trigger"
       type="button"
       class="trigger"
+      :class="{ labelled: showLabel }"
       aria-label="Тема сайта"
-      :title="'Тема сайта: ' + themes[preference].label"
+      :aria-description="themes[preference].label"
+      :title="themes[preference].label + ' тема'"
       aria-haspopup="listbox"
       :aria-expanded="open"
       :aria-controls="open ? 'site-themes' : undefined"
@@ -87,6 +90,7 @@ function navigate(event: KeyboardEvent) {
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path :d="themes[preference].icon" />
       </svg>
+      <span v-if="showLabel" class="trigger-label">Тема</span>
     </button>
     <div
       v-if="open"
@@ -107,7 +111,10 @@ function navigate(event: KeyboardEvent) {
         @click="choose(mode)"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="theme.icon" /></svg>
-        {{ theme.label }}
+        <span>
+          {{ theme.label }}
+          <small v-if="mode === 'system'" aria-hidden="true">Как на устройстве</small>
+        </span>
         <svg v-if="mode === preference" class="check" viewBox="0 0 24 24" aria-hidden="true">
           <path d="m4 12 5 5L20 6" />
         </svg>
@@ -140,6 +147,27 @@ svg {
   color: var(--color-link);
   transition: background-color var(--duration-fast);
 }
+.trigger svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+.trigger-label {
+  display: none;
+}
+@media (min-width: 701px) {
+  .trigger.labelled {
+    display: flex;
+    gap: 0.45rem;
+    width: auto;
+    padding-inline: 0.75rem;
+    border-radius: var(--radius-md);
+  }
+  .trigger-label {
+    display: inline;
+    font-size: 0.875rem;
+    font-weight: 650;
+  }
+}
 .trigger:hover,
 .trigger[aria-expanded='true'] {
   background: var(--color-surface-3);
@@ -148,7 +176,8 @@ svg {
   position: absolute;
   right: 0;
   top: calc(100% + 0.5rem);
-  width: min(13rem, calc(100vw - 96px));
+  width: min(14rem, calc(100vw - 100px));
+  z-index: 1;
   padding: 0.375rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
@@ -165,10 +194,17 @@ svg {
   border-radius: var(--radius-lg);
   font-size: 0.94rem;
   font-weight: 550;
+  text-align: left;
   overflow-wrap: anywhere;
   color: var(--color-text-primary);
   outline-offset: -2px;
   transition: background-color var(--duration-fast);
+}
+.options small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
 }
 .options button:hover {
   background: var(--color-surface-3);

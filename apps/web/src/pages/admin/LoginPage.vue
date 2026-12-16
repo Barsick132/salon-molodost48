@@ -10,6 +10,7 @@
  *   verbatim.
  */
 import { ref, computed } from 'vue';
+import ThemePicker from '@/components/public/ThemePicker.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useRouter, useRoute } from 'vue-router';
 
@@ -52,6 +53,7 @@ async function submit() {
 
 <template>
   <div class="login-page">
+    <ThemePicker class="login-theme" show-label />
     <div class="login-bg" aria-hidden="true">
       <div class="login-bg__grid" />
       <div class="login-bg__glow" />
@@ -180,10 +182,17 @@ async function submit() {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 1.5rem;
+  padding: 4.5rem 1.5rem;
   position: relative;
   overflow: hidden;
   background: var(--color-bg);
+}
+
+.login-theme {
+  position: absolute;
+  z-index: 2;
+  top: 0.75rem;
+  right: 1rem;
 }
 
 .login-bg {
@@ -330,7 +339,7 @@ h1 {
   background: var(--color-surface-2);
   display: grid;
   place-items: center;
-  color: white;
+  color: var(--on-accent);
   flex-shrink: 0;
   transition: all 0.15s ease;
 }
@@ -354,7 +363,7 @@ h1 {
   width: 100%;
   padding: 0.85rem 1.25rem;
   background: var(--color-accent);
-  color: white;
+  color: var(--on-accent);
   font-weight: 600;
   font-size: 0.95rem;
   border: 1px solid var(--color-accent);
@@ -386,8 +395,8 @@ h1 {
 .spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  border-top-color: white;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: var(--on-accent);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }

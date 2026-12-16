@@ -37,9 +37,7 @@ function move(from: number, to: number) {
 <template>
   <div class="gallery-fields">
     <p v-if="!gallery.options.enabled || !visible.length" class="note">
-      {{
-        !gallery.options.enabled ? 'Модуль выключен.' : 'Опубликованных работ пока нет.'
-      }}
+      {{ !gallery.options.enabled ? 'Модуль выключен.' : 'Опубликованных работ пока нет.' }}
       Подборку можно настроить заранее.
       <RouterLink to="/admin/gallery" target="_blank">Управлять галереей</RouterLink>
     </p>
@@ -284,7 +282,7 @@ input[type='checkbox'] {
   width: 1.6rem;
   line-height: 1.6rem;
   border-radius: 50%;
-  color: white;
+  color: var(--on-accent);
   background: var(--accent);
   font-weight: 650;
   font-size: 0.85rem;

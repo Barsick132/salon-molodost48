@@ -7,6 +7,46 @@
  * reusable primitives live here.
  */
 
+/* Apply on the document so that dialogs and drawers teleported to body
+   follow the admin theme too. Public previews use their own document. */
+:root[data-admin-theme] {
+  color-scheme: light;
+  --admin-canvas: #faf7f8;
+  --admin-input-border: #cdbec4;
+  --on-danger: #fff;
+  background: var(--admin-canvas);
+  accent-color: var(--color-accent);
+}
+:root[data-admin-theme='dark'] {
+  color-scheme: dark;
+  --admin-canvas: #151316;
+  --admin-input-border: #746972;
+  --color-bg: #151316;
+  --color-surface-1: #211e22;
+  --color-surface-2: #2b272d;
+  --color-surface-3: #3b3139;
+  --color-text-primary: #fbf6f8;
+  --color-text-secondary: #e3d8de;
+  --color-text-muted: #c1b4bd;
+  --color-border: #484048;
+  --color-border-strong: #9b8d97;
+  --color-accent: #ffa8c1;
+  --color-accent-hover: #ffbfd1;
+  --color-accent-glow: rgb(255 168 193 / 18%);
+  --on-accent: #371322;
+  --color-success: #87dfb4;
+  --color-warning: #ffce84;
+  --color-danger: #ff9caa;
+  --on-danger: #420918;
+}
+:where([data-admin-theme]) :where(button, input, select, textarea) {
+  color: inherit;
+}
+:root[data-admin-theme='dark'] :is(input, textarea)::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
 /* ── Page header (h1 + subtitle) ── */
 .page-head { margin-bottom: 0.5rem; }
 .page-head h1 {
@@ -256,8 +296,8 @@
 .spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  border-top-color: var(--on-accent);
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
@@ -265,7 +305,7 @@
 .admin-content .card__head p, .admin-content .field__label,
 .admin-content .field__hint, .admin-content .btn,
 .admin-content .flash { font-size: .875rem; }
-.admin-content .field__input { font-size: 1rem; min-width:0; max-width:100%; background-color:#fff; border-color:#cdbec4; }
+.admin-content .field__input { font-size: 1rem; min-width:0; max-width:100%; background-color:var(--color-surface-1); border-color:var(--admin-input-border); }
 .admin-content .field__input:focus { border-color:var(--color-accent); box-shadow:0 0 0 3px var(--color-accent-glow); }
 .admin-content .field, .admin-content .card__head > div { min-width:0; overflow-wrap:anywhere; }
 .admin-content .btn { min-height: 42px; }

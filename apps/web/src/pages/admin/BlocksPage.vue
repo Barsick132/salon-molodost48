@@ -1322,7 +1322,7 @@ onMounted(async () => {
 .alert {
   padding: 0.8rem 1rem;
   margin: 0 0 0.75rem;
-  background: white;
+  background: var(--color-surface-1);
   border: 1px solid var(--color-border);
   border-radius: 0.7rem;
 }
@@ -1333,13 +1333,14 @@ onMounted(async () => {
   transform: translateX(-50%);
   z-index: 100;
   background: var(--color-text-primary);
-  color: white;
+  color: var(--color-surface-1);
   box-shadow: var(--shadow-lg);
   width: max-content;
   max-width: 90vw;
   pointer-events: none;
 }
 .admin-blocks > .flash--error {
+  color: var(--on-danger);
   background: var(--color-danger);
 }
 .block-list {
@@ -1349,7 +1350,7 @@ onMounted(async () => {
   grid-template-columns: minmax(0, 1fr);
 }
 .block-row {
-  background: white;
+  background: var(--color-surface-1);
   border: 1px solid var(--color-border);
   border-radius: 1rem;
   box-shadow: var(--shadow-sm);
@@ -1366,7 +1367,7 @@ onMounted(async () => {
   border-color: var(--color-border-strong);
 }
 .block-row--off {
-  background: #fcfafb;
+  background: var(--color-surface-2);
   box-shadow: none;
 }
 .block-row--off .art {
@@ -1471,7 +1472,7 @@ button:disabled {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: white;
+  background: var(--on-accent);
   left: 3px;
   top: 3px;
   transition: transform 0.2s;
@@ -1535,7 +1536,7 @@ a.link-btn:hover,
   font-weight: 500;
 }
 dialog::backdrop {
-  background: rgb(29 9 21 / 50%);
+  background: rgb(17 7 13 / 58%);
   backdrop-filter: blur(4px);
 }
 dialog {
@@ -1653,13 +1654,6 @@ dialog {
 .drawer :deep(.field__hint) {
   font-size: 0.9rem;
 }
-.drawer :deep(select.field__input) {
-  appearance: none;
-  background: var(--color-surface-2)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cpath d='M5 7l5 5 5-5' stroke='%2377213e' fill='none' stroke-width='2'/%3E%3C/svg%3E")
-    no-repeat right 12px center;
-  padding-right: 2.6rem;
-}
 .drawer .btn {
   min-height: 42px;
 }
@@ -1674,7 +1668,7 @@ dialog {
   height: 100dvh;
   padding: 0.75rem;
   border-radius: 0;
-  background: #f1e9ec;
+  background: var(--color-surface-3);
 }
 .mobile-preview[open] {
   display: grid;

@@ -10,17 +10,21 @@ defineProps<{ type: BlockType; photo?: string; work?: Work }>();
     <WorkThumb v-else-if="work" :item="work" admin />
     <svg v-else viewBox="0 0 80 56" stroke-linecap="round" stroke-linejoin="round" fill="none">
       <g v-if="type === 'hero'">
-        <rect x="8" y="7" width="64" height="42" rx="3" fill="#e4c6ce" />
-        <circle cx="56" cy="20" r="7" fill="#fff5ef" />
-        <path d="M8 40l20-14 16 10 9-6 19 10v6q0 3-3 3H11q-3 0-3-3Z" fill="#b98393" />
+        <rect x="8" y="7" width="64" height="42" rx="3" fill="currentColor" opacity=".2" />
+        <circle cx="56" cy="20" r="7" fill="var(--color-surface-1)" />
+        <path
+          d="M8 40l20-14 16 10 9-6 19 10v6q0 3-3 3H11q-3 0-3-3Z"
+          fill="currentColor"
+          opacity=".4"
+        />
         <path d="M16 16h21m-21 5h13" stroke="currentColor" stroke-width="3" />
       </g>
-      <g v-else-if="type === 'gallery'" fill="#cd9eab">
-        <rect x="7" y="7" width="31" height="42" rx="2" />
-        <rect x="42" y="7" width="31" height="19" rx="2" fill="#ead1cc" />
-        <rect x="42" y="30" width="31" height="19" rx="2" fill="currentColor" />
-        <circle cx="23" cy="28" r="10" fill="#fff5ef" />
-        <path d="M21 23.5v9l7-4.5Z" fill="currentColor" />
+      <g v-else-if="type === 'gallery'" fill="currentColor">
+        <rect x="7" y="7" width="31" height="42" rx="2" opacity=".4" />
+        <rect x="42" y="7" width="31" height="19" rx="2" opacity=".2" />
+        <rect x="42" y="30" width="31" height="19" rx="2" />
+        <circle cx="23" cy="28" r="10" fill="var(--color-surface-1)" />
+        <path d="M21 23.5v9l7-4.5Z" />
       </g>
       <g v-else-if="type === 'faq'" stroke="currentColor" stroke-width="2">
         <path d="M10 12h28m-28 12h35M10 43h32M63 12h7m-7 12h7m-7 19h7M66.5 9v6m0 25v6" />
@@ -36,7 +40,15 @@ defineProps<{ type: BlockType; photo?: string; work?: Work }>();
         <rect x="53" y="11" width="15" height="34" rx="2" />
       </g>
       <g v-else v-for="x in [7, 31, 55]" :key="x" :transform="'translate(' + x + ',0)'">
-        <rect v-if="type === 'catalogue'" y="10" width="18" height="24" fill="#cb95a7" rx="2" />
+        <rect
+          v-if="type === 'catalogue'"
+          y="10"
+          width="18"
+          height="24"
+          fill="currentColor"
+          rx="2"
+          opacity=".45"
+        />
         <path v-else d="M9 9q1 9 9 10-8 1-9 10Q8 20 0 19q8-1 9-10" fill="currentColor" />
         <path d="M0 39h17M0 44h11" stroke="currentColor" stroke-width="2" />
       </g>
@@ -48,10 +60,10 @@ defineProps<{ type: BlockType; photo?: string; work?: Work }>();
   display: grid;
   width: 4.25rem;
   aspect-ratio: 1.33;
-  background: #f8ecef;
+  background: var(--color-surface-3);
   overflow: hidden;
   border-radius: 0.5rem;
-  color: #77213e;
+  color: var(--accent);
   place-items: center;
   position: relative;
 }

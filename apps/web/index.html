@@ -1,16 +1,23 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
       // Apply the visitor's choice before loading styles or mounting Vue.
-      if (!/^\/admin(?:\/|$)/i.test(location.pathname)) {
-        let theme = 'system';
-        try {
-          const saved = localStorage.getItem('molodost.theme');
-          if (saved === 'light' || saved === 'dark') theme = saved;
-        } catch {}
+      let theme = 'system';
+      try {
+        const saved = localStorage.getItem('molodost.theme');
+        if (saved === 'light' || saved === 'dark') theme = saved;
+      } catch {}
+      if (/^\/admin(?:\/|$)/i.test(location.pathname)) {
+        document.documentElement.dataset.adminTheme =
+          theme === 'system'
+            ? matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+            : theme;
+      } else {
         document.documentElement.dataset.theme = theme;
       }
     </script>

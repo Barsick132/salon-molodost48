@@ -88,7 +88,8 @@ watch(
 .admin-main {
   display: flex;
   flex-direction: column;
-  background: #faf7f8; min-height:100vh;
+  background: var(--admin-canvas);
+  min-height: 100vh;
   min-width: 0;
 }
 .admin-content {

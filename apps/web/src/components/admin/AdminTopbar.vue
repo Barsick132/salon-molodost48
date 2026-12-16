@@ -6,6 +6,7 @@
  * logout button always reachable (the email often overflows on a
  * 360px window and the logout falls off the right edge otherwise).
  */
+import ThemePicker from '@/components/public/ThemePicker.vue';
 import { useAuthStore } from '@/stores/auth';
 
 defineProps<{
@@ -33,6 +34,7 @@ const auth = useAuthStore();
     </button>
     <a class="brand-mini" href="/" target="_blank" rel="noopener">Открыть сайт</a>
     <div class="grow" />
+    <ThemePicker show-label />
     <div class="user">
       <span class="user__email">{{ auth.user?.email }}</span>
       <a v-if="isSites" href="/signout-with-chatgpt?return_to=%2F" target="_top" class="user__logout">Выйти</a>
@@ -59,7 +61,7 @@ const auth = useAuthStore();
   font-weight: 600; text-decoration:underline; text-underline-offset:3px;
   padding-left: 0.25rem;
 }
-.burger { width:44px; height:44px; display:grid; place-items:center; }
+.burger { flex: none; width:44px; height:44px; display:grid; place-items:center; }
 .grow {
   flex: 1;
 }
@@ -95,6 +97,12 @@ const auth = useAuthStore();
 @media (max-width: 700px) {
   .admin-topbar {
     padding: 0 0.75rem;
+  }
+  .grow {
+    display: none;
+  }
+  .brand-mini {
+    margin-right: auto;
   }
   .user__email {
     display: none;
