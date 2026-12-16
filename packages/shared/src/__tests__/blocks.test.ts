@@ -46,7 +46,7 @@ describe('shared/blocks — HeroBlock', () => {
     });
   });
 
-  it('reads both parts of old headings without losing the existing title or its spelling', () => {
+  it('combines old headings and preserves the spelling of single titles', () => {
     const title = (data: Partial<HeroBlock>) => heroTitle(HeroBlock.parse(data), 'Название салона');
     expect(title({ titleBefore: ' Салон ', titleAccent: ' красоты ', title: 'old' })).toBe(
       'Салон красоты',
@@ -55,7 +55,12 @@ describe('shared/blocks — HeroBlock', () => {
     expect(title({ titleBefore: 'молодость' })).toBe('Молодость');
     expect(title({ title: 'молодость' })).toBe('молодость');
     expect(title({ title: 'А'.repeat(300) })).toBe('А'.repeat(300));
-    expect(title({ title: '' })).toBe('Название салона');
+  });
+
+  it('falls back to the brand or its default when the heading is cleared', () => {
+    const empty = HeroBlock.parse({ title: '  ' });
+    expect(heroTitle(empty, 'Название салона')).toBe('Название салона');
+    expect(heroTitle(empty, '')).toBe('Молодость');
   });
 
   it('keeps the full payload when provided', () => {
