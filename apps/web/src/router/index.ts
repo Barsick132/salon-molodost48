@@ -8,8 +8,21 @@ const routes: RouteRecordRaw[] = [
     component: PublicLayout,
     children: [
       { path: '', name: 'home', component: () => import('@/pages/public/HomePage.vue') },
-      { path: 'services', name: 'services', component: () => import('@/pages/public/ServicesPage.vue') },
-      { path: 'contacts', name: 'contacts', component: () => import('@/pages/public/ContactsPage.vue') },
+      {
+        path: 'services',
+        name: 'services',
+        component: () => import('@/pages/public/ServicesPage.vue'),
+      },
+      {
+        path: 'gallery',
+        name: 'gallery',
+        component: () => import('@/pages/public/GalleryPage.vue'),
+      },
+      {
+        path: 'contacts',
+        name: 'contacts',
+        component: () => import('@/pages/public/ContactsPage.vue'),
+      },
     ],
   },
   {
@@ -24,12 +37,33 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true },
     children: [
       { path: '', redirect: '/admin/services' },
-      { path: 'services', name: 'admin-services', component: () => import('@/pages/admin/ServicesPage.vue') },
-      { path: 'blocks', name: 'admin-blocks', component: () => import('@/pages/admin/BlocksPage.vue') },
-      { path: 'settings', name: 'admin-settings', component: () => import('@/pages/admin/SettingsPage.vue') },
+      {
+        path: 'services',
+        name: 'admin-services',
+        component: () => import('@/pages/admin/ServicesPage.vue'),
+      },
+      {
+        path: 'blocks',
+        name: 'admin-blocks',
+        component: () => import('@/pages/admin/BlocksPage.vue'),
+      },
+      {
+        path: 'gallery',
+        name: 'admin-gallery',
+        component: () => import('@/pages/admin/GalleryPage.vue'),
+      },
+      {
+        path: 'settings',
+        name: 'admin-settings',
+        component: () => import('@/pages/admin/SettingsPage.vue'),
+      },
     ],
   },
-  { path: '/:catchAll(.*)*', name: 'not-found', component: () => import('@/pages/NotFoundPage.vue') },
+  {
+    path: '/:catchAll(.*)*',
+    name: 'not-found',
+    component: () => import('@/pages/NotFoundPage.vue'),
+  },
 ];
 
 export const router = createRouter({

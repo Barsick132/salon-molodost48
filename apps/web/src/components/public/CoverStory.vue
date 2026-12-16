@@ -14,6 +14,7 @@ const secondary = computed(() => {
   const target = props.cover.secondaryCtaHref;
   const href = target === '#' ? site.settings.cta.url : target;
   if (!href || href === '#') return;
+  if (!site.settings.gallery && /^\/gallery(?:[/?#]|$)/.test(href)) return;
   if (!site.settings.pages.servicesEnabled && /^\/services(?:[/?#]|$)/.test(href)) return;
   return href;
 });

@@ -4,7 +4,7 @@ import { api, ApiError } from '@/api/client';
 import type { AdminUser } from '@molodost/shared';
 
 export const useAuthStore = defineStore('auth', () => {
-  const user = ref<AdminUser | null>(null);
+  const user = ref<(AdminUser & { galleryTitle?: string }) | null>(null);
   const isAuthenticated = computed(() => user.value !== null);
 
   const accessDenied = ref(false);
@@ -57,5 +57,15 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = res.user;
   }
 
-  return { user, isAuthenticated, accessDenied, check, login, logout, changePassword, requestEmailChange, updateProfile };
+  return {
+    user,
+    isAuthenticated,
+    accessDenied,
+    check,
+    login,
+    logout,
+    changePassword,
+    requestEmailChange,
+    updateProfile,
+  };
 });

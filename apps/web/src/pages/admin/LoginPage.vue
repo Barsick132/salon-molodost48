@@ -17,6 +17,11 @@ const isSites = import.meta.env.MODE === 'sites';
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
+const signInUrl = computed(() => {
+  const target = String(route.query.redirect ?? '');
+  const path = /^\/admin\/(blocks|gallery|settings|services)$/.test(target) ? target : '/admin';
+  return '/signin-with-chatgpt?return_to=' + encodeURIComponent(path);
+});
 
 const email = ref('');
 const password = ref('');
@@ -25,7 +30,9 @@ const showPassword = ref(false);
 const error = ref('');
 const loading = ref(false);
 
-const canSubmit = computed(() => email.value.includes('@') && password.value.length > 0 && !loading.value);
+const canSubmit = computed(
+  () => email.value.includes('@') && password.value.length > 0 && !loading.value,
+);
 
 async function submit() {
   if (!canSubmit.value) return;
@@ -56,7 +63,7 @@ async function submit() {
         У этого аккаунта нет доступа. Войдите с учётной записью владельца сайта.
       </p>
       <p v-else class="login-lead">Вход доступен владельцу сайта через ChatGPT.</p>
-      <a class="submit" href="/signin-with-chatgpt?return_to=%2Fadmin" target="_top">Войти через ChatGPT</a>
+      <a class="submit" :href="signInUrl" target="_top">Войти через ChatGPT</a>
       <RouterLink to="/">Вернуться на главную</RouterLink>
     </section>
     <form v-else class="login-card" @submit.prevent="submit" novalidate>
@@ -69,13 +76,7 @@ async function submit() {
 
       <label class="field">
         <span class="field__label">Email</span>
-        <input
-          v-model="email"
-          type="email"
-          autocomplete="email"
-          autofocus
-          required
-        />
+        <input v-model="email" type="email" autocomplete="email" autofocus required />
       </label>
 
       <label class="field">
@@ -94,12 +95,32 @@ async function submit() {
             @click="showPassword = !showPassword"
             :aria-label="showPassword ? 'Скрыть пароль' : 'Показать пароль'"
           >
-            <svg v-if="showPassword" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-              <path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.1A10.4 10.4 0 0112 5c5.4 0 9.5 4.5 10.5 6.5a10.7 10.7 0 01-3 4M6.6 6.6C4.1 8.3 2.4 11.5 1.5 13.5a16.2 16.2 0 003.3 4.7"/>
+            <svg
+              v-if="showPassword"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+            >
+              <path
+                d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.1A10.4 10.4 0 0112 5c5.4 0 9.5 4.5 10.5 6.5a10.7 10.7 0 01-3 4M6.6 6.6C4.1 8.3 2.4 11.5 1.5 13.5a16.2 16.2 0 003.3 4.7"
+              />
             </svg>
-            <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-              <path d="M1.5 12C2.5 9.5 6.5 5 12 5s9.5 4.5 10.5 7c-1 2.5-5 7-10.5 7s-9.5-4.5-10.5-7z"/>
-              <circle cx="12" cy="12" r="3"/>
+            <svg
+              v-else
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+            >
+              <path
+                d="M1.5 12C2.5 9.5 6.5 5 12 5s9.5 4.5 10.5 7c-1 2.5-5 7-10.5 7s-9.5-4.5-10.5-7z"
+              />
+              <circle cx="12" cy="12" r="3" />
             </svg>
           </button>
         </div>
@@ -109,12 +130,20 @@ async function submit() {
         <input type="checkbox" v-model="remember" />
         <span class="remember__box">
           <svg v-if="remember" width="11" height="11" viewBox="0 0 12 12" fill="none">
-            <path d="M2 6.5l2.5 2.5L10 3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path
+              d="M2 6.5l2.5 2.5L10 3.5"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
           </svg>
         </span>
         <span class="remember__text">
           Запомнить меня
-          <span class="remember__hint">{{ remember ? 'сессия 30 дней' : 'только эта сессия' }}</span>
+          <span class="remember__hint">{{
+            remember ? 'сессия 30 дней' : 'только эта сессия'
+          }}</span>
         </span>
       </label>
 
@@ -126,8 +155,17 @@ async function submit() {
       </button>
 
       <p v-if="error" class="error" role="alert">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
         </svg>
         {{ error }}
       </p>
@@ -279,7 +317,11 @@ h1 {
   cursor: pointer;
   user-select: none;
 }
-.remember input { position: absolute; opacity: 0; pointer-events: none; }
+.remember input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
 .remember__box {
   width: 20px;
   height: 20px;
@@ -318,7 +360,9 @@ h1 {
   border: 1px solid var(--color-accent);
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.1s ease;
+  transition:
+    background 0.15s ease,
+    transform 0.1s ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -327,20 +371,31 @@ h1 {
 .submit:hover:not(:disabled) {
   background: var(--color-accent-hover);
 }
-.submit:active:not(:disabled) { transform: translateY(1px); }
+.submit:active:not(:disabled) {
+  transform: translateY(1px);
+}
 .submit:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.submit__loading { display: inline-flex; align-items: center; gap: 0.5rem; }
+.submit__loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
 .spinner {
-  width: 14px; height: 14px;
+  width: 14px;
+  height: 14px;
   border: 2px solid rgba(255, 255, 255, 0.3);
   border-top-color: white;
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 .error {
   display: inline-flex;
@@ -367,8 +422,14 @@ h1 {
 }
 
 @media (max-width: 480px) {
-  .login-card { padding: 1.5rem; }
-  h1 { font-size: 1.5rem; }
-  .footer-note { font-size: 0.7rem; }
+  .login-card {
+    padding: 1.5rem;
+  }
+  h1 {
+    font-size: 1.5rem;
+  }
+  .footer-note {
+    font-size: 0.7rem;
+  }
 }
 </style>

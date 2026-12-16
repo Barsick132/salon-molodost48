@@ -3,10 +3,13 @@ import { HttpError, json } from './http';
 export interface Bucket {
   put(
     key: string,
-    file: ArrayBuffer,
+    file: ArrayBuffer | ReadableStream,
     options: { httpMetadata: { contentType: string } },
   ): Promise<unknown>;
-  get(key: string): Promise<{ body: ReadableStream; httpEtag: string } | null>;
+  get(
+    key: string,
+    options?: { range: { offset: number; length: number } },
+  ): Promise<{ body: ReadableStream; httpEtag: string; size: number } | null>;
   delete(key: string): Promise<void>;
 }
 
@@ -19,7 +22,7 @@ const types = new Map([
 const maxBytes = 12 * 1024 * 1024;
 
 // File.type comes from the browser; reject obvious mismatches before storing an unusable image.
-function matchesFormat(data: ArrayBuffer, ext: string): boolean {
+export function matchesFormat(data: ArrayBuffer, ext: string): boolean {
   const bytes = new Uint8Array(data);
   switch (ext) {
     case 'jpg':
@@ -30,6 +33,17 @@ function matchesFormat(data: ArrayBuffer, ext: string): boolean {
       return (
         String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF' &&
         String.fromCharCode(...bytes.subarray(8, 12)) === 'WEBP'
+      );
+    case 'mp4':
+      return (
+        bytes.length >= 12 &&
+        String.fromCharCode(...bytes.subarray(4, 8)) === 'ftyp' &&
+        !/^(avif|heic|mif1|qt  )$/.test(String.fromCharCode(...bytes.subarray(8, 12)))
+      );
+    case 'webm':
+      return (
+        [26, 69, 223, 163].every((b, i) => bytes[i] === b) &&
+        new TextDecoder().decode(bytes).includes('webm')
       );
     case 'svg': {
       const prefix = new TextDecoder().decode(bytes.subarray(0, 8192));

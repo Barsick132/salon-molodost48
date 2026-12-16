@@ -34,7 +34,11 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
   }
 
   const headers = new Headers(opts.headers);
-  if (opts.body !== undefined && !(opts.body instanceof FormData) && !headers.has('Content-Type')) {
+  if (
+    opts.body !== undefined &&
+    !(opts.body instanceof FormData || opts.body instanceof Blob) &&
+    !headers.has('Content-Type')
+  ) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -47,7 +51,7 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
   };
 
   if (opts.body !== undefined) {
-    if (opts.body instanceof FormData) {
+    if (opts.body instanceof FormData || opts.body instanceof Blob) {
       init.body = opts.body;
     } else {
       init.body = JSON.stringify(opts.body);
@@ -56,7 +60,9 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
 
   const res = await fetch(url.toString(), init);
   if (!res.ok) {
-    let payload: { error?: { code: string; message: string; details?: Record<string, unknown> } } | null = null;
+    let payload: {
+      error?: { code: string; message: string; details?: Record<string, unknown> };
+    } | null = null;
     try {
       payload = await res.json();
     } catch {

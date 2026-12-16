@@ -27,9 +27,18 @@ const env = {
     },
   },
   BUCKET: {
-    async put(key, body) { images.set(key, await new Response(body).arrayBuffer()); },
-    get(key) { return images.has(key) ? { body: images.get(key), httpEtag: '"test"' } : null; },
-    delete(key) { images.delete(key); },
+    async put(key, body) {
+      images.set(key, await new Response(body).arrayBuffer());
+    },
+    get(key, { range } = {}) {
+      const file = images.get(key);
+      if (!file) return null;
+      const data = range ? file.slice(range.offset, range.offset + range.length) : file;
+      return { body: new Response(data).body, size: file.byteLength, httpEtag: '"test"' };
+    },
+    delete(key) {
+      images.delete(key);
+    },
   },
 };
 const origin = 'https://example.org';
@@ -46,9 +55,12 @@ const get = async (path, headers) => {
   assert.equal(response.status, 200, path);
   return response.json();
 };
-const change = (path, method, body, headers = owner) => fetchSite('/api/admin/' + path, {
-  method, headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-});
+const change = (path, method, body, headers = owner) =>
+  fetchSite('/api/admin/' + path, {
+    method,
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 
 if (process.argv.includes('--browser')) {
   const { checkBrowser } = await import('./browser.mjs');
@@ -72,21 +84,38 @@ assert.equal((await fetchSite('/assets/missing.js')).status, 404);
 assert.equal((await get('/readyz')).ok, true);
 assert.equal((await fetchSite('/api/admin/auth/me')).status, 401);
 assert.equal((await get('/api/admin/auth/me', owner)).role, 'admin');
-assert.equal((await fetchSite('/api/admin/services', { headers: { ...owner, 'oai-authenticated-user-email': 'guest@example.org' } })).status, 403);
-assert.equal((await change('site/brand', 'PUT', {}, { ...owner, origin: 'https://other.example' })).status, 403);
+assert.equal(
+  (
+    await fetchSite('/api/admin/services', {
+      headers: { ...owner, 'oai-authenticated-user-email': 'guest@example.org' },
+    })
+  ).status,
+  403,
+);
+assert.equal(
+  (await change('site/brand', 'PUT', {}, { ...owner, origin: 'https://other.example' })).status,
+  403,
+);
 assert.equal((await change('site/brand', 'PUT', { accentColor: 'invalid' })).status, 400);
 assert.equal((await change('site/brand', 'PUT', { brandName: 'Тест' })).status, 200);
 assert.equal((await get('/api/settings')).brand.name, 'Тест');
 
 const { palettes } = await get('/api/settings');
-const putPalettes = (value, headers) => change('site/palettes', 'PUT', { palettes: value }, headers);
+const putPalettes = (value, headers) =>
+  change('site/palettes', 'PUT', { palettes: value }, headers);
 const custom = structuredClone(palettes);
 custom.dark.accent = '#fce670';
 custom.light.accent = '#344156';
 assert.equal((await putPalettes(custom, { origin })).status, 401);
 assert.equal((await putPalettes({ light: custom.light })).status, 400);
-assert.equal((await putPalettes({ ...custom, dark: { ...custom.dark, text: custom.dark.background } })).status, 400);
-assert.equal((await putPalettes({ ...custom, light: { ...custom.light, footer: '</style>' } })).status, 400);
+assert.equal(
+  (await putPalettes({ ...custom, dark: { ...custom.dark, text: custom.dark.background } })).status,
+  400,
+);
+assert.equal(
+  (await putPalettes({ ...custom, light: { ...custom.light, footer: '</style>' } })).status,
+  400,
+);
 assert.deepEqual((await get('/api/settings')).palettes, palettes);
 assert.equal((await putPalettes(custom)).status, 200);
 assert.deepEqual((await get('/api/admin/site', owner)).palettes, custom);
@@ -94,6 +123,113 @@ const themedHtml = await (await fetchSite('/contacts')).text();
 assert.ok(themedHtml.includes('--color-accent:#fce670'));
 assert.ok(themedHtml.includes('--color-accent:#344156'));
 assert.equal((await putPalettes(palettes)).status, 200);
+
+const album = '/api/admin/gallery';
+const publicAlbum = '/api/gallery';
+assert.equal((await fetchSite(album)).status, 401);
+assert.equal((await fetchSite(publicAlbum)).status, 404);
+const sendFile = (mime, body, path = album + '/upload') =>
+  fetchSite(path, { method: 'POST', headers: { ...owner, 'Content-Type': mime }, body });
+assert.equal((await sendFile('video/mp4', 'invalid')).status, 415);
+assert.equal((await sendFile('text/plain', 'invalid')).status, 415);
+assert.equal((await get(album, owner)).items.length, 0);
+const photoBytes = await (await fetchSite('/images/copper.webp')).arrayBuffer();
+const { item: work } = await (await sendFile('image/webp', photoBytes)).json();
+const { clip } = await import('./check-gallery.mjs');
+const { item: movie } = await (await sendFile('video/webm', clip)).json();
+const moviePath = '/files/' + movie.id;
+const imagePath = '/files/' + work.id;
+assert.equal((await fetchSite(publicAlbum + imagePath)).status, 404);
+assert.equal((await fetchSite(album + imagePath, { headers: owner })).status, 200);
+assert.equal((await fetchSite(album + imagePath)).status, 401);
+assert.equal(
+  (
+    await sendFile(
+      'image/jpeg',
+      new Uint8Array([255, 216, 255, 0, 1]),
+      album + moviePath + '/preview',
+    )
+  ).status,
+  200,
+);
+const editAlbum = async (path, body, method = 'PATCH') => {
+  const { revision } = await get(album, owner);
+  const result = await change('gallery/' + path, method, body, {
+    ...owner,
+    'If-Match': String(revision),
+  });
+  assert.equal(result.status, 200);
+};
+await editAlbum('options', { enabled: true, title: 'Портфолио' }, 'PUT');
+assert.equal((await get('/api/settings')).gallery, null);
+assert.equal((await fetchSite(publicAlbum + moviePath + '/preview')).status, 404);
+await editAlbum('items/' + work.id, {
+  published: true,
+  title: 'Волосы',
+  description: 'Скрыто',
+  showDescription: false,
+});
+assert.equal((await get('/api/settings')).gallery.title, 'Портфолио');
+assert.equal((await get(publicAlbum)).items.length, 1);
+assert.equal((await get(publicAlbum)).items[0].description, '');
+assert.equal((await fetchSite(publicAlbum + moviePath)).status, 404);
+assert.equal(
+  (
+    await change(
+      'gallery/items/' + work.id,
+      'PATCH',
+      { published: false },
+      { ...owner, 'If-Match': '0' },
+    )
+  ).status,
+  409,
+);
+await editAlbum('items/' + movie.id, { published: true, title: 'Видео' });
+assert.equal((await fetchSite(publicAlbum + moviePath + '/preview')).status, 200);
+assert.equal(
+  (await fetchSite(publicAlbum + moviePath, { method: 'HEAD' })).headers.get('Content-Length'),
+  String(clip.length),
+);
+const range = await fetchSite(publicAlbum + moviePath, { headers: { Range: 'bytes=1-16' } });
+assert.equal(range.status, 206);
+assert.equal(range.headers.get('Content-Range'), 'bytes 1-16/' + clip.length);
+assert.deepEqual(Buffer.from(await range.arrayBuffer()), clip.subarray(1, 17));
+assert.equal(
+  (await fetchSite(publicAlbum + moviePath, { headers: { Range: 'bytes=999999-' } })).status,
+  416,
+);
+const slot = (await get('/api/blocks')).blocks.find((b) => b.type === 'gallery');
+const editSlot = async (body) =>
+  assert.equal((await change('blocks/' + slot.id, 'PATCH', body)).status, 200);
+await editSlot({ payload: { count: 1, kind: 'video' } });
+assert.deepEqual(
+  (await get('/api/blocks')).works.map((i) => i.id),
+  [movie.id],
+);
+await editSlot({ payload: { source: 'manual', selection: [work.id, movie.id] } });
+assert.deepEqual(
+  (await get('/api/blocks')).works.map((i) => i.id),
+  [work.id, movie.id],
+);
+await editAlbum('items/' + work.id, { published: false });
+assert.deepEqual(
+  (await get('/api/blocks')).works.map((i) => i.id),
+  [movie.id],
+);
+assert.ok(!JSON.stringify(await get('/api/blocks')).includes(work.id));
+await editSlot({ enabled: false });
+assert.equal((await get('/api/blocks')).works.length, 0);
+assert.equal((await get(publicAlbum)).items.length, 1);
+await editAlbum('options', { enabled: false, title: 'Портфолио' }, 'PUT');
+assert.equal((await fetchSite(publicAlbum)).status, 404);
+assert.equal((await fetchSite(publicAlbum + moviePath)).status, 404);
+assert.equal((await fetchSite(publicAlbum + moviePath + '/preview')).status, 404);
+assert.equal((await get(album, owner)).items.length, 2);
+await editAlbum('items/' + movie.id, undefined, 'DELETE');
+assert.equal((await fetchSite(album + moviePath, { headers: owner })).status, 404);
+await editAlbum('items/' + work.id, undefined, 'DELETE');
+assert.equal((await change('blocks/reset-defaults', 'POST', {})).status, 200);
+console.log('Gallery storage, visibility, file access, ranges and selections passed.');
 
 const { categories } = await get('/api/services');
 assert.equal(categories.length, 4);
@@ -108,8 +244,11 @@ const { blocks } = await get('/api/blocks');
 assert.equal((await change('blocks/' + blocks[0].id, 'PATCH', { enabled: false })).status, 200);
 assert.equal((await get('/api/blocks')).blocks.length, blocks.length - 1);
 const adminBlocks = (await get('/api/admin/blocks', owner)).blocks;
-assert.ok(adminBlocks.some(b => b.id === blocks[0].id && !b.enabled));
-assert.equal(adminBlocks.filter(b => b.enabled).length, blocks.length - 1);
+assert.ok(adminBlocks.some((b) => b.id === blocks[0].id && !b.enabled));
+assert.equal(
+  adminBlocks.filter((b) => b.enabled && b.type !== 'gallery').length,
+  blocks.length - 1,
+);
 const form = new FormData();
 const picture = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>';
 form.append('file', new Blob([picture], { type: 'image/svg+xml' }), 'logo.svg');
@@ -119,10 +258,15 @@ const { url } = await upload.json();
 const media = await fetchSite(url);
 assert.equal(await media.text(), picture);
 assert.match(media.headers.get('Content-Security-Policy'), /sandbox/);
-assert.equal((await fetchSite('/api/admin' + url, { method: 'DELETE', headers: owner })).status, 200);
+assert.equal(
+  (await fetchSite('/api/admin' + url, { method: 'DELETE', headers: owner })).status,
+  200,
+);
 assert.equal((await fetchSite(url)).status, 404);
 const meta = await change('site/brand', 'PUT', {
-  seoTitle: 'Салон <тест>', seoDescription: '"Тест" & уход', faviconUrl: '/media/test.png',
+  seoTitle: 'Салон <тест>',
+  seoDescription: '"Тест" & уход',
+  faviconUrl: '/media/test.png',
 });
 assert.equal(meta.status, 200);
 const document = await (await fetchSite('/services')).text();

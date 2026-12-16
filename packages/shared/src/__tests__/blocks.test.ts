@@ -178,6 +178,9 @@ describe('shared/blocks — BlockPayloadByType', () => {
       stats: { items: [{ value: '12', label: 'лет' }] },
       advantages: { items: [{ title: 'Забота', description: 'Описание' }] },
       'cta-strip': { title: 'Записаться' },
+      catalogue: {},
+      gallery: {},
+      faq: { items: [{ question: 'Как записаться?', answer: 'По телефону.' }] },
     };
     for (const type of BlockType.options) {
       const schema = BlockPayloadByType[type];

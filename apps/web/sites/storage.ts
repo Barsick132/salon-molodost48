@@ -10,11 +10,14 @@ export interface Database {
   prepare(sql: string): Statement;
 }
 
-type Section = 'settings' | 'blocks' | 'services';
+type Section = 'settings' | 'blocks' | 'services' | 'gallery';
+
+// The original content table only permits the three legacy section names.
+const table = (section: Section) => (section === 'gallery' ? 'gallery' : 'content');
 
 export async function readSection<T>(db: Database, section: Section, defaults: () => T) {
   const row = await db
-    .prepare('SELECT document, revision FROM content WHERE section = ?')
+    .prepare(`SELECT document, revision FROM ${table(section)} WHERE section = ?`)
     .bind(section)
     .first<{ document: string; revision: number }>();
 
@@ -30,18 +33,24 @@ export async function withSection<T>(
   section: Section,
   defaults: () => T,
   write: boolean,
-  handle: (data: T) => unknown,
+  handle: (data: T, revision: number) => unknown,
 ) {
   const { data, revision } = await readSection(db, section, defaults);
-  const result = handle(data);
+  const result = handle(data, revision);
   if (write) {
     const document = JSON.stringify(data);
-    const statement = revision === 0
-      ? db.prepare('INSERT OR IGNORE INTO content (section, document, revision) VALUES (?, ?, 1)')
-          .bind(section, document)
-      : db.prepare(
-          'UPDATE content SET document = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE section = ? AND revision = ?',
-        ).bind(document, section, revision);
+    const statement =
+      revision === 0
+        ? db
+            .prepare(
+              `INSERT OR IGNORE INTO ${table(section)} (section, document, revision) VALUES (?, ?, 1)`,
+            )
+            .bind(section, document)
+        : db
+            .prepare(
+              `UPDATE ${table(section)} SET document = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE section = ? AND revision = ?`,
+            )
+            .bind(document, section, revision);
     if ((await statement.run()).meta.changes !== 1) {
       throw new HttpError(409, 'conflict', 'Данные изменились. Обновите страницу и повторите.');
     }

@@ -5,13 +5,14 @@
  *
  * Emits `navigate` so the parent layout can close the drawer after a click.
  *
- * Menu order is fixed by the operator: Landing → Services → Settings.
  * Icons are inline SVGs (no font dependency) and inherit the accent
  * colour when the link is active.
  */
 import { useSiteStore } from '@/stores/site';
 import { RouterLink } from 'vue-router';
 
+import { useAuthStore } from '@/stores/auth';
+const auth = useAuthStore();
 const site = useSiteStore();
 defineEmits<{ (e: 'navigate'): void }>();
 
@@ -32,6 +33,11 @@ const items = [
     icon: 'M6 9a3 3 0 1 1-2-2.83L14 4l3 3-2.17 9.83A3 3 0 1 1 12 18l-4-4M9 12l3 3',
   },
   {
+    to: '/admin/gallery',
+    label: 'Фото и видео',
+    icon: 'M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 6 M15 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0',
+  },
+  {
     to: '/admin/settings',
     label: 'Настройки',
     // Gear — universal settings-icon metaphor.
@@ -42,7 +48,11 @@ const items = [
 
 <template>
   <aside class="admin-sidebar">
-    <div class="brand"><img v-if="site.settings.logoUrl" :src="site.settings.logoUrl" alt="" />{{ site.settings.brand.name }}</div>
+    <div class="brand">
+      <img v-if="site.settings.logoUrl" :src="site.settings.logoUrl" alt="" />{{
+        site.settings.brand.name
+      }}
+    </div>
     <nav>
       <RouterLink v-for="i in items" :key="i.to" :to="i.to" @click="$emit('navigate')">
         <svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -55,7 +65,14 @@ const items = [
             stroke-linejoin="round"
           />
         </svg>
-        <span class="lbl">{{ i.label }}</span>
+        <span class="lbl">{{
+          i.to === '/admin/gallery'
+            ? site.galleryTitle ||
+              auth.user?.galleryTitle ||
+              site.settings.gallery?.title ||
+              i.label
+            : i.label
+        }}</span>
       </RouterLink>
     </nav>
   </aside>
@@ -79,13 +96,17 @@ const items = [
   flex: 1 1 auto;
   min-height: 0;
 }
-.brand img { width:2rem; height:2rem; object-fit:contain; }
+.brand img {
+  width: 2rem;
+  height: 2rem;
+  object-fit: contain;
+}
 .brand {
-  display:flex;
-  align-items:center;
-  gap:.45rem;
-  overflow-wrap:anywhere;
-  font:600 1.75rem/1.1 var(--display);
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  overflow-wrap: anywhere;
+  font: 600 1.75rem/1.1 var(--display);
   padding: 0 var(--space-2);
 }
 nav {
@@ -99,7 +120,8 @@ nav a {
   display: flex;
   align-items: center;
   gap: 0.7rem;
-  padding: 0.85rem 0.8rem; font-weight:600;
+  padding: 0.85rem 0.8rem;
+  font-weight: 600;
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
@@ -114,7 +136,12 @@ nav a.router-link-active {
   background: var(--color-accent);
   color: var(--on-accent);
 }
+.lbl {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
 .ico {
+  flex: none;
   display: inline-grid;
   place-items: center;
   width: 22px;

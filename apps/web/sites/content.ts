@@ -98,8 +98,12 @@ export function checkUrl(value: string | undefined, kind: 'link' | 'media' | 'ex
   if (!value) return;
   if (kind === 'media' && /^\/images\/[\w-]+\.(?:webp|svg)$/.test(value)) return;
   if (kind === 'media' && /^\/media\/[\w-]+\.[a-z0-9]+$/i.test(value)) return;
-  if (kind === 'link' && /^(?:#|\/(?![\\/])|tel:\+?[\d ()-]+$|mailto:[^\s@]+@[^\s@]+$)/i.test(value)
-    && !/[\u0000-\u001f]/.test(value)) return;
+  if (
+    kind === 'link' &&
+    /^(?:#|\/(?![\\/])|tel:\+?[\d ()-]+$|mailto:[^\s@]+@[^\s@]+$)/i.test(value) &&
+    !/[\u0000-\u001f]/.test(value)
+  )
+    return;
   if (/^https:\/\//i.test(value)) {
     try {
       const url = new URL(value);
@@ -111,7 +115,12 @@ export function checkUrl(value: string | undefined, kind: 'link' | 'media' | 'ex
   throw new HttpError(400, 'invalid_url', 'Проверьте адрес ссылки или изображения');
 }
 
-export function settingsRoute(settings: Settings, url: URL, method: string, body: unknown): unknown {
+export function settingsRoute(
+  settings: Settings,
+  url: URL,
+  method: string,
+  body: unknown,
+): unknown {
   const path = url.pathname;
   settings.palettes = resolvePalettes(settings);
   if (method === 'GET' && path === '/api/settings') return settings;
@@ -123,10 +132,19 @@ export function settingsRoute(settings: Settings, url: URL, method: string, body
       const patch = ContactDto.parse(body);
       for (const href of Object.values(patch.socials ?? {})) checkUrl(href, 'external');
       const contact = { ...settings.contact, ...patch };
-      contact.socials = Object.fromEntries(Object.entries(contact.socials).filter(([, href]) => href));
+      contact.socials = Object.fromEntries(
+        Object.entries(contact.socials).filter(([, href]) => href),
+      );
       if (!contact.phones.includes(contact.servicesPhone)) contact.servicesPhone = '';
-      if (contact.workingHours.mode === 'weekly' && contact.workingHours.weekly.some((d, i) => d.day !== i)) {
-        throw new HttpError(400, 'invalid_days', 'Укажите дни недели с понедельника по воскресенье');
+      if (
+        contact.workingHours.mode === 'weekly' &&
+        contact.workingHours.weekly.some((d, i) => d.day !== i)
+      ) {
+        throw new HttpError(
+          400,
+          'invalid_days',
+          'Укажите дни недели с понедельника по воскресенье',
+        );
       }
       contact.workingHoursDisplay = formatWorkingHours(contact.workingHours);
       settings.contact = contact;
@@ -188,9 +206,15 @@ export function settingsRoute(settings: Settings, url: URL, method: string, body
         showInCtaStripBlock: p.ctaShowInCtaStripBlock ?? current.showInCtaStripBlock,
         showInFooter: p.ctaShowInFooter ?? current.showInFooter,
       };
-      if ((c.showInToolbar || c.showInHero || c.showInCtaStripBlock || c.showInFooter) &&
-          (!c.label || !c.url || c.url.startsWith('#'))) {
-        throw new HttpError(400, 'invalid_cta', 'Укажите текст и ссылку для записи или отключите все кнопки');
+      if (
+        (c.showInToolbar || c.showInHero || c.showInCtaStripBlock || c.showInFooter) &&
+        (!c.label || !c.url || c.url.startsWith('#'))
+      ) {
+        throw new HttpError(
+          400,
+          'invalid_cta',
+          'Укажите текст и ссылку для записи или отключите все кнопки',
+        );
       }
       settings.cta = c;
       return { ok: true };
@@ -211,6 +235,20 @@ function makeBlock(id: string, data: CreateBlock): BlockBase {
       for (const slide of hero.slides ?? []) checkUrl(slide, 'media');
       return { ...meta, type, payload: hero };
     }
+    case 'gallery': {
+      const gallery = BlockPayloadByType.gallery.parse(payload);
+      if (
+        new Set(gallery.selection).size !== gallery.selection.length ||
+        (gallery.source === 'manual' && !gallery.selection.length)
+      ) {
+        throw new HttpError(400, 'invalid_selection', 'Выберите работы без повторов.');
+      }
+      return { ...meta, type, payload: gallery };
+    }
+    case 'faq':
+      return { ...meta, type, payload: BlockPayloadByType.faq.parse(payload) };
+    case 'catalogue':
+      return { ...meta, type, enabled: true, payload: BlockPayloadByType.catalogue.parse(payload) };
     case 'stats':
       return { ...meta, type, payload: BlockPayloadByType.stats.parse(payload) };
     case 'advantages':
@@ -256,17 +294,20 @@ export function defaultBlocks(): BlockBase[] {
           {
             icon: 'scissors',
             title: 'Твой стиль',
-            description: 'Освежить чёлку, сменить длину или попробовать медный оттенок? Покажи мастеру фото, которое тебя вдохновило.',
+            description:
+              'Освежить чёлку, сменить длину или попробовать медный оттенок? Покажи мастеру фото, которое тебя вдохновило.',
           },
           {
             icon: 'sparkles',
             title: 'Тонкие детали',
-            description: 'Подбери форму бровей, завиток ресниц и оттенок маникюра под своё настроение.',
+            description:
+              'Подбери форму бровей, завиток ресниц и оттенок маникюра под своё настроение.',
           },
           {
             icon: 'clock',
             title: 'Твой ритм',
-            description: 'Сверь цены и длительность в прайсе. Выбери мастера и свободное время онлайн.',
+            description:
+              'Сверь цены и длительность в прайсе. Выбери мастера и свободное время онлайн.',
           },
         ],
       },
@@ -284,6 +325,35 @@ export function defaultBlocks(): BlockBase[] {
   );
 }
 
+// Existing pages had a catalogue inserted after the first visible cover at render time.
+// Store its position on the first edit. Its presence also distinguishes upgraded lists
+// from legacy pages, so intentionally removed galleries never reappear.
+export function ensureModuleSlots(blocks: BlockBase[]) {
+  if (blocks.some((b) => b.type === 'catalogue')) return;
+  blocks.sort((a, b) => a.order - b.order);
+  const index = blocks.findIndex((b) => b.enabled && b.type === 'hero') + 1;
+  blocks.splice(
+    index,
+    0,
+    makeBlock('catalogue', { type: 'catalogue', order: index, enabled: true, payload: {} }),
+  );
+  if (!blocks.some((b) => b.type === 'gallery')) {
+    blocks.splice(
+      index + 1,
+      0,
+      makeBlock('default-gallery', {
+        type: 'gallery',
+        order: index + 1,
+        enabled: true,
+        payload: {},
+      }),
+    );
+  }
+  blocks.forEach((b, i) => {
+    b.order = i;
+  });
+}
+
 const adminBlocks = '/api/admin/blocks';
 
 export function blocksRoute(blocks: BlockBase[], url: URL, method: string, body: unknown): unknown {
@@ -295,18 +365,24 @@ export function blocksRoute(blocks: BlockBase[], url: URL, method: string, body:
   }
   if (method === 'POST' && path === adminBlocks) {
     const block = makeBlock(crypto.randomUUID(), CreateBlock.parse(body));
+    if (block.type === 'catalogue') throw new HttpError(400, 'duplicate', 'Витрина уже добавлена.');
     blocks.push(block);
     return { block };
   }
   if (method === 'POST' && path === adminBlocks + '/reset-defaults') {
+    const upgraded = blocks.some((b) => b.type === 'catalogue');
     blocks.splice(0, blocks.length, ...defaultBlocks());
+    if (upgraded) ensureModuleSlots(blocks);
     return { ok: true, blocks };
   }
   if (method === 'POST' && path === adminBlocks + '/reorder') {
     const { orderedIds } = ReorderBlocks.parse(body);
     const order = new Map(orderedIds.map((id, index) => [id, index]));
-    if (orderedIds.length !== blocks.length || order.size !== blocks.length ||
-        blocks.some((b) => !order.has(b.id))) {
+    if (
+      orderedIds.length !== blocks.length ||
+      order.size !== blocks.length ||
+      blocks.some((b) => !order.has(b.id))
+    ) {
       throw new HttpError(400, 'invalid_order', 'Укажите каждый блок ровно один раз');
     }
     for (const block of blocks) block.order = order.get(block.id)!;
@@ -318,6 +394,8 @@ export function blocksRoute(blocks: BlockBase[], url: URL, method: string, body:
   const current = blocks[index];
   if (!current) throw new HttpError(404, 'not_found', 'Блок не найден');
   if (method === 'DELETE') {
+    if (current.type === 'catalogue')
+      throw new HttpError(400, 'catalogue', 'Витрину можно скрыть в настройках услуг.');
     blocks.splice(index, 1);
     return { ok: true };
   }
@@ -325,8 +403,14 @@ export function blocksRoute(blocks: BlockBase[], url: URL, method: string, body:
 
   const patch = UpdateBlock.parse(body);
   const type = patch.type ?? current.type;
+  if (type !== current.type && (type === 'catalogue' || current.type === 'catalogue')) {
+    throw new HttpError(400, 'catalogue', 'Нельзя заменить витрину услуг.');
+  }
   const payload = patch.payload;
-  if (payload !== undefined && (!payload || typeof payload !== 'object' || Array.isArray(payload))) {
+  if (
+    payload !== undefined &&
+    (!payload || typeof payload !== 'object' || Array.isArray(payload))
+  ) {
     throw new HttpError(400, 'invalid_payload', 'Неверный формат блока');
   }
   // Merge before applying schema defaults so a partial edit never clears the image.
