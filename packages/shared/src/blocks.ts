@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_BRAND_NAME } from './constants.js';
 import { GalleryBlock } from './gallery.js';
 
 /**
@@ -38,10 +39,8 @@ export const MAX_HERO_PHOTOS = 5;
 /**
  * Hero / banner block.
  *
- * Headline is split into `titleBefore` + `titleAccent` so the editor can
- * style the second half differently (italic, accent gradient, etc.).
- * Legacy single-string `title` is still accepted and merged with
- * `titleBefore` if `titleBefore` is empty.
+ * New covers use a single title. Keep the two legacy parts readable
+ * until the owner saves each existing cover in the new editor.
  *
  * The primary CTA (label + URL) is NOT carried here — it reads from
  * the centralised SiteSettings.cta (single source of truth). The hero
@@ -53,7 +52,7 @@ export const HeroBlock = z.object({
   eyebrow: z.string().max(80).default(''),
   titleBefore: z.string().max(120).default(''),
   titleAccent: z.string().max(120).default(''),
-  title: z.string().max(300).default(''),
+  title: z.string().max(300).default(DEFAULT_BRAND_NAME),
   lead: z.string().max(500).default(''),
   /** Secondary CTA — points to /contacts by default. Not part of the
    *  global booking CTA, which lives in SiteSettings.cta. */
@@ -75,6 +74,13 @@ export const HeroBlock = z.object({
   showOverlay: z.boolean().default(true),
 });
 export type HeroBlock = z.infer<typeof HeroBlock>;
+
+export function heroTitle(cover: HeroBlock, brandName: string): string {
+  const legacy = [cover.titleBefore?.trim(), cover.titleAccent?.trim()].filter(Boolean).join(' ');
+  // Only correct the old lowercase brand. Keep the spelling of future edits.
+  if (legacy === DEFAULT_BRAND_NAME.toLowerCase()) return DEFAULT_BRAND_NAME;
+  return legacy || cover.title?.trim() || brandName || DEFAULT_BRAND_NAME;
+}
 
 export const StatsBlock = z.object({
   motion,

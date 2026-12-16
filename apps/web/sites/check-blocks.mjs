@@ -6,6 +6,8 @@ export async function checkBlocks(page) {
   const rows = page.locator('.block-row');
   const hero = rows.filter({ has: page.locator('.tag--hero') });
   const drawer = page.locator('dialog.drawer');
+  const title = drawer.getByLabel('Заголовок', { exact: true });
+  const editedTitle = 'Новая обложка салона';
   const button = (scope, name) => scope.getByRole('button', { name, exact: true });
   const save = async () => {
     await button(drawer, 'Сохранить').click();
@@ -21,6 +23,8 @@ export async function checkBlocks(page) {
   const initialTypes = await rows.locator('.tag').allTextContents();
   const initialVisibility = await rows.locator('.status-toggle').allTextContents();
   await button(hero, 'Изменить').click();
+  await expect(title).toHaveValue('Молодость');
+  await expect(drawer.getByLabel(/(Начало|Продолжение) заголовка/)).toHaveCount(0);
   const image = drawer.locator('.image-uploader img');
   const uploadPhoto = async () => {
     const picker = page.waitForEvent('filechooser');
@@ -51,8 +55,10 @@ export async function checkBlocks(page) {
   await expect(button(drawer, 'Выбрать фото 2')).toHaveAttribute('aria-pressed', 'true');
   await expect(image).toHaveAttribute('src', additional);
   expect(await drawer.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  await drawer.getByLabel('Начало заголовка').fill('Новая обложка');
-  await drawer.getByLabel('Продолжение заголовка').fill('салона');
+  await title.fill(editedTitle);
+  await button(drawer, 'Предпросмотр').click();
+  await expect(drawer.frameLocator('iframe').locator('.hero__title')).toHaveText(editedTitle);
+  await button(drawer, 'К форме').click();
   await drawer.getByLabel('Текст над заголовком').fill('Для наших гостей');
   await drawer.getByLabel('Подзаголовок').fill('Запишитесь к мастеру');
   await drawer.getByLabel('Расположение по вертикали').selectOption('top');
@@ -65,11 +71,11 @@ export async function checkBlocks(page) {
   await expect(drawer.getByRole('alert')).toBeVisible();
   await drawer.getByLabel('Кнопка 2 · ссылка').fill('/contacts');
   await save();
-  await expect(hero).toContainText('Новая обложка салона');
+  await expect(hero).toContainText(editedTitle);
 
   await page.goto('/');
   const banner = page.locator('.hero');
-  await expect(banner.locator('.hero__title')).toContainText('Новая обложка');
+  await expect(banner.locator('.hero__title')).toHaveText(editedTitle);
   await expect(banner).toContainText('Для наших гостей');
   await expect(banner).toContainText('Запишитесь к мастеру');
   await expect(banner.getByRole('link', { name: /Маршрут/ })).toHaveAttribute('href', '/contacts');
@@ -92,6 +98,7 @@ export async function checkBlocks(page) {
 
   await page.goto(editUrl);
   await button(hero, 'Изменить').click();
+  await expect(title).toHaveValue(editedTitle);
   await expect(drawer.getByLabel('Расположение по вертикали')).toHaveValue('top');
   await expect(drawer.getByLabel('Расположение по горизонтали')).toHaveValue('right');
   await expect(drawer.getByLabel('Усилить подложку')).toBeChecked();
@@ -133,7 +140,7 @@ export async function checkBlocks(page) {
   await button(created, 'На сайте').click();
   await expect(button(created, 'Скрыт')).toBeVisible();
   await page.goto('/');
-  await expect(banner.locator('.hero__title')).toContainText('Новая обложка');
+  await expect(banner.locator('.hero__title')).toHaveText(editedTitle);
   await expect(cover).toHaveCount(0);
   await expect(button(banner, 'Следующее фото')).toHaveCount(0);
   await expect(banner).not.toHaveAttribute('data-motion', 'off');
@@ -163,7 +170,8 @@ export async function checkBlocks(page) {
   await button(page.getByRole('dialog'), 'Удалить').click();
   await expect(rows).toHaveCount(8);
   await create('hero');
-  await drawer.getByLabel('Начало заголовка').fill('Вторая обложка');
+  await expect(title).toHaveValue('Молодость');
+  await title.fill('Вторая обложка');
   await save();
   await expect(rows.last()).toContainText('Вторая обложка');
   await button(page, 'Восстановить исходные блоки').click();
@@ -176,8 +184,8 @@ export async function checkBlocks(page) {
   await expect(image).toHaveAttribute('src', '/images/cover.webp');
   await expect(button(drawer, 'Выбрать фото 3')).toBeVisible();
   await expect(motion).toBeChecked();
-  await expect(drawer.getByLabel('Начало заголовка')).toHaveValue('');
-  await drawer.getByLabel('Начало заголовка').fill('Не сохранять');
+  await expect(title).toHaveValue('Молодость');
+  await title.fill('Не сохранять');
   await button(drawer, 'Отмена').click();
   await expect(drawer).toHaveCount(0);
   await expect(hero).not.toContainText('Не сохранять');

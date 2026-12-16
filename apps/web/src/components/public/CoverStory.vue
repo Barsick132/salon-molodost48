@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { heroTitle } from '@molodost/shared';
 import type { HeroPayload } from '@/stores/blocks';
 import { useSiteStore } from '@/stores/site';
 import BookingLink from './BookingLink.vue';
 
 const props = defineProps<{ cover: HeroPayload; first: boolean; more: boolean }>();
 const site = useSiteStore();
-const title = computed(() => {
-  const { titleBefore, titleAccent, title } = props.cover;
-  return [titleBefore, titleAccent].filter(Boolean).join(' ') || title || site.settings.brand.name;
-});
+const title = computed(() => heroTitle(props.cover, site.settings.brand.name));
 const secondary = computed(() => {
   const target = props.cover.secondaryCtaHref;
   const href = target === '#' ? site.settings.cta.url : target;
@@ -98,11 +96,7 @@ function scrollNext(event: MouseEvent) {
           class="hero__title"
           :class="{ long: title.length > 10, extra: title.length > 25 }"
         >
-          <template v-if="cover.titleBefore || cover.titleAccent"
-            >{{ cover.titleBefore }}
-            <span v-if="cover.titleAccent" class="title-accent">{{ cover.titleAccent }}</span>
-          </template>
-          <template v-else>{{ title }}</template>
+          {{ title }}
           <svg
             class="ink"
             viewBox="0 0 350 48"
@@ -346,12 +340,6 @@ function scrollNext(event: MouseEvent) {
 }
 .hero__title.extra {
   font-size: clamp(2.3rem, 4.6vw, 5rem);
-}
-.title-accent {
-  color: var(--color-link);
-}
-.has-photo .title-accent {
-  color: color-mix(in srgb, var(--accent), white 35%);
 }
 .ink {
   position: absolute;
