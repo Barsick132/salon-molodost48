@@ -165,6 +165,7 @@ function enabled(b: BlockBase) {
   return b.type === 'catalogue' ? site.settings.pages.homeServicesSectionEnabled : b.enabled;
 }
 function reason(b: BlockBase) {
+  if (b.type === 'catalogue' && site.error) return 'Настройки услуг недоступны';
   if (b.type === 'catalogue' && !site.settings.pages.servicesEnabled)
     return 'Модуль услуг выключен';
   if (b.type === 'gallery') {
@@ -281,7 +282,11 @@ async function toggleEnabled(b: BlockBase) {
       store.revision = result.revision;
     }
     activeId.value = enabled(b) && !reason(b) ? b.id : '';
-    flash('ok', !enabled(b) ? 'Блок скрыт' : reason(b) || 'Блок показан на главной');
+    if (b.type === 'catalogue' && enabled(b) && !site.settings.pages.servicesEnabled) {
+      flash('ok', 'Блок появится на главной, когда вы включите модуль «Услуги и цены»');
+    } else {
+      flash('ok', !enabled(b) ? 'Блок скрыт' : reason(b) || 'Блок показан на главной');
+    }
   } catch (e) {
     flash('error', e instanceof ApiError ? e.message : 'Не удалось обновить блоки');
   } finally {
@@ -535,6 +540,15 @@ onMounted(async () => {
   const block = sortedBlocks.value.find((b) => b.id === route.query.edit);
   if (block?.type === 'gallery') openEdit(block);
   else if (route.query.add === 'gallery' && !galleryFailed.value) openCreate('gallery');
+  else if (route.query.focus === 'catalogue') {
+    const catalogue = sortedBlocks.value.find((b) => b.type === 'catalogue');
+    if (catalogue && enabled(catalogue) && !reason(catalogue)) activeId.value = catalogue.id;
+    await nextTick();
+    if (disposed) return;
+    const toggle = document.getElementById('catalogue-visibility');
+    toggle?.focus({ preventScroll: true });
+    toggle?.closest('li')?.scrollIntoView({ block: 'center' });
+  }
   if (route.query.edit || route.query.add) void router.replace({ path: route.path, query: {} });
 });
 </script>
@@ -584,6 +598,10 @@ onMounted(async () => {
     </div>
     <div v-if="galleryFailed" class="alert">
       Не удалось загрузить галерею. <button class="btn" @click="getGallery">Повторить</button>
+    </div>
+    <div v-if="site.error" class="alert" role="alert">
+      Не удалось загрузить настройки сайта.
+      <button class="btn" @click="site.fetch(true)">Повторить</button>
     </div>
     <div v-if="store.loading && !sortedBlocks.length" class="alert">Загружаем…</div>
     <div v-else-if="store.error" class="alert">
@@ -673,12 +691,17 @@ onMounted(async () => {
             </button>
             <button
               class="status-toggle"
+              :id="b.type === 'catalogue' ? 'catalogue-visibility' : undefined"
               :aria-description="
-                reason(b)
-                  ? 'Для показа блока включите модуль и добавьте в подборку работы вне архива.'
-                  : undefined
+                b.type === 'catalogue'
+                  ? 'Блок услуг на главной. ' + reason(b)
+                  : reason(b) || undefined
               "
-              :disabled="busy || (b.type === 'gallery' && galleryFailed)"
+              :disabled="
+                busy ||
+                (b.type === 'gallery' && galleryFailed) ||
+                (b.type === 'catalogue' && (!site.settings.loaded || !!site.error))
+              "
               :aria-pressed="enabled(b)"
               @click="toggleEnabled(b)"
               :title="enabled(b) ? 'Скрыть блок' : 'Показать блок'"
@@ -1324,6 +1347,10 @@ onMounted(async () => {
 }
 .block-row:hover {
   border-color: var(--color-border-strong);
+}
+.block-row:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .block-row--off {
   background: var(--color-surface-2);

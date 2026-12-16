@@ -124,10 +124,19 @@ describe('web/components/public/SiteHeader', () => {
     expect(navLinks.map(a => a.text())).toEqual(['Главная', 'Контакты']);
   });
 
-  it('hides the Услуги link when only servicesInNavEnabled is false', async () => {
+  it('follows the module in both menus even if the old navigation setting was off', async () => {
     const w = await mountHeader({ servicesEnabled: true, servicesInNavEnabled: false });
-    const navLinks = w.findAll('.nav-desktop a');
-    expect(navLinks.map(a => a.text())).toEqual(['Главная', 'Контакты']);
+    await w.get('.burger').trigger('click');
+    const links = () => w.findAll('nav a[href="/services"]');
+    expect(links()).toHaveLength(2);
+    const site = useSiteStore();
+    site.settings.pages.homeServicesSectionEnabled = false;
+    await nextTick();
+    expect(links()).toHaveLength(2);
+    site.settings.pages.servicesEnabled = false;
+    await nextTick();
+    expect(links()).toHaveLength(0);
+    w.unmount();
   });
 
   it('hides the Услуги link when both flags are false', async () => {

@@ -130,11 +130,11 @@ describe('GET /api/settings — public route (integration)', () => {
     expect(body.faviconUrl).toBeNull();
   });
 
-  it('reflects page visibility flags individually', async () => {
+  it('derives menu visibility from the module and keeps the home preference', async () => {
     const row = buildRow({
       servicesPageEnabled: false,
       homeServicesSectionEnabled: true,
-      servicesInNavEnabled: false,
+      servicesInNavEnabled: true,
     });
     const app = await buildTestApp((app) => {
       app.decorate('prisma', fakePrismaWith(row) as never);

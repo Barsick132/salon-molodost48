@@ -11,9 +11,11 @@
  * Использует /api/admin/services/* (auth required).
  */
 import { ref, onMounted, computed, nextTick } from 'vue';
+import { useTimeout } from '@vueuse/core';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
 import { useDialog } from '@/composables/useDialog';
+import ModuleHeader from '@/components/admin/ModuleHeader.vue';
 import { Field, Btn, Flash, ImageUploader } from '@/components/ui';
 import { orderedIdsAfterMove, serviceOrderAfterMove } from '@/utils/reorder';
 
@@ -50,68 +52,6 @@ const tab = ref<Tab>('services');
 const site = useSiteStore();
 const dialog = useDialog();
 
-// Visibility sub-form: edits the SiteSettings.pages object via
-// PUT /api/admin/site/visibility. Three flags:
-//   - servicesPageEnabled          master toggle; when off, the page +
-//                                  nav link + home section are all hidden
-//                                  and the per-surface flags become inert
-//   - servicesInNavEnabled         show /services link in the site nav
-//   - homeServicesSectionEnabled   show the services preview block on /
-//
-// When the master toggle is off, the per-surface checkboxes become
-// informational only and can't be edited — we force them visually
-// disabled and the server treats the master switch as the source of truth.
-const visibility = ref({
-  servicesPageEnabled: true,
-  servicesInNavEnabled: true,
-  homeServicesSectionEnabled: true,
-});
-const visibilityInitial = ref({
-  servicesPageEnabled: true,
-  servicesInNavEnabled: true,
-  homeServicesSectionEnabled: true,
-});
-const visibilitySaving = ref(false);
-const visibilityMessage = ref<{ type: 'ok' | 'error'; text: string } | null>(null);
-
-const visibilityDirty = computed(
-  () =>
-    visibility.value.servicesPageEnabled !== visibilityInitial.value.servicesPageEnabled ||
-    visibility.value.servicesInNavEnabled !== visibilityInitial.value.servicesInNavEnabled ||
-    visibility.value.homeServicesSectionEnabled !==
-      visibilityInitial.value.homeServicesSectionEnabled,
-);
-
-async function saveVisibility() {
-  if (visibilitySaving.value || site.error || loading.value) return;
-  const saved = { ...visibility.value };
-  visibilitySaving.value = true;
-  visibilityMessage.value = null;
-  try {
-    await api('/admin/site/visibility', {
-      method: 'PUT',
-      body: saved,
-    });
-    site.settings.pages.servicesEnabled = saved.servicesPageEnabled;
-    site.settings.pages.servicesInNavEnabled = saved.servicesInNavEnabled;
-    site.settings.pages.homeServicesSectionEnabled = saved.homeServicesSectionEnabled;
-    Object.assign(visibilityInitial.value, saved);
-    visibilityMessage.value = { type: 'ok', text: 'Отображение обновлено' };
-  } catch (e) {
-    visibilityMessage.value = {
-      type: 'error',
-      text: e instanceof ApiError ? e.message : 'Не удалось сохранить',
-    };
-  } finally {
-    visibilitySaving.value = false;
-    setTimeout(() => {
-      if (visibilityMessage.value?.text === 'Отображение обновлено') {
-        visibilityMessage.value = null;
-      }
-    }, 5000);
-  }
-}
-
 const categories = ref<Category[]>([]);
 const services = ref<Service[]>([]);
 const loading = ref(true);
@@ -125,54 +65,84 @@ const orderDisabled = computed(
   () => loading.value || refreshing.value || toggling.value || reordering.value || !!error.value,
 );
 
-// ====== Services-section heading copy (the "Услуги" preview on the
-// landing page). Pulled from /api/settings on mount, persisted via
-// PUT /api/admin/site/services-section. ============================
-const sectionForm = ref({
-  subtitle: '',
-  title: '',
-  description: '',
+const enabled = computed(() => site.settings.pages.servicesEnabled);
+const moduleSaving = ref(false);
+const moduleError = ref('');
+const blockStatus = computed(() => {
+  if (!site.settings.pages.homeServicesSectionEnabled) return 'Блок на главной выключен.';
+  if (error.value) return 'Блок на главной включён.';
+  const activeCategories = new Set(categories.value.filter((c) => c.isActive).map((c) => c.id));
+  const hasServices = services.value.some((s) => s.isActive && activeCategories.has(s.categoryId));
+  if (!hasServices) return 'Блок на главной скрыт, пока в прайсе нет услуг.';
+  return enabled.value
+    ? 'Блок на главной включён.'
+    : 'Блок на главной появится при включении модуля.';
 });
-const sectionInitial = ref({
-  subtitle: '',
-  title: '',
-  description: '',
-});
-const sectionSaving = ref(false);
-const sectionMessage = ref<{ type: 'ok' | 'error'; text: string } | null>(null);
 
-const sectionDirty = computed(
-  () =>
-    sectionForm.value.subtitle !== sectionInitial.value.subtitle ||
-    sectionForm.value.title !== sectionInitial.value.title ||
-    sectionForm.value.description !== sectionInitial.value.description,
-);
+async function switchModule() {
+  if (moduleSaving.value || site.error || loading.value) return;
+  const servicesPageEnabled = !enabled.value;
+  clearSaved();
+  moduleSaving.value = true;
+  moduleError.value = '';
+  try {
+    await api('/admin/site/visibility', { method: 'PUT', body: { servicesPageEnabled } });
+    site.settings.pages.servicesEnabled = servicesPageEnabled;
+  } catch (e) {
+    moduleError.value = e instanceof ApiError ? e.message : 'Не удалось изменить видимость прайса';
+  } finally {
+    moduleSaving.value = false;
+  }
+}
+
+const sectionDialog = ref<HTMLDialogElement>();
+const sectionForm = ref({ subtitle: '', title: '', description: '' });
+const sectionSaving = ref(false);
+const sectionError = ref('');
+const {
+  isPending: sectionSaved,
+  start: showSaved,
+  stop: clearSaved,
+} = useTimeout(4000, {
+  controls: true,
+  immediate: false,
+});
+const sectionDirty = computed(() => {
+  const current = site.settings.servicesSection;
+  const draft = sectionForm.value;
+  return (
+    draft.subtitle !== (current.subtitle ?? '') ||
+    draft.title !== (current.title ?? '') ||
+    draft.description !== (current.description ?? '')
+  );
+});
+
+async function editSection() {
+  clearSaved();
+  moduleError.value = '';
+  sectionError.value = '';
+  const { subtitle = '', title = '', description = '' } = site.settings.servicesSection;
+  sectionForm.value = { subtitle, title, description };
+  await nextTick();
+  sectionDialog.value?.showModal();
+}
 
 async function saveSection() {
-  if (sectionSaving.value || site.error || loading.value) return;
+  if (!sectionDirty.value || sectionSaving.value || site.error || loading.value) return;
   sectionSaving.value = true;
-  sectionMessage.value = null;
+  sectionError.value = '';
   try {
-    const r = await api<{
-      servicesSection: { subtitle: string; title: string; description: string };
-    }>('/admin/site/services-section', { method: 'PUT', body: sectionForm.value });
-    // Mirror into the Pinia store so the public landing page picks
-    // up the change without waiting for a full /api/settings refetch.
-    site.settings.servicesSection = r.servicesSection;
-    Object.assign(sectionInitial.value, r.servicesSection);
-    sectionMessage.value = { type: 'ok', text: 'Заголовок блока сохранён' };
+    const result = await api<{ servicesSection: typeof sectionForm.value }>(
+      '/admin/site/services-section',
+      { method: 'PUT', body: sectionForm.value },
+    );
+    site.settings.servicesSection = result.servicesSection;
+    sectionDialog.value?.close();
+    showSaved();
   } catch (e) {
-    sectionMessage.value = {
-      type: 'error',
-      text: e instanceof ApiError ? e.message : 'Не удалось сохранить',
-    };
+    sectionError.value = e instanceof ApiError ? e.message : 'Не удалось сохранить настройки';
   } finally {
     sectionSaving.value = false;
-    setTimeout(() => {
-      if (sectionMessage.value?.text === 'Заголовок блока сохранён') {
-        sectionMessage.value = null;
-      }
-    }, 5000);
   }
 }
 
@@ -374,7 +344,6 @@ async function saveCategory() {
   }
 }
 
-
 async function deleteCategory(cat: Category) {
   const message =
     cat.serviceCount > 0
@@ -424,29 +393,7 @@ async function loadCatalog() {
 }
 
 onMounted(async () => {
-  loading.value = true;
-  // Seed the visibility card from the public settings store (the same
-  // payload the site header reads). If the store is still loading the
-  // block fetches /api/settings first.
-  if (!site.settings.loaded) {
-    try {
-      await site.fetch();
-    } catch {
-      /* keep defaults */
-    }
-  }
-  visibility.value.servicesPageEnabled = site.settings.pages.servicesEnabled;
-  visibility.value.servicesInNavEnabled = site.settings.pages.servicesInNavEnabled;
-  visibility.value.homeServicesSectionEnabled = site.settings.pages.homeServicesSectionEnabled;
-  Object.assign(visibilityInitial.value, visibility.value);
-
-  // Seed the section-heading form from the same /api/settings payload.
-  sectionForm.value.subtitle = site.settings.servicesSection.subtitle ?? '';
-  sectionForm.value.title = site.settings.servicesSection.title ?? '';
-  sectionForm.value.description = site.settings.servicesSection.description ?? '';
-  Object.assign(sectionInitial.value, sectionForm.value);
-
-  await loadCatalog();
+  await Promise.all([site.fetch(), loadCatalog()]);
   loading.value = false;
 });
 
@@ -462,151 +409,101 @@ const filteredServices = computed(() =>
 
 <template>
   <div class="admin-services">
-    <header class="page-head">
-      <div>
-        <h1>Услуги и цены</h1>
-        <p class="page-sub">Категорий — {{ categories.length }}, услуг — {{ services.length }}</p>
-      </div>
+    <ModuleHeader
+      v-if="!loading && !site.error"
+      label="Каталог"
+      title="Услуги и цены"
+      :enabled="enabled"
+      :busy="moduleSaving || sectionSaving"
+      @configure="editSection"
+      @toggle="switchModule"
+    >
+      <template #status>
+        {{ enabled ? 'Прайс доступен в меню сайта' : 'Прайс и ссылка в меню скрыты' }}
+      </template>
+      {{ blockStatus }}
+      <template #links>
+        <RouterLink v-if="enabled" class="btn" to="/services" target="_blank">
+          Открыть прайс
+        </RouterLink>
+        <RouterLink class="btn" to="/admin/blocks?focus=catalogue">Блок на главной</RouterLink>
+      </template>
+    </ModuleHeader>
+    <header v-else class="page-head"><h1>Услуги и цены</h1></header>
+    <p v-if="site.error" class="alert alert--error" role="alert">
+      Не удалось получить настройки модуля. Обновите страницу, чтобы попробовать снова.
+    </p>
+    <p v-if="moduleError" class="alert alert--error" role="alert">{{ moduleError }}</p>
+    <Flash v-if="sectionSaved" type="ok">Настройки модуля сохранены</Flash>
+
+    <dialog
+      ref="sectionDialog"
+      class="modal"
+      data-test="services-section-card"
+      aria-labelledby="section-title"
+      @cancel="sectionSaving && $event.preventDefault()"
+    >
+      <form class="modal__body" @submit.prevent="saveSection">
+        <h2 id="section-title">Настройки модуля</h2>
+        <p class="page-sub">
+          Заголовок появится на странице прайса и на главной. Подзаголовок и описание видны только
+          на главной.
+        </p>
+        <Field label="Подзаголовок (над заголовком)">
+          <input
+            v-model="sectionForm.subtitle"
+            class="field__input"
+            maxlength="200"
+            :disabled="sectionSaving"
+          />
+        </Field>
+        <Field label="Заголовок">
+          <input
+            v-model="sectionForm.title"
+            class="field__input"
+            maxlength="200"
+            autofocus
+            :disabled="sectionSaving"
+          />
+        </Field>
+        <Field label="Описание">
+          <textarea
+            v-model="sectionForm.description"
+            class="field__input"
+            rows="3"
+            maxlength="800"
+            :disabled="sectionSaving"
+          />
+        </Field>
+        <p v-if="sectionError" class="alert alert--error" role="alert">{{ sectionError }}</p>
+        <footer class="modal__foot">
+          <Btn :disabled="sectionSaving" @click="sectionDialog?.close()">Отмена</Btn>
+          <Btn variant="primary" type="submit" :loading="sectionSaving" :disabled="!sectionDirty">
+            {{ sectionSaving ? 'Сохраняем…' : 'Сохранить' }}
+          </Btn>
+        </footer>
+      </form>
+    </dialog>
+
+    <div v-if="!loading" class="catalog-head">
       <div class="tab-switch">
         <button
           :class="['tab-btn', { 'tab-btn--active': tab === 'services' }]"
+          :aria-pressed="tab === 'services'"
           @click="tab = 'services'"
         >
           Услуги
         </button>
         <button
           :class="['tab-btn', { 'tab-btn--active': tab === 'categories' }]"
+          :aria-pressed="tab === 'categories'"
           @click="tab = 'categories'"
         >
           Категории
         </button>
       </div>
-    </header>
-
-    <p v-if="site.error" class="alert alert--error" role="alert">
-      Не удалось получить настройки. Обновите страницу, чтобы редактировать видимость и заголовки.
-    </p>
-    <!-- ===== ОТОБРАЖЕНИЕ МОДУЛЯ =====
-         Lives next to the data it controls. Master toggle (servicesPageEnabled)
-         fully disables the module: nav link, /services page, hero CTA,
-         home services section — all hidden. The two per-surface flags
-         only matter when the master is on. -->
-    <section class="card visibility-card" data-test="visibility-card">
-      <header class="card__head">
-        <div>
-          <h2>Отображение модуля</h2>
-          <p>Показывать ли раздел «Услуги и цены» на сайте и где именно</p>
-        </div>
-        <button
-          class="btn btn--primary"
-          :disabled="!visibilityDirty || visibilitySaving || loading || !!site.error"
-          @click="saveVisibility"
-        >
-          {{ visibilitySaving ? 'Сохраняем…' : 'Сохранить' }}
-        </button>
-      </header>
-      <p
-        v-if="visibilityMessage"
-        :class="['alert', `alert--${visibilityMessage.type}`]"
-        role="status"
-      >
-        {{ visibilityMessage.text }}
-      </p>
-
-      <div class="vis-grid">
-        <label class="toggle-row toggle-row--master">
-          <span class="toggle-row__label">
-            Страница «Услуги»
-            <small>Главный переключатель модуля</small>
-          </span>
-          <input
-            type="checkbox"
-            v-model="visibility.servicesPageEnabled"
-            data-test="toggle-services-enabled"
-          />
-        </label>
-
-        <label
-          class="toggle-row"
-          :class="{ 'toggle-row--disabled': !visibility.servicesPageEnabled }"
-        >
-          <span class="toggle-row__label">
-            «Услуги» в навигации
-            <small v-if="!visibility.servicesPageEnabled"
-              >Доступно только при включённом модуле</small
-            >
-            <small v-else>Ссылка «Услуги» в шапке сайта</small>
-          </span>
-          <input
-            type="checkbox"
-            v-model="visibility.servicesInNavEnabled"
-            :disabled="!visibility.servicesPageEnabled"
-            data-test="toggle-services-in-nav"
-          />
-        </label>
-
-        <label
-          class="toggle-row"
-          :class="{ 'toggle-row--disabled': !visibility.servicesPageEnabled }"
-        >
-          <span class="toggle-row__label">
-            Секция «Услуги» на главной
-            <small v-if="!visibility.servicesPageEnabled"
-              >Доступно только при включённом модуле</small
-            >
-            <small v-else>Превью услуг на главной странице</small>
-          </span>
-          <input
-            type="checkbox"
-            v-model="visibility.homeServicesSectionEnabled"
-            :disabled="!visibility.servicesPageEnabled"
-            data-test="toggle-home-services-section"
-          />
-        </label>
-      </div>
-
-      <p v-if="!visibility.servicesPageEnabled" class="vis-warning" role="note">
-        Страница <code>/services</code>, ссылка в меню и раздел на главной скрыты.
-      </p>
-    </section>
-
-    <!-- ====== Раздел услуг на главной ====== -->
-    <section class="card" data-test="services-section-card">
-      <header class="card__head">
-        <div>
-          <h2>Раздел услуг на главной</h2>
-          <p>Заголовок также виден на странице прайса. Фотографии и цены берутся из каталога.</p>
-        </div>
-        <Btn
-          variant="primary"
-          :loading="sectionSaving"
-          :disabled="!sectionDirty || loading || !!site.error"
-          @click="saveSection"
-        >
-          {{ sectionSaving ? 'Сохраняем…' : 'Сохранить' }}
-        </Btn>
-      </header>
-      <Flash v-if="sectionMessage" :type="sectionMessage.type">
-        {{ sectionMessage.text }}
-      </Flash>
-
-      <div class="grid">
-        <Field label="Подзаголовок (над заголовком)">
-          <input v-model="sectionForm.subtitle" class="field__input" maxlength="200" />
-        </Field>
-        <Field label="Заголовок">
-          <input v-model="sectionForm.title" class="field__input" maxlength="200" />
-        </Field>
-        <Field label="Описание" class="field--full">
-          <textarea
-            v-model="sectionForm.description"
-            class="field__input"
-            rows="2"
-            maxlength="800"
-          />
-        </Field>
-      </div>
-    </section>
+      <p class="page-sub">Категорий — {{ categories.length }}, услуг — {{ services.length }}</p>
+    </div>
 
     <div v-if="error" class="alert alert--error">
       {{ error }}
@@ -925,96 +822,18 @@ const filteredServices = computed(() =>
 </template>
 
 <style scoped>
-.admin-services {
-  padding: 0;
+.module-header,
+.flash {
+  margin: 0 0 1.3rem;
 }
-
-.visibility-card {
-  margin-bottom: 1.5rem;
-}
-.visibility-card .vis-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 0.6rem;
-  /* Vertical padding handled by .card > :not(.card__head) so the
-     grid sits the same distance from the head as any other section. */
-}
-.visibility-card .toggle-row {
+.catalog-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-2);
-  cursor: pointer;
-}
-.visibility-card .toggle-row--master {
-  border-color: var(--color-accent);
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.08), transparent);
-}
-.visibility-card .toggle-row__label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  font-size: 0.875rem;
-}
-.visibility-card .toggle-row__label small {
-  color: var(--color-text-muted);
-  font-size: 0.825rem;
-}
-.visibility-card .toggle-row input {
-  accent-color: var(--color-accent);
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-}
-.visibility-card .toggle-row--disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.visibility-card .toggle-row--disabled input {
-  cursor: not-allowed;
-}
-.visibility-card .vis-warning {
-  /* Horizontal padding inherited from .card > :not(.card__head).
-     Vertical rhythm comes from the global rules; we only declare
-     the warning's own internal padding and rounded corners here. */
-  padding: 0.85rem 1rem;
-  border-radius: var(--radius-md);
-  background: rgba(225, 29, 72, 0.08);
-  border: 1px solid rgba(225, 29, 72, 0.3);
-  color: var(--color-text-secondary);
-  font-size: 0.85rem;
-}
-.visibility-card .vis-warning code {
-  background: var(--color-surface-3);
-  padding: 0.05rem 0.35rem;
-  border-radius: 4px;
-  font-size: 0.85em;
-}
-
-.page-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
-  margin-bottom: 1.5rem;
   flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
 }
-.page-head h1 {
-  font-family: var(--font-display);
-  font-size: 1.75rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  margin-bottom: 0.25rem;
-}
-.page-sub {
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-}
-
 .tab-switch {
   display: flex;
   background: var(--color-surface-1);
@@ -1420,17 +1239,6 @@ const filteredServices = computed(() =>
 .field-row:last-of-type {
   grid-template-columns: 1fr auto;
 }
-.grid {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
-}
-.field--full {
-  grid-column: 1 / -1;
-}
-.admin-services > .card {
-  margin-bottom: 1.5rem;
-}
 .filters,
 .filter,
 .filter select {
@@ -1471,24 +1279,6 @@ const filteredServices = computed(() =>
   }
   .toolbar > .btn {
     width: 100%;
-  }
-}
-@media (max-width: 700px) {
-  .visibility-card .vis-grid {
-    grid-template-columns: 1fr;
-    padding: 1rem;
-  }
-  .visibility-card .toggle-row {
-    padding: 0.75rem 0.85rem;
-  }
-  .visibility-card .toggle-row__label {
-    font-size: 0.85rem;
-  }
-  .visibility-card .toggle-row__label small {
-    font-size: 0.825rem;
-  }
-  .visibility-card .vis-warning {
-    margin: 0.5rem 1rem 1.25rem;
   }
 }
 @media (max-width: 1160px) {
