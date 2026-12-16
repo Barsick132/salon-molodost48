@@ -2,6 +2,8 @@
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import {
   GalleryBlock,
+  HeroBlock,
+  heroTitle,
   MAX_HERO_PHOTOS,
   type Gallery,
   type BlockPayloadByType,
@@ -13,7 +15,6 @@ import {
   useBlocksStore,
   type BlockBase,
   type BlockType,
-  type HeroPayload,
   type StatItem,
   type AdvantageItem,
   type CtaStripPayload,
@@ -65,7 +66,7 @@ const focusId = computed(() =>
   editing.value?.kind === 'existing' ? editing.value.block.id : 'draft',
 );
 const motion = ref(true);
-const heroForm = ref<HeroPayload>(emptyHero());
+const heroForm = ref(HeroBlock.parse({}));
 const statsForm = ref<StatItem[]>([]);
 const advForm = ref<AdvantageItem[]>([]);
 // Section-level copy for the advantages block (title / subtitle /
@@ -79,22 +80,6 @@ const advMetaForm = ref<{ title: string; subtitle: string; description: string }
 });
 const ctaForm = ref<CtaStripPayload>(emptyCta());
 
-function emptyHero(): HeroPayload {
-  return {
-    eyebrow: '',
-    titleBefore: '',
-    titleAccent: '',
-    title: '',
-    lead: '',
-    secondaryCtaLabel: '',
-    secondaryCtaHref: '',
-    imageUrl: '',
-    textAlign: 'center',
-    textAlignHorizontal: 'center',
-    showScrollCue: true,
-    showOverlay: true,
-  };
-}
 function emptyCta(): CtaStripPayload {
   return { eyebrow: '', title: '', lead: '' };
 }
@@ -343,7 +328,7 @@ function openCreate(type: BlockType) {
   motion.value = true;
   photoIndex.value = 0;
   heroPhotos.value = [];
-  heroForm.value = emptyHero();
+  heroForm.value = HeroBlock.parse({});
   statsForm.value = [{ value: '', label: '' }];
   advForm.value = [{ icon: '', title: '', description: '' }];
   advMetaForm.value = { title: '', subtitle: '', description: '' };
@@ -368,14 +353,14 @@ function populateForm(b: BlockBase) {
   if (b.type === 'hero') {
     photoIndex.value = 0;
     heroPhotos.value = b.payload.imageUrl ? [b.payload.imageUrl, ...(b.payload.slides ?? [])] : [];
-    heroForm.value = { ...emptyHero(), ...b.payload };
-    // Old blocks may only have a single heading. Edit it in place, without truncation.
-    if (b.payload.titleBefore || b.payload.titleAccent) {
-      heroForm.value.title = '';
-    } else if (b.payload.title?.length <= 120) {
-      heroForm.value.titleBefore = b.payload.title;
-      heroForm.value.title = '';
-    }
+    heroForm.value = {
+      ...HeroBlock.parse({}),
+      ...b.payload,
+      title: heroTitle(b.payload, site.settings.brand.name),
+      // PATCH merges fields, so clear both old parts in the draft before saving.
+      titleBefore: '',
+      titleAccent: '',
+    };
   } else if (b.type === 'stats') {
     const items = b.payload.items;
     statsForm.value = Array.isArray(items) ? items.map((x) => ({ ...x })) : [];
@@ -524,12 +509,7 @@ function removeAdvRow(i: number) {
 }
 
 const summary = (b: BlockBase): string => {
-  if (b.type === 'hero')
-    return (
-      [b.payload.titleBefore, b.payload.titleAccent].filter(Boolean).join(' ') ||
-      b.payload.title ||
-      site.settings.brand.name
-    );
+  if (b.type === 'hero') return heroTitle(b.payload, site.settings.brand.name);
   if (b.type === 'stats') return b.payload.items.map((s) => s.value + ' ' + s.label).join(' · ');
   if (b.type === 'advantages')
     return b.payload.title || b.payload.items.map((a) => a.title).join(' · ');
@@ -1020,36 +1000,15 @@ onMounted(async () => {
                   <input maxlength="80" v-model.trim="heroForm.eyebrow" class="field__input" />
                 </label>
 
-                <p class="field__hint">
-                  Если заголовок пуст, на обложке появится название из настроек бренда «{{
-                    site.settings.brand.name
-                  }}».
-                </p>
-                <label
-                  v-if="heroForm.title && !heroForm.titleBefore && !heroForm.titleAccent"
-                  class="field"
-                >
+                <label class="field">
                   <span class="field__label">Заголовок</span>
-                  <input v-model.trim="heroForm.title" maxlength="300" class="field__input" />
+                  <input
+                    v-model.trim="heroForm.title"
+                    maxlength="300"
+                    :placeholder="site.settings.brand.name"
+                    class="field__input"
+                  />
                 </label>
-                <div v-else class="row">
-                  <label class="field">
-                    <span class="field__label">Начало заголовка</span>
-                    <input
-                      v-model.trim="heroForm.titleBefore"
-                      maxlength="120"
-                      class="field__input"
-                    />
-                  </label>
-                  <label class="field">
-                    <span class="field__label">Продолжение заголовка</span>
-                    <input
-                      v-model.trim="heroForm.titleAccent"
-                      maxlength="120"
-                      class="field__input"
-                    />
-                  </label>
-                </div>
 
                 <label class="field">
                   <span class="field__label">Подзаголовок</span>

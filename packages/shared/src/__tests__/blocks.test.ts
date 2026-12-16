@@ -7,6 +7,7 @@ import {
   CreateBlock,
   CtaStripBlock,
   HeroBlock,
+  heroTitle,
   ReorderBlocks,
   StatsBlock,
   UpdateBlock,
@@ -33,7 +34,7 @@ describe('shared/blocks — HeroBlock', () => {
       eyebrow: '',
       titleBefore: '',
       titleAccent: '',
-      title: '',
+      title: 'Молодость',
       lead: '',
       secondaryCtaLabel: '',
       secondaryCtaHref: '',
@@ -43,6 +44,18 @@ describe('shared/blocks — HeroBlock', () => {
       showScrollCue: true,
       showOverlay: true,
     });
+  });
+
+  it('reads both parts of old headings without losing the existing title or its spelling', () => {
+    const title = (data: Partial<HeroBlock>) => heroTitle(HeroBlock.parse(data), 'Название салона');
+    expect(title({ titleBefore: ' Салон ', titleAccent: ' красоты ', title: 'old' })).toBe(
+      'Салон красоты',
+    );
+    expect(title({ titleAccent: 'Уход' })).toBe('Уход');
+    expect(title({ titleBefore: 'молодость' })).toBe('Молодость');
+    expect(title({ title: 'молодость' })).toBe('молодость');
+    expect(title({ title: 'А'.repeat(300) })).toBe('А'.repeat(300));
+    expect(title({ title: '' })).toBe('Название салона');
   });
 
   it('keeps the full payload when provided', () => {

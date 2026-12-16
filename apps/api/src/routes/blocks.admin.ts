@@ -23,6 +23,7 @@ import { zodToJsonSchema } from 'zod-to-json-schema';
 import {
   BlockPayloadByType,
   CreateBlock,
+  DEFAULT_BRAND_NAME,
   ReorderBlocks,
   UpdateBlock,
   type BlockType,
@@ -56,12 +57,7 @@ export const DEFAULT_BLOCKS: Array<{
       // Eyebrow: ёмкий credibility marker. Год основания салона = доверие,
       // подаём как факт, а не как постскриптум. UPPERCASE, но без воды.
       eyebrow: 'Липецк · с 2013',
-      // Headline split. titleBefore — обычное начертание (бренд стоит прямо,
-      // это имя собственное, не стилистический приём). titleAccent — italic
-      // + accent gradient, завершает фразу с жестом послевкусия.
-      titleBefore: 'Молодость — это не возраст.',
-      titleAccent: 'Это состояние.',
-      title: '',
+      title: DEFAULT_BRAND_NAME,
       // Lead: НЕ дублирует primary CTA (он рендерится из SiteSettings.cta).
       // Вместо этого — категории услуг и контекст «где»: тихий двор, центр.
       lead: 'Стрижки, уход, маникюр, косметология. В самом центре Липецка — тихий двор, без спешки.',
