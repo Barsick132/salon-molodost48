@@ -7,7 +7,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { api } from '@/api/client';
-import type { BlockPayloadByType, BlockType as SharedBlockType } from '@molodost/shared';
+import type { Work, BlockPayloadByType, BlockType as SharedBlockType } from '@molodost/shared';
 
 /**
  * Re-export the shared block-type discriminator so consumers can keep
@@ -38,6 +38,8 @@ export type AdvantageItem = BlockPayloadByType['advantages']['items'][number];
 
 export const useBlocksStore = defineStore('blocks', () => {
   const blocks = ref<BlockBase[]>([]);
+  const works = ref<Work[]>([]);
+  const revision = ref(0);
   const loading = ref(false);
   const error = ref<string | null>(null);
 
@@ -47,13 +49,20 @@ export const useBlocksStore = defineStore('blocks', () => {
 
   async function load(path: '/blocks' | '/admin/blocks') {
     const request = ++latestRequest;
-    if (currentPath && currentPath !== path) blocks.value = [];
+    if (currentPath && currentPath !== path) {
+      blocks.value = [];
+      works.value = [];
+    }
     currentPath = path;
     loading.value = true;
     error.value = null;
     try {
-      const res = await api<{ blocks: BlockBase[] }>(path);
-      if (request === latestRequest) blocks.value = res.blocks;
+      const res = await api<{ blocks: BlockBase[]; works?: Work[]; revision?: number }>(path);
+      if (request === latestRequest) {
+        blocks.value = res.blocks;
+        works.value = res.works ?? [];
+        revision.value = res.revision ?? 0;
+      }
     } catch (e) {
       if (request === latestRequest) {
         error.value = e instanceof Error ? e.message : 'failed to fetch blocks';
@@ -66,5 +75,5 @@ export const useBlocksStore = defineStore('blocks', () => {
   const fetchPublic = () => load('/blocks');
   const fetchAdmin = () => load('/admin/blocks');
 
-  return { blocks, loading, error, fetchPublic, fetchAdmin };
+  return { blocks, revision, works, loading, error, fetchPublic, fetchAdmin };
 });

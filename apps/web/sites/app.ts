@@ -1,4 +1,13 @@
-import { blocksRoute, defaultBlocks, defaultSettings, settingsRoute } from './content';
+import { galleryRoute, publicGallery, readGallery } from './gallery';
+import { chooseWorks } from '../src/utils/gallery';
+import type { Work } from '@molodost/shared';
+import {
+  ensureModuleSlots,
+  blocksRoute,
+  defaultBlocks,
+  defaultSettings,
+  settingsRoute,
+} from './content';
 import { HttpError, json, readJson } from './http';
 import { type Bucket, serveMedia, upload } from './media';
 import { defaultCategories, servicesRoute } from './services';
@@ -44,28 +53,86 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (!read && request.headers.get('origin') !== url.origin) {
       throw new HttpError(403, 'origin', 'Запрос с другого сайта запрещён');
     }
-    if (method === 'GET' && path === '/api/admin/auth/me') return json(owner);
+    if (method === 'GET' && path === '/api/admin/auth/me')
+      return json({ ...owner, galleryTitle: (await readGallery(env)).options.title });
     if (method === 'POST' && path === '/api/admin/media') return upload(request, env.BUCKET);
     if (method === 'DELETE' && path.startsWith('/api/admin/media/')) {
       return serveMedia(request, env.BUCKET, path.slice('/api/admin/media/'.length));
     }
-  } else if (method !== 'GET') {
+  } else if (method !== 'GET' && !(method === 'HEAD' && path.startsWith('/api/gallery/files/'))) {
     throw new HttpError(405, 'method_not_allowed', 'Метод не поддерживается');
   }
 
+  if (/^\/api\/(?:admin\/)?gallery(?:\/|$)/.test(path)) return galleryRoute(request, env, admin);
   const body = read ? undefined : await readJson(request);
+  if (path === '/api/settings' && method === 'GET') {
+    const [settings, gallery] = await Promise.all([
+      readSection(env.DB, 'settings', defaultSettings),
+      readGallery(env),
+    ]);
+    const active = gallery.options.enabled && gallery.items.some((i) => i.published);
+    return json({
+      ...(settingsRoute(settings.data, url, method, body) as object),
+      gallery: active ? { title: gallery.options.title, inNav: gallery.options.inNav } : null,
+    });
+  }
   if (path === '/api/settings' || /^\/api\/admin\/site(?:\/|$)/.test(path)) {
-    return json(await withSection(env.DB, 'settings', defaultSettings, !read,
-      (settings) => settingsRoute(settings, url, method, body)));
+    return json(
+      await withSection(env.DB, 'settings', defaultSettings, !read, (settings) =>
+        settingsRoute(settings, url, method, body),
+      ),
+    );
   }
   if (path === '/api/blocks' || /^\/api\/admin\/blocks(?:\/|$)/.test(path)) {
-    return json(await withSection(env.DB, 'blocks', defaultBlocks, !read,
-      (blocks) => blocksRoute(blocks, url, method, body)));
+    if (!admin && method === 'GET') {
+      const [{ data: blocks }, gallery] = await Promise.all([
+        readSection(env.DB, 'blocks', defaultBlocks),
+        readGallery(env),
+      ]);
+      ensureModuleSlots(blocks);
+      const visible = publicGallery(gallery);
+      const works = new Map<string, Work>();
+      const filtered = blocks.filter((b) => {
+        if (!b.enabled || b.type !== 'gallery') return b.enabled;
+        if (!visible) return false;
+        const selected = chooseWorks(visible.items, b.payload);
+        for (const item of selected) works.set(item.id, item);
+        b.payload.selection = b.payload.source === 'manual' ? selected.map((i) => i.id) : [];
+        return selected.length > 0;
+      });
+      return json({
+        ...(blocksRoute(filtered, url, method, body) as object),
+        works: [...works.values()],
+      });
+    }
+    return json(
+      await withSection(env.DB, 'blocks', defaultBlocks, !read, (blocks, revision) => {
+        ensureModuleSlots(blocks);
+        if (
+          !read &&
+          request.headers.has('if-match') &&
+          request.headers.get('if-match') !== String(revision)
+        )
+          throw new HttpError(
+            409,
+            'conflict',
+            'Страница изменилась в другой вкладке. Обновите её перед сохранением.',
+          );
+        return {
+          ...(blocksRoute(blocks, url, method, body) as object),
+          revision: read ? revision : revision + 1,
+        };
+      }),
+    );
   }
   if (/^\/api\/(?:admin\/)?services(?:\/|$)/.test(path)) {
-    const enabled = admin || (await readSection(env.DB, 'settings', defaultSettings)).data.pages.servicesEnabled;
-    return json(await withSection(env.DB, 'services', defaultCategories, !read,
-      (categories) => servicesRoute(categories, url, method, body, enabled)));
+    const enabled =
+      admin || (await readSection(env.DB, 'settings', defaultSettings)).data.pages.servicesEnabled;
+    return json(
+      await withSection(env.DB, 'services', defaultCategories, !read, (categories) =>
+        servicesRoute(categories, url, method, body, enabled),
+      ),
+    );
   }
   throw notFound();
 }

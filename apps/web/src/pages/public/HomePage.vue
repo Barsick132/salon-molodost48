@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, onBeforeUnmount, type ObjectDirective } from 'vue';
 import { useSiteStore } from '@/stores/site';
-import { useBlocksStore } from '@/stores/blocks';
+import { useBlocksStore, type BlockBase } from '@/stores/blocks';
 import { api } from '@/api/client';
 import { renderAdvantageIcon, isKnownAdvantageIcon } from '@/utils/advantage-icons';
 import { countServices, type ServiceCategorySummary } from '@/types/services';
 import CoverStory from '@/components/public/CoverStory.vue';
 import BookingLink from '@/components/public/BookingLink.vue';
 
+import WorksDisplay from '@/components/public/WorksDisplay.vue';
+import { chooseWorks } from '@/utils/gallery';
+import type { Gallery, Work } from '@molodost/shared';
+
+const props = defineProps<{ preview?: BlockBase[]; gallery?: Gallery; focusId?: string }>();
 const site = useSiteStore();
 const store = useBlocksStore();
 const categories = ref<ServiceCategorySummary[]>([]);
@@ -17,6 +22,14 @@ const previewEnabled = computed(
     site.settings.loaded &&
     site.settings.pages.servicesEnabled &&
     site.settings.pages.homeServicesSectionEnabled,
+);
+const pageBlocks = computed(() => props.preview ?? store.blocks);
+const needCategories = computed(
+  () =>
+    previewEnabled.value ||
+    (site.settings.pages.servicesEnabled &&
+      !props.preview &&
+      store.works.some((i) => i.categoryId)),
 );
 const heading = computed(() => site.settings.servicesSection);
 const services = computed(() =>
@@ -32,17 +45,45 @@ const services = computed(() =>
   }),
 );
 
-// Keep the owner's block order. The catalogue belongs directly after the first cover,
-// and remains available when all editorial blocks are hidden.
+const workSets = computed(() => {
+  const result = new Map<string, Work[]>();
+  for (const b of pageBlocks.value) {
+    if (b.type !== 'gallery') continue;
+    const items = props.gallery ? props.gallery.items : store.works;
+    result.set(b.id, chooseWorks(items, b.payload));
+  }
+  return result;
+});
 const sections = computed(() => {
-  const list = [...store.blocks.filter((b) => b.enabled !== false)];
-  if (!previewEnabled.value || !services.value.length) return list;
-  const index = list.findIndex((b) => b.type === 'hero') + 1;
-  return [
-    ...list.slice(0, index),
-    { id: 'catalogue', type: 'catalogue' as const },
-    ...list.slice(index),
-  ];
+  const list = pageBlocks.value.filter((b) => {
+    if (b.enabled === false) return false;
+    if (b.type === 'gallery')
+      return (
+        workSets.value.get(b.id)?.length &&
+        (props.gallery
+          ? props.gallery.options.enabled || (props.focusId === b.id && b.enabled)
+          : site.settings.gallery)
+      );
+    if (b.type === 'catalogue') return previewEnabled.value && services.value.length;
+    return true;
+  });
+  // Older APIs have no explicit catalogue position.
+  if (
+    !props.preview &&
+    previewEnabled.value &&
+    services.value.length &&
+    !pageBlocks.value.some((b) => b.type === 'catalogue')
+  ) {
+    const index = list.findIndex((b) => b.type === 'hero') + 1;
+    list.splice(index, 0, {
+      id: 'catalogue',
+      type: 'catalogue',
+      payload: {},
+      enabled: true,
+      order: index,
+    });
+  }
+  return list;
 });
 
 const firstHeroId = computed(() => sections.value.find((section) => section.type === 'hero')?.id);
@@ -76,12 +117,14 @@ async function loadCatalogue(signal?: AbortSignal) {
     if (signal?.aborted) return;
     categories.value = data.categories.filter((c) => c.services.length);
   } catch {
-    if (!signal?.aborted) catalogueError.value = true;
+    if (!signal?.aborted && previewEnabled.value) catalogueError.value = true;
   }
 }
-onMounted(() => store.fetchPublic());
+onMounted(() => {
+  if (!props.preview) void store.fetchPublic();
+});
 watch(
-  previewEnabled,
+  needCategories,
   (visible, _, cleanup) => {
     if (!visible) return;
     const controller = new AbortController();
@@ -98,7 +141,8 @@ watch(
       v-for="(b, idx) in sections"
       :key="b.id"
       v-reveal
-      :data-motion="b.type === 'catalogue' || b.payload.motion !== false ? 'on' : 'off'"
+      :data-block="b.id"
+      :data-motion="b.payload.motion !== false ? 'on' : 'off'"
       :class="
         b.type === 'hero'
           ? ['hero', 'hero--' + b.payload.textAlign, 'hero--h-' + b.payload.textAlignHorizontal]
@@ -147,6 +191,34 @@ watch(
         </div>
       </div>
 
+      <div v-else-if="b.type === 'gallery'" class="container">
+        <div class="catalogue-heading">
+          <div>
+            <h2>{{ b.payload.title || gallery?.options.title || site.settings.gallery?.title }}</h2>
+            <p v-if="b.payload.description" class="description">{{ b.payload.description }}</p>
+          </div>
+          <RouterLink v-if="b.payload.showLink" to="/gallery" class="all-link"
+            >Смотреть все</RouterLink
+          >
+        </div>
+        <WorksDisplay
+          :items="workSets.get(b.id) ?? []"
+          :admin="!!preview"
+          :layout="b.payload.layout"
+          :show-titles="b.payload.showTitles"
+          :show-descriptions="b.payload.showDescriptions"
+          :categories="services"
+        />
+      </div>
+      <div v-else-if="b.type === 'faq'" class="container questions">
+        <h2>{{ b.payload.title }}</h2>
+        <div>
+          <details v-for="(item, i) in b.payload.items" :key="i">
+            <summary>{{ item.question }}<span aria-hidden="true"></span></summary>
+            <p>{{ item.answer }}</p>
+          </details>
+        </div>
+      </div>
       <ul v-else-if="b.type === 'stats'" class="stats-row container">
         <li v-for="(item, i) in b.payload.items" :key="i">
           <strong>{{ item.value }}</strong
@@ -182,7 +254,7 @@ watch(
         <BookingLink v-if="site.settings.cta.showInCtaStripBlock" class="cta-strip__btn" />
       </div>
     </section>
-    <div v-if="store.error || catalogueError" class="container retry" role="alert">
+    <div v-if="(!preview && store.error) || catalogueError" class="container retry" role="alert">
       <p>Не удалось загрузить {{ store.error ? 'страницу' : 'прайс' }}.</p>
       <button class="site-action" @click="store.error ? store.fetchPublic() : loadCatalogue()">
         Попробовать ещё раз
@@ -303,6 +375,68 @@ h2,
   font-weight: 750;
   color: var(--color-text-primary);
 }
+.gallery .works {
+  margin-top: clamp(1.5rem, 3.25vw, 3.5rem);
+}
+.questions {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: clamp(2rem, 6vw, 6rem);
+}
+.questions details {
+  border-block-start: 1px solid var(--color-border-strong);
+}
+.questions details:last-child {
+  border-block-end: 1px solid var(--color-border-strong);
+}
+.questions summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  cursor: pointer;
+  list-style: none;
+  padding-block: 1.4rem;
+  font-size: clamp(1.15rem, 1.7vw, 1.8rem);
+  letter-spacing: -0.025em;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.questions summary::-webkit-details-marker {
+  display: none;
+}
+.questions summary span {
+  position: relative;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+}
+.questions summary span::after,
+.questions summary span::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: currentColor;
+  transition: transform 0.25s;
+}
+.questions details:not([open]) summary span::after {
+  transform: rotate(90deg);
+}
+.questions details p {
+  padding: 0 2rem 1.6rem 0;
+  color: var(--color-text-secondary);
+  line-height: 1.65;
+  white-space: pre-line;
+  font-size: clamp(1rem, 1.2vw, 1.2rem);
+}
+@media (max-width: 900px) {
+  .questions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .advantages,
 .stats {
   background: var(--color-surface-1);
@@ -407,6 +541,8 @@ h2,
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .in-view[data-motion='on'] .works,
+  .in-view[data-motion='on'] details,
   .in-view[data-motion='on'] .service-row,
   .in-view[data-motion='on'] .feature-list article,
   .in-view[data-motion='on'] .booking-row,

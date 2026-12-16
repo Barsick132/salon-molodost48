@@ -13,11 +13,11 @@ export async function checkBlocks(page) {
   };
   const create = async (type) => {
     await button(page, 'Добавить блок').click();
-    await drawer.getByLabel('Тип блока').selectOption(type);
+    await page.locator('dialog.options [data-type="' + type + '"]').click();
   };
 
   await page.goto(editUrl);
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(6);
   const initialTypes = await rows.locator('.tag').allTextContents();
   const initialVisibility = await rows.locator('.status-toggle').allTextContents();
   await button(hero, 'Изменить').click();
@@ -127,9 +127,9 @@ export async function checkBlocks(page) {
   await drawer.getByLabel('Заголовок', { exact: true }).fill('Записаться на консультацию');
   await save();
   const created = rows.filter({ hasText: 'Записаться на консультацию' });
-  await expect(rows).toHaveCount(7);
+  await expect(rows).toHaveCount(9);
   await button(created, 'Переместить выше').click();
-  await expect(rows.nth(5)).toContainText('Записаться на консультацию');
+  await expect(rows.nth(7)).toContainText('Записаться на консультацию');
   await button(created, 'На сайте').click();
   await expect(button(created, 'Скрыт')).toBeVisible();
   await page.goto('/');
@@ -152,7 +152,7 @@ export async function checkBlocks(page) {
   await expect(page.getByText('Записаться на консультацию')).toBeVisible();
   await page.goto(editUrl);
   await button(created, 'Переместить ниже').click();
-  await expect(rows.nth(6)).toContainText('Записаться на консультацию');
+  await expect(rows.nth(8)).toContainText('Записаться на консультацию');
   await button(created, 'Удалить блок').click();
   const cancel = button(page.getByRole('dialog'), 'Отмена');
   await expect(cancel).toBeFocused();
@@ -161,14 +161,14 @@ export async function checkBlocks(page) {
   await expect(created).toBeVisible();
   await button(created, 'Удалить блок').click();
   await button(page.getByRole('dialog'), 'Удалить').click();
-  await expect(rows).toHaveCount(6);
+  await expect(rows).toHaveCount(8);
   await create('hero');
   await drawer.getByLabel('Начало заголовка').fill('Вторая обложка');
   await save();
   await expect(rows.last()).toContainText('Вторая обложка');
   await button(page, 'Восстановить исходные блоки').click();
   await button(page.getByRole('dialog'), 'Сбросить').click();
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(6);
   await page.reload();
   await expect(rows.locator('.tag')).toHaveText(initialTypes);
   await expect(rows.locator('.status-toggle')).toHaveText(initialVisibility);

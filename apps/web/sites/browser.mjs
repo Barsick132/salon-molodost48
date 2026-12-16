@@ -1,5 +1,6 @@
 import { checkThemes } from './check-themes.mjs';
 import { checkLoft } from './check-loft.mjs';
+import { checkGallery } from './check-gallery.mjs';
 import { checkCatalog } from './check-catalog.mjs';
 import { checkBlocks } from './check-blocks.mjs';
 import { checkSettings } from './check-settings.mjs';
@@ -105,8 +106,10 @@ export async function checkBrowser(fetchSite, owner) {
     await page.goto('/admin');
     await page.getByRole('button', { name: 'Открыть меню' }).click();
     await page.getByRole('link', { name: 'Главная страница' }).click();
-    await expect(page.locator('.block-row')).toHaveCount(4);
+    await expect(page.locator('.block-row')).toHaveCount(6);
     await checkBlocks(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await checkGallery(page);
     await page.setViewportSize({ width: 1280, height: 900 });
     await checkCatalog(page);
     await checkSettings(page);

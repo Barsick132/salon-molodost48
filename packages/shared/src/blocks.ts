@@ -1,9 +1,18 @@
 import { z } from 'zod';
+import { GalleryBlock } from './gallery.js';
 
 /**
  * Landing-page block type discriminator.
  */
-export const BlockType = z.enum(['hero', 'stats', 'advantages', 'cta-strip']);
+export const BlockType = z.enum([
+  'hero',
+  'stats',
+  'advantages',
+  'cta-strip',
+  'catalogue',
+  'gallery',
+  'faq',
+]);
 export type BlockType = z.infer<typeof BlockType>;
 
 // ─────────────────────────────────────────────────────────────
@@ -116,6 +125,21 @@ export const BlockPayloadByType = {
   stats: StatsBlock,
   advantages: AdvantagesBlock,
   'cta-strip': CtaStripBlock,
+  catalogue: z.object({ motion }),
+  gallery: GalleryBlock,
+  faq: z.object({
+    motion,
+    title: z.string().trim().min(1).max(120).default('Перед визитом'),
+    items: z
+      .array(
+        z.object({
+          question: z.string().trim().min(1).max(200),
+          answer: z.string().trim().min(1).max(1000),
+        }),
+      )
+      .min(1)
+      .max(12),
+  }),
 } as const;
 
 export type BlockPayloadByType = {

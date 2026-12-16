@@ -72,6 +72,7 @@ export interface SiteVisibility {
 }
 
 export interface SiteSettings {
+  gallery?: { title: string; inNav: boolean } | null;
   brand: { name: string; tagline: string };
   contact: SiteContact;
   map: SiteMap;
@@ -153,6 +154,7 @@ export function mapEmbedUrl(map: SiteMap, name: string, address: string): string
 export const useSiteStore = defineStore('site', () => {
   const settings = ref<SiteSettings>(JSON.parse(JSON.stringify(DEFAULTS)));
   const error = ref<string | null>(null);
+  const galleryTitle = ref('');
 
   // Boot and admin views can request settings during the same navigation.
   let pending: Promise<void> | undefined;
@@ -166,7 +168,12 @@ export const useSiteStore = defineStore('site', () => {
     const request: Promise<void> = api<Omit<SiteSettings, 'loaded'>>('/settings')
       .then((data) => {
         if (pending !== request) return;
-        settings.value = { ...settings.value, ...data, palettes: resolvePalettes(data), loaded: true };
+        settings.value = {
+          ...settings.value,
+          ...data,
+          palettes: resolvePalettes(data),
+          loaded: true,
+        };
         error.value = null;
       })
       .catch((e: unknown) => {
@@ -182,5 +189,5 @@ export const useSiteStore = defineStore('site', () => {
     return request;
   }
 
-  return { settings, error, fetch };
+  return { settings, error, fetch, galleryTitle };
 });

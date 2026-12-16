@@ -9,6 +9,7 @@ const visible = computed(() => {
     cta.value.label?.trim() &&
     url &&
     url !== '#' &&
+    (!!site.settings.gallery || !/^\/gallery(?:[/?#]|$)/.test(url)) &&
     (site.settings.pages.servicesEnabled || !/^\/services(?:[/?#]|$)/.test(url))
   );
 });

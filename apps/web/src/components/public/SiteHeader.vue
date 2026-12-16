@@ -18,6 +18,7 @@ const links = computed(() => [
   ...(site.settings.pages.servicesEnabled && site.settings.pages.servicesInNavEnabled
     ? [{ to: '/services', label: 'Услуги' }]
     : []),
+  ...(site.settings.gallery?.inNav ? [{ to: '/gallery', label: site.settings.gallery.title }] : []),
   { to: '/contacts', label: 'Контакты' },
 ]);
 watch(
@@ -34,7 +35,11 @@ function closeMenu() {
 </script>
 
 <template>
-  <header class="site-header" @keydown.esc="closeMenu">
+  <header
+    class="site-header"
+    :class="{ extended: site.settings.gallery?.inNav }"
+    @keydown.esc="closeMenu"
+  >
     <div class="container bar">
       <RouterLink to="/" class="brand" @click="menuOpen = false">
         <span
@@ -148,6 +153,40 @@ function closeMenu() {
 .nav-desktop {
   gap: clamp(1.5rem, 2.7vw, 3rem);
   margin-right: auto;
+}
+.extended .nav-desktop {
+  gap: clamp(1rem, 1.9vw, 2rem);
+}
+.extended nav a {
+  overflow-wrap: anywhere;
+}
+.extended .nav-desktop a[href='/gallery'] {
+  max-width: 12rem;
+  text-align: center;
+  line-height: 1.25;
+}
+@media (max-width: 1380px) {
+  .extended .phone span {
+    display: none;
+  }
+  .extended .phone {
+    min-width: 44px;
+    justify-content: center;
+  }
+}
+@media (min-width: 971px) and (max-width: 1160px) {
+  .extended .bar {
+    gap: 0.65rem;
+  }
+  .extended .nav-desktop {
+    gap: 1rem;
+  }
+  .extended .nav-desktop a[href='/gallery'] {
+    max-width: 7rem;
+  }
+  .extended .toolbar-cta {
+    max-width: 10rem;
+  }
 }
 nav a,
 .phone {

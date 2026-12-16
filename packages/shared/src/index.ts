@@ -13,3 +13,4 @@ export * from './admin.js';
 export * from './api-responses.js';
 
 export * from './palettes.js';
+export * from './gallery.js';
