@@ -1,4 +1,4 @@
-import { checkThemes } from './check-themes.mjs';
+import { checkThemes, checkThemeSync } from './check-themes.mjs';
 import { checkLoft } from './check-loft.mjs';
 import { checkGallery } from './check-gallery.mjs';
 import { checkCatalog } from './check-catalog.mjs';
@@ -12,12 +12,8 @@ export async function checkBrowser(fetchSite, owner) {
   const browser = await chromium.launch();
   try {
     const baseURL = owner.origin;
-    const page = await browser.newPage({ baseURL });
-    page.setDefaultTimeout(10000);
     const errors = [];
-    page.on('pageerror', (err) => errors.push(err.message));
-    let email = '';
-    await page.route('**/*', async (route) => {
+    const serve = async (route, email) => {
       const req = route.request();
       const url = new URL(req.url());
       if (url.origin !== baseURL) return route.abort();
@@ -37,7 +33,17 @@ export async function checkBrowser(fetchSite, owner) {
         headers: Object.fromEntries(response.headers),
         body: Buffer.from(await response.arrayBuffer()),
       });
-    });
+    };
+    const createContext = async (getEmail = () => '') => {
+      const context = await browser.newContext({ baseURL });
+      context.setDefaultTimeout(10000);
+      context.on('page', (tab) => tab.on('pageerror', (err) => errors.push(err.message)));
+      await context.route('**/*', (route) => serve(route, getEmail()));
+      return context;
+    };
+    let email = '';
+    const context = await createContext(() => email);
+    const page = await context.newPage();
     await page.goto('/');
     await expect(page.locator('h1.hero__title')).toBeVisible();
     await expect(page.locator('article.service-row')).toHaveCount(4);
@@ -84,6 +90,11 @@ export async function checkBrowser(fetchSite, owner) {
     await page.goto('/admin/settings');
     const brand = page.getByLabel('Название', { exact: true });
     await expect(brand).toHaveValue('Молодость');
+    const site = await context.newPage();
+    const guest = await createContext();
+    await checkThemeSync(page, site, await guest.newPage());
+    await site.close();
+    await guest.close();
     await brand.fill('Проверка сохранения');
     await page
       .locator('section.card')

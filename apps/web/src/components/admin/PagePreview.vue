@@ -219,7 +219,7 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .page-preview {
-  background: #f1e9ec;
+  background: var(--color-surface-3);
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
@@ -247,7 +247,7 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
 }
 .device-bar [aria-pressed='true'] {
-  background: white;
+  background: var(--color-surface-1);
   box-shadow: var(--shadow-sm);
   color: var(--accent);
 }
@@ -268,7 +268,7 @@ iframe {
   position: absolute;
   inset: 0;
   transform-origin: top left;
-  background: white;
+  background: var(--color-surface-1);
 }
 @supports (translate: -50% 0) {
   iframe {

@@ -578,7 +578,7 @@ small {
 .module,
 article,
 .drop {
-  background: white;
+  background: var(--color-surface-1);
   border: 1px solid var(--color-border);
   border-radius: 1rem;
 }
@@ -612,7 +612,7 @@ article,
 }
 .switch span:after {
   content: '';
-  background: white;
+  background: var(--on-accent);
   border-radius: 100%;
   width: 20px;
   transition: transform 0.2s;
@@ -655,7 +655,7 @@ article,
   color: var(--color-danger);
 }
 .notice {
-  background: #e4f4eb;
+  background: color-mix(in srgb, var(--color-success) 10%, var(--color-surface-1));
   color: var(--color-success);
 }
 .tabs {
@@ -703,7 +703,7 @@ article {
   position: absolute;
   top: 0.75rem;
   left: 0.75rem;
-  background: white;
+  background: var(--color-surface-1);
   border-radius: 1rem;
   padding: 0.25rem 0.6rem;
   font-size: 0.825rem;
@@ -749,17 +749,17 @@ dialog {
   width: min(96vw, 36rem);
   max-width: none;
   max-height: 94dvh;
-  background: white;
+  background: var(--color-surface-1);
   color: inherit;
   overscroll-behavior: contain;
 }
 dialog::backdrop {
-  background: #200e1980;
+  background: rgb(17 7 13 / 58%);
   backdrop-filter: blur(4px);
 }
 dialog header,
 dialog footer {
-  background: white;
+  background: var(--color-surface-1);
   position: sticky;
   padding: 1rem 1.35rem;
   z-index: 1;
@@ -798,13 +798,6 @@ fieldset :is(img, video) {
   width: 100%;
   min-height: 44px;
   font-size: 1rem;
-}
-select {
-  appearance: none;
-  background: var(--color-surface-2)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cpath d='M5 7l5 5 5-5' stroke='%2377213e' fill='none' stroke-width='2'/%3E%3C/svg%3E")
-    no-repeat right 12px center;
-  padding-right: 2.6rem;
 }
 fieldset :deep(.field__label),
 fieldset :deep(.field__hint) {

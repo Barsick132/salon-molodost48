@@ -109,7 +109,7 @@ function onChange(e: Event) {
   border-radius: 4px;
   border: 1.5px solid var(--color-border-strong);
   background: var(--color-surface-2);
-  color: white;
+  color: var(--on-accent);
   flex-shrink: 0;
   transition:
     border-color var(--duration-fast, 120ms) var(--ease-out, ease),

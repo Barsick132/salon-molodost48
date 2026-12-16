@@ -48,13 +48,19 @@ describe('web/components/public/SiteHeader', () => {
     const toggle = w.get('button[aria-label="Тема сайта"]');
     await toggle.trigger('click');
     const choices = w.findAll('[role="option"]');
-    expect(choices.map((option) => option.text())).toEqual(['Системная', 'Светлая', 'Тёмная']);
-    expect(w.get('[aria-selected=true]').text()).toBe('Системная');
+    expect(choices.map((option) => option.text())).toEqual([
+      'Системная Как на устройстве',
+      'Светлая',
+      'Тёмная',
+    ]);
+    expect(choices[0]!.attributes('aria-selected')).toBe('true');
+    expect(toggle.attributes('aria-description')).toBe('Системная');
     await choices[2]!.trigger('click');
     expect(toggle.attributes('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(toggle.element);
     await toggle.trigger('click');
     expect(w.get('[aria-selected=true]').text()).toBe('Тёмная');
+    expect(toggle.attributes('aria-description')).toBe('Тёмная');
     await w.findAll('[role="option"]')[0]!.trigger('click');
     expect(toggle.attributes('title')).toContain('Системная');
     w.unmount();

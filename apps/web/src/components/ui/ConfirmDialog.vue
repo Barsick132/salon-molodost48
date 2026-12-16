@@ -81,12 +81,12 @@ onBeforeUnmount(() => {
 /* The "danger" variant re-tints the primary confirm button to the
    danger colour so destructive confirmations are visually obvious. */
 .dlg__actions [data-variant='danger'] {
-  color: white;
+  color: var(--on-danger);
   background: var(--color-danger);
   border-color: var(--color-danger);
 }
 .dlg__actions [data-variant='danger']:hover {
-  background: #dc2626;
-  border-color: #dc2626;
+  background: color-mix(in srgb, var(--color-danger) 88%, var(--color-text-primary));
+  border-color: transparent;
 }
 </style>
