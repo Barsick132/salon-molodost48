@@ -55,12 +55,12 @@ export async function checkGallery(page) {
   await button('Карусель', modal).click();
   await modal.getByLabel('Количество').fill('2');
   await button('Предпросмотр', modal).click();
-  await expect(modal.frameLocator('iframe').locator('.gallery .work')).toHaveCount(2);
+  await expect(modal.frameLocator('iframe').locator('section.gallery .work')).toHaveCount(2);
   await button('К форме', modal).click();
   await save();
   await page.goto('/');
-  await expect(page.locator('.gallery .carousel .work')).toHaveCount(2);
-  await expect(page.locator('.gallery h2')).toHaveText('Свежие работы');
+  await expect(page.locator('section.gallery .carousel .work')).toHaveCount(2);
+  await expect(page.locator('section.gallery h2')).toHaveText('Свежие работы');
   await button('Прокрутить вперёд').click();
   await expect(button('Прокрутить назад')).toBeEnabled();
   await page.goto('/admin/blocks');
@@ -77,11 +77,11 @@ export async function checkGallery(page) {
   await expect(page.locator('.block-row').nth(1)).toContainText('Свежие работы');
   await page.goto('/');
   await expect(page.locator('.home>section').nth(1)).toHaveClass(/gallery/);
-  const works = page.locator('.gallery .grid .work');
+  const works = page.locator('section.gallery .grid .work');
   await expect(works).toHaveCount(2);
   await expect(works.first()).not.toContainText('Медный оттенок');
   await expect(works.last()).toContainText('Медный оттенок');
-  await expect(page.locator('.gallery')).not.toContainText('Скрытая подпись');
+  await expect(page.locator('section.gallery')).not.toContainText('Скрытая подпись');
   await works.last().click();
   await expect(modal.getByRole('link')).toHaveAttribute('href', /services#cat-/);
   await page.keyboard.press('ArrowRight');
@@ -94,7 +94,13 @@ export async function checkGallery(page) {
   await button('Видео').click();
   await expect(page.locator('.work')).toHaveCount(1);
   await page.locator('.work').click();
-  await expect.poll(() => modal.locator('video').evaluate((v) => v.videoWidth)).toBe(48);
+  const player = modal.locator('video');
+  await expect.poll(() => player.evaluate((v) => v.videoWidth)).toBe(48);
+  await player.evaluate(async (video) => {
+    video.muted = true;
+    await video.play();
+  });
+  await expect.poll(() => player.evaluate((video) => video.currentTime)).toBeGreaterThan(0);
   await page.keyboard.press('Escape');
   for (const width of [320, 390, 768, 971, 1024, 1181, 1440]) await fit(width);
   await page.goto('/admin/blocks');
@@ -102,7 +108,7 @@ export async function checkGallery(page) {
   await expect(button('Скрыт', row)).toBeVisible();
   await page.goto('/');
   await expect(page.locator('header a[href="/gallery"]')).toHaveText('Портфолио');
-  await expect(page.locator('.home .gallery')).toHaveCount(0);
+  await expect(page.locator('.home>section.gallery')).toHaveCount(0);
   await page.goto('/admin/gallery');
   await page.getByRole('switch').click();
   await expect(page.getByRole('switch')).not.toBeChecked();
