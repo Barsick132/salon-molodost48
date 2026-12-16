@@ -30,7 +30,7 @@ export const WorkDetails = z.object({
   showTitle: z.boolean().default(true),
   showDescription: z.boolean().default(true),
   categoryId: z.string().max(120).default(''),
-  published: z.boolean().default(false),
+  archived: z.boolean().default(false),
 });
 export type WorkDetails = z.infer<typeof WorkDetails>;
 export interface Work extends WorkDetails {

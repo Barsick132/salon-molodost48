@@ -33,7 +33,7 @@ const noWorks = computed(
 const sample = computed(
   () =>
     noWorks.value &&
-    !props.gallery.items.some((i) => i.published) &&
+    !props.gallery.items.some((i) => !i.archived) &&
     focused.value?.type === 'gallery' &&
     focused.value.payload.source === 'latest' &&
     focused.value.payload.kind !== 'video',
@@ -47,7 +47,7 @@ const previewGallery = computed<Gallery>(() => {
       mime: 'image/webp',
       size: 0,
       thumbnail: false,
-      published: true,
+      archived: false,
       createdAt: '',
       publishedAt: null,
       title: [
@@ -185,7 +185,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <p v-if="sample" role="note">
-      Пример на иллюстрациях. На сайте появятся только опубликованные работы.
+      Пример на иллюстрациях. На сайте появятся только работы вне архива.
     </p>
     <p v-else-if="noWorks" role="note">
       В подборке пока нет доступных работ. Пустой блок на сайте скрыт.

@@ -38,18 +38,17 @@ const modalError = ref('');
 const fileInput = ref<HTMLInputElement>();
 const dragging = ref(false);
 const search = ref('');
-const tab = ref('all');
-const types = { all: 'Все', published: 'Опубликованы', draft: 'Черновики' };
-const published = computed(() => data.value.items.filter((i) => i.published).length);
-const filtered = computed(() =>
-  data.value.items.filter(
-    (i) =>
-      (tab.value === 'all' || (tab.value === 'published') === i.published) &&
-      (i.title + ' ' + i.description + ' ' + i.alt)
-        .toLowerCase()
-        .includes(search.value.toLowerCase().trim()),
-  ),
-);
+const showArchived = ref(false);
+const archivedCount = computed(() => data.value.items.filter((item) => item.archived).length);
+const activeCount = computed(() => data.value.items.length - archivedCount.value);
+const filtered = computed(() => {
+  const query = search.value.trim().toLowerCase();
+  return data.value.items.filter(
+    (item) =>
+      (showArchived.value || !item.archived) &&
+      (!query || [item.title, item.description, item.alt].join(' ').toLowerCase().includes(query)),
+  );
+});
 const blockLink = computed(() => {
   const slot = slots.value.find((b) => b.enabled) ?? slots.value[0];
   return { path: '/admin/blocks', query: slot ? { edit: slot.id } : { add: 'gallery' } };
@@ -60,7 +59,7 @@ function apply(result: AdminGallery) {
   data.value = result;
   const { title, enabled, inNav } = result.options;
   site.galleryTitle = title;
-  site.settings.gallery = enabled && published.value ? { title, inNav } : null;
+  site.settings.gallery = enabled && activeCount.value ? { title, inNav } : null;
 }
 async function load() {
   failed.value = false;
@@ -112,12 +111,11 @@ async function update(path: string, method: string, body: unknown, message: stri
 }
 function save() {
   if (draft.value) {
-    const { id, title, description, alt, categoryId, published, showTitle, showDescription } =
-      draft.value;
+    const { id, title, description, alt, categoryId, showTitle, showDescription } = draft.value;
     return update(
       'items/' + id,
       'PATCH',
-      { title, description, alt, categoryId, published, showTitle, showDescription },
+      { title, description, alt, categoryId, showTitle, showDescription },
       'Изменения сохранены',
     );
   }
@@ -127,11 +125,11 @@ async function switchModule() {
   const enabled = !data.value.options.enabled;
   if (
     enabled &&
-    published.value &&
+    activeCount.value &&
     !(await confirm.confirm({
       title: 'Включить галерею?',
       message:
-        'Опубликованные работы станут доступны посетителям. Включённые блоки появятся на главной.',
+        'Посетители увидят все работы, кроме архивных. Включённые подборки появятся на главной.',
       confirmLabel: 'Включить',
     }))
   )
@@ -143,27 +141,12 @@ async function switchModule() {
     enabled ? 'Модуль включён' : 'Модуль выключен',
   );
 }
-async function remove(item: Work) {
-  if (
-    !(await confirm.confirmDanger({
-      title: 'Удалить работу?',
-      message:
-        'Файл будет удалён из галереи и подборок. Чтобы сохранить его, можно перенести работу в черновики.',
-    }))
-  )
-    return;
-  await update('items/' + item.id, 'DELETE', undefined, 'Работа удалена');
-}
-function publish(item: Work) {
+function toggleArchive(item: Work) {
   return update(
     'items/' + item.id,
     'PATCH',
-    { published: !item.published },
-    item.published
-      ? 'Работа перемещена в черновики'
-      : data.value.options.enabled
-        ? 'Работа опубликована'
-        : 'Работа появится на сайте после включения модуля',
+    { archived: !item.archived },
+    item.archived ? 'Работа возвращена из архива' : 'Работа отправлена в архив',
   );
 }
 async function upload(files?: FileList | null) {
@@ -173,13 +156,12 @@ async function upload(files?: FileList | null) {
   if (fileInput.value) fileInput.value.value = '';
   busy.value = true;
   error.value = notice.value = search.value = '';
-  tab.value = 'all';
   const issues: string[] = [];
-  let uploaded: Work | undefined;
+  let uploadedId = '';
   let done = 0;
   for (const [i, file] of queue.entries()) {
     progress.value = 'Загрузка ' + (i + 1) + ' из ' + queue.length;
-    if (data.value.items.length >= MAX_GALLERY_ITEMS) {
+    if (data.value.items.length + done >= MAX_GALLERY_ITEMS) {
       issues.push('Достигнут лимит галереи.');
       break;
     }
@@ -197,16 +179,14 @@ async function upload(files?: FileList | null) {
         method: 'POST',
         body: file,
       });
-      uploaded = response.item;
+      uploadedId = response.item.id;
       const cover = await thumbnail(file);
       if (cover) {
         try {
-          uploaded = (
-            await api<{ item: Work }>('/admin/gallery/files/' + uploaded.id + '/preview', {
-              method: 'POST',
-              body: cover,
-            })
-          ).item;
+          await api('/admin/gallery/files/' + uploadedId + '/preview', {
+            method: 'POST',
+            body: cover,
+          });
         } catch {
           issues.push(file.name + ' — оригинал загружен без уменьшенной копии.');
         }
@@ -218,8 +198,11 @@ async function upload(files?: FileList | null) {
   }
   try {
     apply(await api<AdminGallery>('/admin/gallery'));
-    if (done) notice.value = 'Добавлено в черновики — ' + done + '.';
-    if (uploaded && queue.length === 1) edit(uploaded);
+    if (done) notice.value = 'Загружено работ — ' + done + '.';
+    if (uploadedId && queue.length === 1) {
+      const current = data.value.items.find((item) => item.id === uploadedId);
+      if (current) edit(current);
+    }
   } catch {
     issues.push('Обновите страницу, чтобы проверить загрузки.');
   } finally {
@@ -261,25 +244,24 @@ async function upload(files?: FileList | null) {
           <strong>{{
             !data.options.enabled
               ? 'Галерея скрыта от посетителей'
-              : !published
-                ? 'Галерея пока пуста'
-                : 'Галерея доступна на сайте'
+              : activeCount
+                ? 'Галерея доступна на сайте'
+                : 'Галерея пока пуста'
           }}</strong>
           <p v-if="!data.options.enabled">
-            Загрузите работы, отметьте нужные для публикации и включите модуль. Черновики останутся
-            скрытыми.
+            После включения модуля посетители увидят все работы, кроме архивных.
           </p>
-          <p v-else-if="!published">
-            Публикация первой работы откроет страницу галереи и включённые подборки.
+          <p v-else-if="!activeCount">
+            Загрузите работу{{ archivedCount ? ' или верните её из архива' : '' }}, чтобы галерея
+            появилась на сайте.
           </p>
           <p v-else>
-            Опубликовано {{ published }} из {{ data.items.length }}.
             {{ data.options.inNav ? 'Ссылка в меню видна.' : 'Ссылка в меню скрыта.' }}
           </p>
         </div>
         <div class="actions">
           <RouterLink
-            v-if="data.options.enabled && published"
+            v-if="data.options.enabled && activeCount"
             class="btn"
             to="/gallery"
             target="_blank"
@@ -303,6 +285,7 @@ async function upload(files?: FileList | null) {
       <button
         type="button"
         class="drop"
+        aria-describedby="gallery-upload-hint"
         :class="{ dragging }"
         :disabled="busy || data.items.length >= MAX_GALLERY_ITEMS"
         @click="fileInput?.click()"
@@ -334,28 +317,17 @@ async function upload(files?: FileList | null) {
           <small>JPEG, PNG, WebP до {{ PHOTO_MB }} МБ · MP4, WebM до {{ VIDEO_MB }} МБ</small>
         </span>
       </button>
-      <p v-if="!data.items.length" class="first">
-        Выберите несколько файлов или перетащите их сюда. Новые работы попадут в черновики.
+      <p id="gallery-upload-hint" class="upload-hint">
+        {{
+          data.options.enabled
+            ? 'Новые фото и видео появятся на сайте сразу после загрузки.'
+            : 'Можно выбрать несколько файлов или перетащить их сюда.'
+        }}
       </p>
-      <template v-else>
+      <template v-if="data.items.length">
         <div class="tools">
-          <div class="tabs">
-            <button
-              v-for="(name, id) in types"
-              :key="id"
-              :aria-pressed="tab === id"
-              @click="tab = id"
-            >
-              {{ name }}
-              <span>{{
-                id === 'all'
-                  ? data.items.length
-                  : id === 'draft'
-                    ? data.items.length - published
-                    : published
-              }}</span>
-            </button>
-          </div>
+          <p v-if="search.trim()">Найдено {{ filtered.length }}</p>
+          <p v-else>Активные {{ activeCount }}</p>
           <input
             class="field__input"
             type="search"
@@ -363,10 +335,18 @@ async function upload(files?: FileList | null) {
             placeholder="Поиск по подписям"
             aria-label="Поиск по подписям"
           />
+          <label class="line">
+            <input v-model="showArchived" type="checkbox" aria-label="Показать архивные" />
+            Показать архивные
+            <span class="count">{{ archivedCount }}</span>
+          </label>
         </div>
-        <p v-if="!filtered.length">Здесь пока нет работ по выбранным условиям.</p>
+        <p v-if="!activeCount && !showArchived">
+          Все работы в архиве. Включите «Показать архивные», чтобы вернуть их в галерею.
+        </p>
+        <p v-else-if="!filtered.length">По этому запросу работ не найдено.</p>
         <div class="shelf">
-          <article v-for="item in filtered" :key="item.id">
+          <article v-for="item in filtered" :key="item.id" :class="{ archived: item.archived }">
             <button
               class="open"
               type="button"
@@ -375,7 +355,7 @@ async function upload(files?: FileList | null) {
               :aria-label="'Редактировать ' + (item.title || (isVideo(item) ? 'видео' : 'фото'))"
             >
               <WorkThumb :item="item" admin />
-              <span class="badge">{{ item.published ? 'Опубликовано' : 'Черновик' }}</span>
+              <span v-if="item.archived" class="badge">В архиве</span>
             </button>
             <div class="identity">
               <strong>{{
@@ -391,29 +371,10 @@ async function upload(files?: FileList | null) {
               <button
                 class="btn"
                 :disabled="busy"
-                :class="{ 'btn--primary': !item.published }"
-                @click="publish(item)"
+                :class="{ 'btn--primary': item.archived }"
+                @click="toggleArchive(item)"
               >
-                {{ item.published ? 'Скрыть' : 'Опубликовать' }}
-              </button>
-              <button
-                class="del"
-                aria-label="Удалить работу"
-                title="Удалить работу"
-                :disabled="busy"
-                @click="remove(item)"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke-width="1.7"
-                  stroke-linecap="round"
-                >
-                  <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
-                </svg>
+                {{ item.archived ? 'Вернуть из архива' : 'Отправить в архив' }}
               </button>
             </footer>
           </article>
@@ -451,12 +412,11 @@ async function upload(files?: FileList | null) {
               preload="metadata"
             ></video>
             <img v-else :src="workUrl(draft, true)" alt="" />
-            <label class="line publish"
-              ><input type="checkbox" v-model="draft.published" /> Опубликовать работу</label
-            >
-            <p v-if="!data.options.enabled && draft.published">
-              Посетители увидят её после включения модуля.
+            <p v-if="draft.archived">Работа в архиве. Посетители её не видят.</p>
+            <p v-else-if="!data.options.enabled">
+              Работа появится на сайте после включения модуля.
             </p>
+            <p v-else>Работа уже видна на сайте.</p>
             <Field label="Название работы"
               ><input class="field__input" maxlength="120" v-model="draft.title"
             /></Field>
@@ -543,7 +503,6 @@ header,
 .actions,
 .module,
 .tools,
-.tabs,
 footer,
 .switch,
 .drop,
@@ -592,7 +551,6 @@ article,
 .actions .btn,
 .switch,
 .btn,
-.del,
 .close {
   min-height: 42px;
 }
@@ -642,7 +600,8 @@ article,
   background: var(--color-surface-3);
   border-color: var(--accent);
 }
-.first {
+.upload-hint {
+  margin-top: -0.75rem;
   text-align: center;
 }
 .issue,
@@ -658,22 +617,29 @@ article,
   background: color-mix(in srgb, var(--color-success) 10%, var(--color-surface-1));
   color: var(--color-success);
 }
-.tabs {
-  gap: 0.25rem;
+.tools {
+  row-gap: 0.5rem;
 }
-.tabs button {
-  min-height: 42px;
-  padding: 0.55rem 0.85rem;
+.tools p {
+  font-variant-numeric: tabular-nums;
+}
+.tools .field__input {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+  margin-left: auto;
+}
+.tools .line {
+  min-height: 44px;
   font-size: 0.92rem;
+  font-weight: 600;
+}
+.count {
+  min-width: 1.6rem;
+  text-align: center;
+  padding: 0.15rem 0.4rem;
   border-radius: 2rem;
-  font-weight: 650;
-}
-.tabs button span {
-  margin-left: 0.3rem;
-}
-.tabs button[aria-pressed='true'] {
   background: var(--color-surface-3);
-  color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 .shelf {
   display: grid;
@@ -695,6 +661,9 @@ article {
 .open .work-thumb {
   position: absolute;
   inset: 0;
+}
+.archived .work-thumb {
+  opacity: 0.65;
 }
 .open:hover :deep(img) {
   transform: scale(1.04);
@@ -720,24 +689,19 @@ article {
   white-space: nowrap;
 }
 article footer {
-  padding: 0.9rem;
-  gap: 0.45rem;
+  padding: 0.8rem;
+  gap: 0.4rem;
   margin-top: auto;
 }
 article .btn {
-  padding: 0.4rem 0.65rem;
+  flex-grow: 1;
+  padding: 0.4rem 0.5rem;
 }
-.del,
 .close {
   margin-left: auto;
   width: 38px;
   display: grid;
   place-items: center;
-}
-.del:hover {
-  color: var(--color-danger);
-}
-.close {
   font-size: 1.65rem;
 }
 dialog {
@@ -813,22 +777,27 @@ fieldset :deep(.field__hint) {
   height: 20px;
   accent-color: var(--accent);
 }
-.publish {
-  font-weight: 700;
+@media (max-width: 620px) {
+  .tools .field__input {
+    order: -1;
+    flex-basis: 100%;
+    max-width: none;
+  }
 }
 @media (max-width: 550px) {
-  .tools input {
-    width: 100%;
-  }
-  .tabs button {
-    font-size: 0.875rem;
-    padding: 0.45rem 0.5rem;
-  }
   .actions {
     gap: 0.3rem;
   }
   .actions .btn {
     padding: 0.4rem 0.65rem;
+  }
+}
+@media (max-width: 380px) {
+  .tools {
+    column-gap: 0.4rem;
+  }
+  .tools .line {
+    gap: 0.4rem;
   }
 }
 </style>

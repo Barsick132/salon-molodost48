@@ -675,7 +675,7 @@ onMounted(async () => {
               class="status-toggle"
               :aria-description="
                 reason(b)
-                  ? 'Блок появится после включения модуля и публикации материалов.'
+                  ? 'Для показа блока включите модуль и добавьте в подборку работы вне архива.'
                   : undefined
               "
               :disabled="busy || (b.type === 'gallery' && galleryFailed)"

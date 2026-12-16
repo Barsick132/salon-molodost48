@@ -70,7 +70,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       readSection(env.DB, 'settings', defaultSettings),
       readGallery(env),
     ]);
-    const active = gallery.options.enabled && gallery.items.some((i) => i.published);
+    const active = gallery.options.enabled && gallery.items.some((i) => !i.archived);
     return json({
       ...(settingsRoute(settings.data, url, method, body) as object),
       gallery: active ? { title: gallery.options.title, inNav: gallery.options.inNav } : null,

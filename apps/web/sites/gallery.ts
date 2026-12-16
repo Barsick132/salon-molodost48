@@ -9,7 +9,7 @@ import {
   type Work,
   type GalleryMime,
 } from '@molodost/shared';
-import { emptyGallery, publishedWorks } from '../src/utils/gallery';
+import { activeWorks, emptyGallery } from '../src/utils/gallery';
 import { matchesFormat } from './media';
 import { json, HttpError, readJson } from './http';
 import { readSection, withSection } from './storage';
@@ -23,12 +23,33 @@ const conflict = () =>
 const limitError = () =>
   new HttpError(400, 'full', 'В галерее уже ' + MAX_GALLERY_ITEMS + ' материалов.');
 
-export const readGallery = async (env: Env) =>
-  (await readSection(env.DB, 'gallery', emptyGallery)).data;
+// Old documents used a publication checkbox. All existing works, including
+// drafts, start active. Reading never writes a new revision or moves a file.
+function normalizeGallery(data: Gallery) {
+  for (const item of data.items) {
+    item.archived ??= false;
+    item.publishedAt ??= item.createdAt;
+    if ('published' in item) delete item.published;
+  }
+  return data;
+}
+
+async function gallerySection(env: Env) {
+  const { data, revision } = await readSection(env.DB, 'gallery', emptyGallery);
+  return { data: normalizeGallery(data), revision };
+}
+
+export const readGallery = async (env: Env) => (await gallerySection(env)).data;
+
+function updateGallery(env: Env, update: (data: Gallery, revision: number) => unknown) {
+  return withSection(env.DB, 'gallery', emptyGallery, true, (data, revision) =>
+    update(normalizeGallery(data), revision),
+  );
+}
 
 export function publicGallery(gallery: Gallery): Gallery | null {
   if (!gallery.options.enabled) return null;
-  const items = publishedWorks(gallery.items).map((item) => ({
+  const items = activeWorks(gallery.items).map((item) => ({
     ...item,
     title: item.showTitle ? item.title : '',
     description: item.showDescription ? item.description : '',
@@ -93,14 +114,15 @@ async function uploadFile(request: Request, env: Env, original?: Work) {
   if (!request.body) throw new HttpError(400, 'empty', 'Выберите файл.');
   if (Number(request.headers.get('content-length')) > maximum) throw tooLarge();
   if (original?.thumbnail) throw conflict();
+  const now = new Date().toISOString();
   const item: Work = original ?? {
     ...WorkDetails.parse({}),
     id: crypto.randomUUID(),
     mime,
     size: 0,
     thumbnail: false,
-    createdAt: new Date().toISOString(),
-    publishedAt: null,
+    createdAt: now,
+    publishedAt: now,
   };
   const path = key(item, !!original);
   // Stream directly to a private R2 key. Verify the stored bytes before indexing the file.
@@ -113,7 +135,7 @@ async function uploadFile(request: Request, env: Env, original?: Work) {
     if (!matchesFormat(header, galleryFormats[mime]))
       throw new HttpError(415, 'format', 'Формат файла не соответствует его содержимому.');
     return json(
-      await withSection(env.DB, 'gallery', emptyGallery, true, (data, revision) => {
+      await updateGallery(env, (data, revision) => {
         if (original) {
           const current = data.items.find((i) => i.id === item.id);
           if (!current) throw missing();
@@ -137,7 +159,7 @@ export async function galleryRoute(request: Request, env: Env, admin: boolean) {
   const path = new URL(request.url).pathname.slice(base.length);
   const { method } = request;
   if (method === 'GET' && !path) {
-    const { data, revision } = await readSection(env.DB, 'gallery', emptyGallery);
+    const { data, revision } = await gallerySection(env);
     if (admin) return json({ ...data, revision });
     const active = publicGallery(data);
     if (!active) throw missing();
@@ -147,7 +169,7 @@ export async function galleryRoute(request: Request, env: Env, admin: boolean) {
   if (file && (method === 'GET' || method === 'HEAD' || (admin && method === 'POST' && file[2]))) {
     const { options, items } = await readGallery(env);
     const item = items.find((i) => i.id === file[1]);
-    if (!item || (!admin && (!options.enabled || !item.published))) throw missing();
+    if (!item || (!admin && (!options.enabled || item.archived))) throw missing();
     return method === 'POST'
       ? uploadFile(request, env, item)
       : fileResponse(request, env, item, !!file[2]);
@@ -156,30 +178,18 @@ export async function galleryRoute(request: Request, env: Env, admin: boolean) {
   if (path === '/upload' && method === 'POST') return uploadFile(request, env);
   const body = await readJson(request);
   const id = path.match(/^\/items\/([\da-f-]{36})$/)?.[1];
-  let removed: Work | undefined;
-  const result = await withSection(env.DB, 'gallery', emptyGallery, true, (data, revision) => {
+  const result = await updateGallery(env, (data, revision) => {
     if (request.headers.get('if-match') !== String(revision)) throw conflict();
     if (method === 'PUT' && path === '/options') {
       data.options = GalleryOptions.parse(body);
     } else if (id && (method === 'PATCH' || method === 'DELETE')) {
       const item = data.items.find((i) => i.id === id);
       if (!item) throw missing();
-      if (method === 'DELETE') {
-        removed = item;
-        data.items = data.items.filter((i) => i !== item);
-      } else {
-        const edits = WorkDetails.partial().strict().parse(body);
-        if (edits.published && !item.published) item.publishedAt = new Date().toISOString();
-        Object.assign(item, edits);
-      }
+      // An older admin tab can still send DELETE. It must remain reversible.
+      if (method === 'DELETE') item.archived = true;
+      else Object.assign(item, WorkDetails.partial().strict().parse(body));
     } else throw missing();
     return { ...data, revision: revision + 1 };
   });
-  // A failed cleanup cannot make an unlisted object publicly accessible.
-  if (removed)
-    await Promise.allSettled([
-      env.BUCKET.delete(key(removed)),
-      env.BUCKET.delete(key(removed, true)),
-    ]);
   return json(result);
 }

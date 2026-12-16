@@ -20,14 +20,14 @@ export const workUrl = (item: Work, admin = false, preview = false) =>
       item.id +
       (preview && item.thumbnail ? '/preview' : '');
 
-export function publishedWorks(items: Work[]) {
+export function activeWorks(items: Work[]) {
   return items
-    .filter((i) => i.published)
-    .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''));
+    .filter((i) => !i.archived)
+    .sort((a, b) => (b.publishedAt ?? b.createdAt).localeCompare(a.publishedAt ?? a.createdAt));
 }
 
 export function chooseWorks(items: Work[], block: GalleryBlock) {
-  const visible = publishedWorks(items);
+  const visible = activeWorks(items);
   if (block.source === 'manual') {
     const byId = new Map(visible.map((item) => [item.id, item]));
     return [...new Set(block.selection)].flatMap((id) => byId.get(id) ?? []);

@@ -128,30 +128,11 @@ const album = '/api/admin/gallery';
 const publicAlbum = '/api/gallery';
 assert.equal((await fetchSite(album)).status, 401);
 assert.equal((await fetchSite(publicAlbum)).status, 404);
+// The browser run archives its three uploads in this same in-memory database.
+const initialItems = (await get(album, owner)).items;
+assert.ok(initialItems.every((item) => item.archived));
 const sendFile = (mime, body, path = album + '/upload') =>
   fetchSite(path, { method: 'POST', headers: { ...owner, 'Content-Type': mime }, body });
-assert.equal((await sendFile('video/mp4', 'invalid')).status, 415);
-assert.equal((await sendFile('text/plain', 'invalid')).status, 415);
-assert.equal((await get(album, owner)).items.length, 0);
-const photoBytes = await (await fetchSite('/images/copper.webp')).arrayBuffer();
-const { item: work } = await (await sendFile('image/webp', photoBytes)).json();
-const { clip } = await import('./check-gallery.mjs');
-const { item: movie } = await (await sendFile('video/webm', clip)).json();
-const moviePath = '/files/' + movie.id;
-const imagePath = '/files/' + work.id;
-assert.equal((await fetchSite(publicAlbum + imagePath)).status, 404);
-assert.equal((await fetchSite(album + imagePath, { headers: owner })).status, 200);
-assert.equal((await fetchSite(album + imagePath)).status, 401);
-assert.equal(
-  (
-    await sendFile(
-      'image/jpeg',
-      new Uint8Array([255, 216, 255, 0, 1]),
-      album + moviePath + '/preview',
-    )
-  ).status,
-  200,
-);
 const editAlbum = async (path, body, method = 'PATCH') => {
   const { revision } = await get(album, owner);
   const result = await change('gallery/' + path, method, body, {
@@ -160,32 +141,85 @@ const editAlbum = async (path, body, method = 'PATCH') => {
   });
   assert.equal(result.status, 200);
 };
+const checkFiles = async (path, visible) => {
+  for (const file of [path, path + '/preview']) {
+    assert.equal((await fetchSite(album + file, { headers: owner })).status, 200);
+    assert.equal((await fetchSite(album + file)).status, 401);
+    for (const method of ['GET', 'HEAD']) {
+      assert.equal((await fetchSite(publicAlbum + file, { method })).status, visible ? 200 : 404);
+    }
+  }
+};
+assert.equal((await sendFile('video/mp4', 'invalid')).status, 415);
+assert.equal((await sendFile('text/plain', 'invalid')).status, 415);
+assert.deepEqual((await get(album, owner)).items, initialItems);
+const photoBytes = await (await fetchSite('/images/copper.webp')).arrayBuffer();
+const { item: work } = await (await sendFile('image/webp', photoBytes)).json();
+assert.equal(work.archived, false);
+const imagePath = '/files/' + work.id;
+const thumbnail = new Uint8Array([255, 216, 255, 0, 1]);
+assert.equal((await sendFile('image/jpeg', thumbnail, album + imagePath + '/preview')).status, 200);
+await checkFiles(imagePath, false);
 await editAlbum('options', { enabled: true, title: 'Портфолио' }, 'PUT');
-assert.equal((await get('/api/settings')).gallery, null);
-assert.equal((await fetchSite(publicAlbum + moviePath + '/preview')).status, 404);
+await checkFiles(imagePath, true);
+assert.equal((await get('/api/settings')).gallery.title, 'Портфолио');
+assert.deepEqual(
+  (await get(publicAlbum)).items.map((i) => i.id),
+  [work.id],
+);
 await editAlbum('items/' + work.id, {
-  published: true,
   title: 'Волосы',
   description: 'Скрыто',
   showDescription: false,
 });
-assert.equal((await get('/api/settings')).gallery.title, 'Портфолио');
-assert.equal((await get(publicAlbum)).items.length, 1);
 assert.equal((await get(publicAlbum)).items[0].description, '');
-assert.equal((await fetchSite(publicAlbum + moviePath)).status, 404);
+
+// An upload to an enabled gallery is public even before a caption is saved.
+const { clip } = await import('./check-gallery.mjs');
+const { item: movie } = await (await sendFile('video/webm', clip)).json();
+assert.equal(movie.archived, false);
+const moviePath = '/files/' + movie.id;
+assert.equal((await fetchSite(publicAlbum + moviePath)).status, 200);
+assert.equal((await get(publicAlbum)).items.length, 2);
+assert.equal((await sendFile('image/jpeg', thumbnail, album + moviePath + '/preview')).status, 200);
+await checkFiles(moviePath, true);
+
+// Simulate a gallery saved before archives existed, including an unpublished photo.
+const galleryRow = db.prepare("SELECT document, revision FROM gallery WHERE section = 'gallery'");
+const snapshot = galleryRow.get();
+const legacy = JSON.parse(snapshot.document);
+const oldPhoto = legacy.items.find((i) => i.id === work.id);
+delete oldPhoto.archived;
+oldPhoto.published = false;
+oldPhoto.publishedAt = null;
+const oldMovie = legacy.items.find((i) => i.id === movie.id);
+delete oldMovie.archived;
+oldMovie.published = true;
+oldMovie.publishedAt = '2025-04-01T00:00:00.000Z';
+db.prepare("UPDATE gallery SET document = ? WHERE section = 'gallery'").run(JSON.stringify(legacy));
+const migrated = await get(album, owner);
+assert.equal(migrated.revision, snapshot.revision);
+assert.ok(migrated.items.every((i) => typeof i.archived === 'boolean' && !('published' in i)));
+assert.deepEqual(
+  (await get(publicAlbum)).items.map((i) => [i.id, i.publishedAt]),
+  [
+    [work.id, work.createdAt],
+    [movie.id, oldMovie.publishedAt],
+  ],
+);
+await checkFiles(imagePath, true);
 assert.equal(
   (
     await change(
       'gallery/items/' + work.id,
       'PATCH',
-      { published: false },
+      { archived: true },
       { ...owner, 'If-Match': '0' },
     )
   ).status,
   409,
 );
-await editAlbum('items/' + movie.id, { published: true, title: 'Видео' });
-assert.equal((await fetchSite(publicAlbum + moviePath + '/preview')).status, 200);
+await editAlbum('items/' + movie.id, { title: 'Видео' });
 assert.equal(
   (await fetchSite(publicAlbum + moviePath, { method: 'HEAD' })).headers.get('Content-Length'),
   String(clip.length),
@@ -211,25 +245,58 @@ assert.deepEqual(
   (await get('/api/blocks')).works.map((i) => i.id),
   [work.id, movie.id],
 );
-await editAlbum('items/' + work.id, { published: false });
+await editAlbum('items/' + work.id, { archived: true });
+await checkFiles(imagePath, false);
+assert.deepEqual(
+  (await get(publicAlbum)).items.map((i) => i.id),
+  [movie.id],
+);
 assert.deepEqual(
   (await get('/api/blocks')).works.map((i) => i.id),
   [movie.id],
 );
 assert.ok(!JSON.stringify(await get('/api/blocks')).includes(work.id));
+await editAlbum('items/' + movie.id, { archived: true });
+await checkFiles(moviePath, false);
+assert.equal(
+  (await fetchSite(publicAlbum + moviePath, { headers: { Range: 'bytes=1-16' } })).status,
+  404,
+);
+assert.equal((await get('/api/settings')).gallery, null);
+assert.equal((await fetchSite(publicAlbum)).status, 404);
+assert.equal((await get('/api/blocks')).works.length, 0);
+assert.ok(!(await get('/api/blocks')).blocks.some((b) => b.type === 'gallery'));
+const savedSlot = (await get('/api/admin/blocks', owner)).blocks.find((b) => b.id === slot.id);
+assert.deepEqual(savedSlot.payload.selection, [work.id, movie.id]);
+await editAlbum('items/' + movie.id, { archived: false });
+await editAlbum('items/' + work.id, { archived: false });
+await checkFiles(moviePath, true);
+await checkFiles(imagePath, true);
+assert.equal((await get('/api/settings')).gallery.title, 'Портфолио');
+const restored = (await get('/api/blocks')).works;
+assert.deepEqual(
+  restored.map((i) => i.id),
+  [work.id, movie.id],
+);
+assert.equal(restored[0].title, 'Волосы');
+assert.equal(restored[0].description, '');
+assert.equal((await get(album, owner)).items.find((i) => i.id === work.id).description, 'Скрыто');
+// Older clients can still send DELETE. It must archive the item and preserve both files.
+await editAlbum('items/' + work.id, undefined, 'DELETE');
+await checkFiles(imagePath, false);
+assert.equal((await get(album, owner)).items.find((i) => i.id === work.id).archived, true);
+await editAlbum('items/' + work.id, { archived: false });
+await checkFiles(imagePath, true);
 await editSlot({ enabled: false });
 assert.equal((await get('/api/blocks')).works.length, 0);
-assert.equal((await get(publicAlbum)).items.length, 1);
+assert.equal((await get(publicAlbum)).items.length, 2);
 await editAlbum('options', { enabled: false, title: 'Портфолио' }, 'PUT');
 assert.equal((await fetchSite(publicAlbum)).status, 404);
-assert.equal((await fetchSite(publicAlbum + moviePath)).status, 404);
-assert.equal((await fetchSite(publicAlbum + moviePath + '/preview')).status, 404);
-assert.equal((await get(album, owner)).items.length, 2);
-await editAlbum('items/' + movie.id, undefined, 'DELETE');
-assert.equal((await fetchSite(album + moviePath, { headers: owner })).status, 404);
-await editAlbum('items/' + work.id, undefined, 'DELETE');
+await checkFiles(moviePath, false);
+await checkFiles(imagePath, false);
+assert.equal((await get(album, owner)).items.length, initialItems.length + 2);
 assert.equal((await change('blocks/reset-defaults', 'POST', {})).status, 200);
-console.log('Gallery storage, visibility, file access, ranges and selections passed.');
+console.log('Gallery storage, archiving, restoration, file access, ranges and selections passed.');
 
 const { categories } = await get('/api/services');
 assert.equal(categories.length, 4);
