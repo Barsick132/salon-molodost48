@@ -1,38 +1,56 @@
 import { describe, expect, it } from 'vitest';
 import { GalleryBlock, GalleryOptions, WorkDetails, type Work } from '@molodost/shared';
-import { chooseWorks } from '../../utils/gallery';
+import { activeWorks, chooseWorks } from '../../utils/gallery';
 import { mediaRange, publicGallery } from '../../../sites/gallery';
 import { defaultBlocks, ensureModuleSlots, blocksRoute } from '../../../sites/content';
 
-const item = (n: number, published = true): Work => ({
-  ...WorkDetails.parse({ published, title: 'Название', description: 'Подпись' }),
+const item = (n: number, archived = false): Work => ({
+  ...WorkDetails.parse({ archived, title: 'Название', description: 'Подпись' }),
   id: 'ac48030a-5d53-4c73-9c42-8a2ef315cf0' + n,
   thumbnail: false,
   mime: n === 2 ? 'video/mp4' : 'image/webp',
   size: 512,
   createdAt: '2026-05-01',
-  publishedAt: published ? '2026-05-0' + n : null,
+  publishedAt: '2026-05-0' + n,
 });
-const items = [item(2), item(4, false), item(1), item(3)];
+const items = [item(2), item(4, true), item(1), item(3)];
 const options = GalleryOptions.parse({ enabled: true });
 const pick = (data: unknown) =>
   chooseWorks(items, GalleryBlock.parse(data)).map((i) => i.id.at(-1));
 describe('portfolio selection', () => {
-  it('only considers published works, newest publication first, after filtering', () => {
+  it('starts active, including old drafts, and respects an explicit archive flag', () => {
+    expect(WorkDetails.parse({}).archived).toBe(false);
+    expect(WorkDetails.parse({ published: false }).archived).toBe(false);
+    expect(WorkDetails.parse({ archived: true, published: true }).archived).toBe(true);
+    expect(WorkDetails.partial().parse({ title: 'Новое название' })).not.toHaveProperty('archived');
+  });
+  it('orders undated works by upload time and leaves the original array intact', () => {
+    const old = { ...item(1), publishedAt: null, createdAt: '2026-05-03' };
+    const all = [item(2), old, item(4, true)];
+    expect(activeWorks(all)).toEqual([old, item(2)]);
+    expect(all[0]).toEqual(item(2));
+  });
+  it('only considers active works, newest publication first, after filtering', () => {
     expect(pick({ count: 2 })).toEqual(['3', '2']);
     expect(pick({ kind: 'photo', count: 2 })).toEqual(['3', '1']);
     expect(pick({ kind: 'video' })).toEqual(['2']);
   });
-  it('keeps a manual order without drafts, duplicates or missing files', () => {
+  it('keeps a manual order without archived works, duplicates or missing files', () => {
     expect(pick({ source: 'manual', selection: [1, 4, 9, 2, 1].map((n) => item(n).id) })).toEqual([
       '1',
       '2',
     ]);
     expect(pick({ source: 'manual', selection: [item(4).id] })).toEqual([]);
   });
-  it('does not disclose unpublished works or private captions', () => {
+  it('restores an archived work to its original position in a manual selection', () => {
+    const block = GalleryBlock.parse({ source: 'manual', selection: [item(4).id, item(1).id] });
+    expect(chooseWorks(items, block)).toEqual([item(1)]);
+    const restored = items.map((work) => ({ ...work, archived: false }));
+    expect(chooseWorks(restored, block)).toEqual([item(4), item(1)]);
+  });
+  it('does not disclose archived works or private captions', () => {
     expect(publicGallery({ options: { ...options, enabled: false }, items })).toBeNull();
-    expect(publicGallery({ options, items: [item(1, false)] })).toBeNull();
+    expect(publicGallery({ options, items: [item(1, true)] })).toBeNull();
     expect(
       publicGallery({ options, items: [{ ...item(1), showTitle: false, showDescription: false }] }),
     ).toMatchObject({ items: [{ title: '', description: '' }] });

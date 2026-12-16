@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { MAX_SELECTION, type Gallery, type GalleryBlock } from '@molodost/shared';
-import { isVideo, publishedWorks } from '@/utils/gallery';
+import { activeWorks, isVideo } from '@/utils/gallery';
 import WorkThumb from '@/components/public/WorkThumb.vue';
 import { Field } from '@/components/ui';
 const props = defineProps<{ gallery: Gallery }>();
@@ -12,7 +12,7 @@ const layoutOptions = {
   carousel: { label: 'Карусель', hint: 'Лента со свайпом и прокруткой' },
 };
 const query = ref('');
-const visible = computed(() => publishedWorks(props.gallery.items));
+const visible = computed(() => activeWorks(props.gallery.items));
 const available = computed(() =>
   visible.value.filter((item) =>
     (item.title + ' ' + item.description + ' ' + item.alt)
@@ -37,7 +37,7 @@ function move(from: number, to: number) {
 <template>
   <div class="gallery-fields">
     <p v-if="!gallery.options.enabled || !visible.length" class="note">
-      {{ !gallery.options.enabled ? 'Модуль выключен.' : 'Опубликованных работ пока нет.' }}
+      {{ !gallery.options.enabled ? 'Модуль выключен.' : 'В галерее нет активных работ.' }}
       Подборку можно настроить заранее.
       <RouterLink to="/admin/gallery" target="_blank">Управлять галереей</RouterLink>
     </p>
@@ -124,7 +124,7 @@ function move(from: number, to: number) {
           <WorkThumb v-if="item" :item="item" admin />
           <span
             >{{ item ? item.title || (isVideo(item) ? 'Видео' : 'Фото') + ' ' + (i + 1) : 'Удалено'
-            }}<small v-if="!item?.published">Не появится на сайте</small></span
+            }}<small v-if="item?.archived">В архиве · место сохранено</small></span
           >
           <button type="button" aria-label="Раньше" :disabled="!i" @click="move(i, i - 1)">
             ⌃
@@ -171,7 +171,7 @@ function move(from: number, to: number) {
         </button>
       </div>
       <p v-else>
-        {{ visible.length ? 'Ничего не найдено.' : 'Сначала опубликуйте работы в галерее.' }}
+        {{ visible.length ? 'Ничего не найдено.' : 'Загрузите работы или верните их из архива.' }}
       </p>
     </template>
     <h3>Подписи и ссылка</h3>

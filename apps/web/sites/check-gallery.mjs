@@ -10,6 +10,11 @@ export const clip = Buffer.from(
 export async function checkGallery(page) {
   const button = (name, scope = page) => scope.getByRole('button', { name, exact: true });
   const modal = page.locator('dialog[open]');
+  const cards = page.getByRole('article');
+  const copper = cards.filter({ hasText: 'Медный оттенок' });
+  const movie = cards.filter({ hasText: 'Видео без названия' });
+  const showArchived = page.getByRole('checkbox', { name: 'Показать архивные', exact: true });
+  const search = page.getByLabel('Поиск по подписям');
   const save = async () => {
     await button('Сохранить', modal).click();
     await expect(modal).toHaveCount(0);
@@ -37,15 +42,15 @@ export async function checkGallery(page) {
   await modal.getByLabel('Название работы').fill('Медный оттенок');
   await modal.getByLabel('Описание работы').fill('Скрытая подпись');
   await modal.getByLabel('Показывать описание').uncheck();
-  await modal.getByLabel('Опубликовать работу').check();
+  await expect(modal.getByLabel('Опубликовать работу')).toHaveCount(0);
   await modal.getByLabel('Ссылка на категорию').selectOption({ index: 1 });
   await save();
   await upload([{ name: 'test.webm', mimeType: 'video/webm', buffer: clip }, await photo('nails')]);
-  await expect(page.locator('article')).toHaveCount(3);
-  await button('Опубликовать').first().click();
-  await expect(button('Опубликовать')).toHaveCount(1);
-  await button('Опубликовать').click();
-  await expect(button('Скрыть')).toHaveCount(3);
+  await expect(cards).toHaveCount(3);
+  await expect(showArchived).not.toBeChecked();
+  await expect(button('Отправить в архив')).toHaveCount(3);
+  await expect(button('Опубликовать')).toHaveCount(0);
+  await expect(button('Удалить работу')).toHaveCount(0);
   await page.getByRole('switch').click();
   await button('Включить', modal).click();
   await expect(page.getByRole('switch')).toBeChecked();
@@ -82,6 +87,42 @@ export async function checkGallery(page) {
   await expect(works.first()).not.toContainText('Медный оттенок');
   await expect(works.last()).toContainText('Медный оттенок');
   await expect(page.locator('section.gallery')).not.toContainText('Скрытая подпись');
+
+  // Archiving hides both media types without changing the saved manual order.
+  await page.goto('/admin/gallery');
+  await button('Отправить в архив', copper).click();
+  await expect(cards).toHaveCount(2);
+  await button('Отправить в архив', movie).click();
+  await expect(cards).toHaveCount(1);
+  await page.goto('/');
+  await expect(works).toHaveCount(1);
+  await expect(works).not.toContainText('Медный оттенок');
+  await page.goto('/gallery');
+  await expect(page.locator('.work')).toHaveCount(1);
+  await expect(button('Видео')).toHaveCount(0);
+
+  await page.goto('/admin/gallery');
+  await expect(cards).toHaveCount(1);
+  await showArchived.check();
+  await expect(cards).toHaveCount(3);
+  await expect(button('Вернуть из архива')).toHaveCount(2);
+  await fit(320);
+  await search.fill('медный');
+  await expect(cards).toHaveCount(1);
+  await expect(copper).toContainText('В архиве');
+  await showArchived.uncheck();
+  await expect(cards).toHaveCount(0);
+  await showArchived.check();
+  await button('Вернуть из архива', copper).click();
+  await expect(button('Отправить в архив', copper)).toBeVisible();
+  await search.clear();
+  await button('Вернуть из архива', movie).click();
+  await expect(button('Отправить в архив')).toHaveCount(3);
+  await fit(390);
+  await page.goto('/');
+  await expect(works).toHaveCount(2);
+  await expect(works.last()).toContainText('Медный оттенок');
+  await expect(works.last()).not.toContainText('Скрытая подпись');
   await works.last().click();
   await expect(modal.getByRole('link')).toHaveAttribute('href', /services#cat-/);
   await page.keyboard.press('ArrowRight');
@@ -129,9 +170,13 @@ export async function checkGallery(page) {
   await expect(page.locator('.block-row')).toHaveCount(6);
   await page.goto('/admin/gallery');
   for (let i = 3; i > 0; i--) {
-    await button('Удалить работу').first().click();
-    await button('Удалить', modal).click();
-    await expect(page.locator('article')).toHaveCount(i - 1);
+    await button('Отправить в архив').first().click();
+    await expect(cards).toHaveCount(i - 1);
   }
-  console.log('Gallery, drafts, video, preview, selection, placement and FAQ passed.');
+  await page.reload();
+  await showArchived.check();
+  await expect(button('Вернуть из архива')).toHaveCount(3);
+  console.log(
+    'Gallery, archiving, restoration, video, preview, selection, placement and FAQ passed.',
+  );
 }
