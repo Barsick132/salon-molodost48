@@ -65,3 +65,59 @@ export async function checkLoft(page) {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   console.log('Cover gallery passed keyboard, wraparound, mobile and reduced motion checks.');
 }
+
+// Serve editable titles only to this tab, leaving the Worker fixtures intact.
+export async function checkNames(context, fetchSite) {
+  const page = await context.newPage();
+  const settings = await (await fetchSite('/api/settings')).json();
+  const { blocks } = await (await fetchSite('/api/blocks')).json();
+  const cover = blocks.find((block) => block.type === 'hero').payload;
+  await page.route('**/api/settings', (route) => route.fulfill({ json: settings }));
+  await page.route('**/api/blocks', (route) => route.fulfill({ json: { blocks } }));
+
+  const labels = page.locator('.brand__text, .hero__title, .footer-wordmark span:last-child');
+  const lines = () =>
+    labels.evaluateAll((els) =>
+      els.map((el) => Math.round(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight))),
+    );
+
+  for (const [name, width, fallback] of [
+    ['МОЛОДОСТЬ', 320, true],
+    ['Шоколадница', 360, false],
+    ['ПАРИКМАХЕРСКАЯ', 375, false],
+    ['Мастерская красоты', 390, false],
+  ]) {
+    settings.brand.name = name;
+    cover.title = fallback ? '' : name;
+    if (fallback) await page.route('**/*.woff2', (route) => route.abort());
+    else await page.unroute('**/*.woff2');
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await expect(labels).toHaveText([name, name, name]);
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    if (name.includes(' ')) {
+      // Each word should have a single rendered fragment, even on two lines.
+      await expect.poll(() => lines().then((result) => result[1])).toBe(2);
+      const fragments = await page.locator('.hero__title').evaluate((heading) => {
+        const text = heading.firstChild;
+        const range = document.createRange();
+        return Array.from(text.textContent.matchAll(/\S+/g), (word) => {
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          return range.getClientRects().length;
+        });
+      });
+      expect(fragments).toEqual([1, 1]);
+    } else {
+      await expect.poll(lines, { message: name + ' at ' + width + 'px' }).toEqual([1, 1, 1]);
+    }
+    // A clipped word also has only one line, so check the text fits the header.
+    await expect
+      .poll(() => labels.first().evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  }
+  await page.close();
+}

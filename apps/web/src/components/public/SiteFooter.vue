@@ -3,6 +3,7 @@ import { phoneToTel } from '@/utils/phone';
 import BookingLink from './BookingLink.vue';
 import { computed } from 'vue';
 import { useSiteStore } from '@/stores/site';
+import { vFitName } from '@/utils/fitName';
 import { DEFAULT_WORKING_HOURS, formatWorkingHours } from '@molodost/shared';
 
 const site = useSiteStore();
@@ -38,7 +39,7 @@ const socials = computed(() => {
                 aria-hidden="true"
               ></span>
               <img v-else-if="site.settings.logoUrl" :src="site.settings.logoUrl" alt="" />
-              <span>{{ site.settings.brand.name }}</span>
+              <span v-fit-name="site.settings.brand.name">{{ site.settings.brand.name }}</span>
             </RouterLink>
           </h3>
           <p v-if="site.settings.brand.tagline" class="footer-tag">
@@ -115,6 +116,7 @@ const socials = computed(() => {
   max-width: min(100%, 20rem);
 }
 .footer-brand h3 {
+  --name-min: 1.25rem;
   margin-bottom: 1rem;
 }
 .footer-wordmark {

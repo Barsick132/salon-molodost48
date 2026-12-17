@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { heroTitle } from '@molodost/shared';
 import type { HeroPayload } from '@/stores/blocks';
 import { useSiteStore } from '@/stores/site';
+import { vFitName } from '@/utils/fitName';
 import BookingLink from './BookingLink.vue';
 
 const props = defineProps<{ cover: HeroPayload; first: boolean; more: boolean }>();
@@ -93,6 +94,7 @@ function scrollNext(event: MouseEvent) {
         <p v-if="cover.eyebrow" class="hero__eyebrow">{{ cover.eyebrow }}</p>
         <component
           :is="first ? 'h1' : 'h2'"
+          v-fit-name="title"
           class="hero__title"
           :class="{ long: title.length > 10, extra: title.length > 25 }"
         >
@@ -324,6 +326,7 @@ function scrollNext(event: MouseEvent) {
   justify-content: flex-end;
 }
 .hero__title {
+  --name-min: 1.5rem;
   position: relative;
   font: 550 min(9.8vw, 10.5rem)/1.06 var(--display);
   font-size: min(19.4cqi, 10.5rem);
