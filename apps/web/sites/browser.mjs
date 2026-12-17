@@ -34,8 +34,8 @@ export async function checkBrowser(fetchSite, owner) {
         body: Buffer.from(await response.arrayBuffer()),
       });
     };
-    const createContext = async (getEmail = () => '') => {
-      const context = await browser.newContext({ baseURL });
+    const createContext = async (getEmail = () => '', options = {}) => {
+      const context = await browser.newContext({ baseURL, ...options });
       context.setDefaultTimeout(10000);
       context.on('page', (tab) => tab.on('pageerror', (err) => errors.push(err.message)));
       await context.route('**/*', (route) => serve(route, getEmail()));
@@ -52,13 +52,19 @@ export async function checkBrowser(fetchSite, owner) {
       .toBeGreaterThan(1000);
     await checkThemes(page);
     await checkLoft(page);
-    await checkNames(context, fetchSite);
+    const phone = await createContext(undefined, {
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 3,
+    });
+    await checkNames(phone, fetchSite);
+    await phone.close();
     for (const width of [320, 359, 360, 375, 390, 650, 651, 768, 971, 1024, 1181, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       await page.evaluate(() => document.fonts.ready);
       const header = page.getByRole('banner');
       await expect(header).toBeVisible();
-      const names = page.locator('.brand__text, .footer-wordmark span:last-child');
+      const names = page.locator('.brand__text, .footer-wordmark > .fitted-name');
       await expect(names).toHaveText(['Молодость', 'Молодость']);
       const lines = await names.evaluateAll((labels) =>
         labels.map((el) =>

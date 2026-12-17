@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { heroTitle } from '@molodost/shared';
 import type { HeroPayload } from '@/stores/blocks';
 import { useSiteStore } from '@/stores/site';
-import { vFitName } from '@/utils/fitName';
+import FittedName from './FittedName.vue';
 import BookingLink from './BookingLink.vue';
 
 const props = defineProps<{ cover: HeroPayload; first: boolean; more: boolean }>();
@@ -92,13 +92,7 @@ function scrollNext(event: MouseEvent) {
     <div class="container hero__inner">
       <div class="hero__copy">
         <p v-if="cover.eyebrow" class="hero__eyebrow">{{ cover.eyebrow }}</p>
-        <component
-          :is="first ? 'h1' : 'h2'"
-          v-fit-name="title"
-          class="hero__title"
-          :class="{ long: title.length > 10, extra: title.length > 25 }"
-        >
-          {{ title }}
+        <FittedName :as="first ? 'h1' : 'h2'" :text="title" class="hero__title">
           <svg
             class="ink"
             viewBox="0 0 350 48"
@@ -115,7 +109,7 @@ function scrollNext(event: MouseEvent) {
               stroke-width="5"
             />
           </svg>
-        </component>
+        </FittedName>
         <p v-if="cover.lead" class="hero__lead">{{ cover.lead }}</p>
         <div class="hero__cta">
           <BookingLink v-if="site.settings.cta.showInHero" class="hero__cta-primary" />
@@ -326,7 +320,6 @@ function scrollNext(event: MouseEvent) {
   justify-content: flex-end;
 }
 .hero__title {
-  --name-min: 1.5rem;
   position: relative;
   font: 550 min(9.8vw, 10.5rem)/1.06 var(--display);
   font-size: min(19.4cqi, 10.5rem);
@@ -335,14 +328,6 @@ function scrollNext(event: MouseEvent) {
   text-transform: uppercase;
   width: fit-content;
   max-width: 100%;
-  text-wrap: balance;
-}
-.hero__title.long {
-  font-size: clamp(3rem, 6.7vw, 7rem);
-  margin-bottom: 0.54em;
-}
-.hero__title.extra {
-  font-size: clamp(2.3rem, 4.6vw, 5rem);
 }
 .ink {
   position: absolute;
@@ -511,12 +496,6 @@ function scrollNext(event: MouseEvent) {
     font-size: 16vw;
     font-size: 19.4cqi;
     margin-bottom: 0.44em;
-  }
-  .hero__title.long {
-    font-size: 12vw;
-  }
-  .hero__title.extra {
-    font-size: 9vw;
   }
   .hero__lead {
     max-width: 28em;
