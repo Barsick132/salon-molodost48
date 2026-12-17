@@ -52,7 +52,7 @@ function closeMenu() {
           alt=""
           class="brand__logo-img"
         />
-        <span v-fit-name="site.settings.brand.name" class="brand__text site-wordmark">{{
+        <span v-fit-name.compact="site.settings.brand.name" class="brand__text site-wordmark">{{
           site.settings.brand.name
         }}</span>
       </RouterLink>
@@ -134,7 +134,10 @@ function closeMenu() {
   margin-right: auto;
 }
 .brand__text {
+  --name-min: 0.875rem;
   min-width: 0;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

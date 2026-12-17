@@ -84,6 +84,7 @@ export async function checkNames(context, fetchSite) {
   for (const [name, width, fallback] of [
     ['МОЛОДОСТЬ', 320, true],
     ['Шоколадница', 360, false],
+    ['ПАРИКМАХЕРСКАЯ', 375, false],
     ['Мастерская красоты', 390, false],
   ]) {
     settings.brand.name = name;
@@ -110,6 +111,10 @@ export async function checkNames(context, fetchSite) {
     } else {
       await expect.poll(lines, { message: name + ' at ' + width + 'px' }).toEqual([1, 1, 1]);
     }
+    // A clipped word also has only one line, so check the text fits the header.
+    await expect
+      .poll(() => labels.first().evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
