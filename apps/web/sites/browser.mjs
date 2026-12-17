@@ -1,5 +1,5 @@
 import { checkThemes, checkThemeSync } from './check-themes.mjs';
-import { checkLoft } from './check-loft.mjs';
+import { checkLoft, checkNames } from './check-loft.mjs';
 import { checkGallery } from './check-gallery.mjs';
 import { checkCatalog } from './check-catalog.mjs';
 import { checkBlocks } from './check-blocks.mjs';
@@ -52,6 +52,7 @@ export async function checkBrowser(fetchSite, owner) {
       .toBeGreaterThan(1000);
     await checkThemes(page);
     await checkLoft(page);
+    await checkNames(context, fetchSite);
     for (const width of [320, 359, 360, 375, 390, 650, 651, 768, 971, 1024, 1181, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       await page.evaluate(() => document.fonts.ready);

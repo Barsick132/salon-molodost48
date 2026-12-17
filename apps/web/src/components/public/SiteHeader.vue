@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useSiteStore } from '@/stores/site';
+import { vFitName } from '@/utils/fitName';
 import { phoneToTel, pickBookingPhone } from '@/utils/phone';
 import BookingLink from './BookingLink.vue';
 import ThemePicker from './ThemePicker.vue';
@@ -51,7 +52,9 @@ function closeMenu() {
           alt=""
           class="brand__logo-img"
         />
-        <span class="brand__text site-wordmark">{{ site.settings.brand.name }}</span>
+        <span v-fit-name="site.settings.brand.name" class="brand__text site-wordmark">{{
+          site.settings.brand.name
+        }}</span>
       </RouterLink>
       <nav class="nav-desktop" aria-label="Навигация по сайту">
         <RouterLink v-for="link in links" :key="link.to" :to="link.to">{{ link.label }}</RouterLink>
@@ -129,6 +132,14 @@ function closeMenu() {
   min-height: 44px;
   min-width: 0;
   margin-right: auto;
+}
+.brand__text {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: clip;
+  overflow-clip-margin: 0.12em;
 }
 .brand__logo-img,
 .brand__logo-mark {
@@ -226,6 +237,7 @@ nav a.router-link-exact-active::after {
     display: none;
   }
   .phone {
+    flex: none;
     width: 44px;
     justify-content: center;
   }
