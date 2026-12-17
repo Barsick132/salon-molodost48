@@ -75,17 +75,67 @@ export async function checkNames(context, fetchSite) {
   await page.route('**/api/settings', (route) => route.fulfill({ json: settings }));
   await page.route('**/api/blocks', (route) => route.fulfill({ json: { blocks } }));
 
-  const labels = page.locator('.brand__text, .hero__title, .footer-wordmark span:last-child');
-  const lines = () =>
-    labels.evaluateAll((els) =>
-      els.map((el) => Math.round(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight))),
+  const labels = page.locator('.brand__text, .hero__title, .footer-wordmark > .fitted-name');
+  const heading = page.locator('.hero__title');
+
+  async function checkLayout(name, width) {
+    // Wait for the font swap and the following resize observation.
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    const words = name.split(' ');
+    await expect
+      .poll(
+        () =>
+          labels.evaluateAll((els) =>
+            els.map((el) => {
+              const bounds = el.getBoundingClientRect();
+              return Array.from(el.querySelectorAll('.name-word'), (word) => {
+                const range = document.createRange();
+                range.selectNodeContents(word);
+                const rect = word.getBoundingClientRect();
+                if (range.getClientRects().length !== 1) return 'split';
+                if (rect.left < bounds.left - 0.1 || rect.right > bounds.right + 0.1)
+                  return 'overflow';
+                return word.textContent;
+              });
+            }),
+          ),
+        { message: name + ' at ' + width + 'px' },
+      )
+      .toEqual([words, words, words]);
+
+    // The measured size must either be the original design size or be so
+    // close to the limit that another fraction of a pixel overflows.
+    const result = await heading.evaluate((el) => {
+      const words = Array.from(el.querySelectorAll('.name-word'));
+      const lines = new Set(words.map((word) => word.offsetTop)).size;
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      const available = el.parentElement.getBoundingClientRect().width;
+      const original = el.style.fontSize;
+      el.style.fontSize = size + 0.05 + 'px';
+      const tooWide = words.some((word) => word.getBoundingClientRect().width > available);
+      el.style.fontSize = original;
+      return { lines, size, available, tooWide };
+    });
+    expect(result.lines).toBe(words.length);
+    expect(result.size).toBeGreaterThan(0);
+    if (!result.tooWide) expect(result.size).toBeCloseTo(result.available * 0.194, 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
     );
+  }
 
   for (const [name, width, fallback] of [
     ['МОЛОДОСТЬ', 320, true],
+    ['Молодость', 360, false],
     ['Шоколадница', 360, false],
     ['ПАРИКМАХЕРСКАЯ', 375, false],
     ['Мастерская красоты', 390, false],
+    ['Арт-студия', 320, false],
+    ['IIIIIIIIIII', 360, false],
+    ['Ш'.repeat(120), 320, false],
   ]) {
     settings.brand.name = name;
     cover.title = fallback ? '' : name;
@@ -94,30 +144,11 @@ export async function checkNames(context, fetchSite) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/');
     await expect(labels).toHaveText([name, name, name]);
-    await page.evaluate(() => document.fonts.ready.then(() => true));
-    if (name.includes(' ')) {
-      // Each word should have a single rendered fragment, even on two lines.
-      await expect.poll(() => lines().then((result) => result[1])).toBe(2);
-      const fragments = await page.locator('.hero__title').evaluate((heading) => {
-        const text = heading.firstChild;
-        const range = document.createRange();
-        return Array.from(text.textContent.matchAll(/\S+/g), (word) => {
-          range.setStart(text, word.index);
-          range.setEnd(text, word.index + word[0].length);
-          return range.getClientRects().length;
-        });
-      });
-      expect(fragments).toEqual([1, 1]);
-    } else {
-      await expect.poll(lines, { message: name + ' at ' + width + 'px' }).toEqual([1, 1, 1]);
-    }
-    // A clipped word also has only one line, so check the text fits the header.
-    await expect
-      .poll(() => labels.first().evaluate((el) => el.scrollWidth - el.clientWidth))
-      .toBeLessThanOrEqual(1);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-      width,
-    );
+    await checkLayout(name, width);
   }
+
+  // A previously reduced title should regain all available space after rotation.
+  await page.setViewportSize({ width: 740, height: 360 });
+  await checkLayout(settings.brand.name, 740);
   await page.close();
 }
