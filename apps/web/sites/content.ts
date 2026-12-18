@@ -133,8 +133,14 @@ export function settingsRoute(
 
   switch (path) {
     case '/api/admin/site/contact': {
-      const patch = ContactDto.parse(body);
-      for (const href of Object.values(patch.socials ?? {})) checkUrl(href, 'external');
+      const parsed = ContactDto.safeParse(body);
+      if (!parsed.success) {
+        if (parsed.error.issues[0]?.path[0] === 'socials') {
+          throw new HttpError(400, 'invalid_url', 'Проверьте соцсеть и адрес профиля.');
+        }
+        throw parsed.error;
+      }
+      const patch = parsed.data;
       const contact = { ...settings.contact, ...patch };
       contact.socials = Object.fromEntries(
         Object.entries(contact.socials).filter(([, href]) => href),
