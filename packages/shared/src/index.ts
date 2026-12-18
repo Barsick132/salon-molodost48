@@ -15,3 +15,4 @@ export * from './api-responses.js';
 
 export * from './palettes.js';
 export * from './gallery.js';
+export * from './vacancies.js';

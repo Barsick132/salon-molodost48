@@ -19,6 +19,7 @@ const links = computed(() => [
   { to: '/', label: 'Главная' },
   ...(site.settings.pages.servicesEnabled ? [{ to: '/services', label: 'Услуги' }] : []),
   ...(site.settings.gallery?.inNav ? [{ to: '/gallery', label: site.settings.gallery.title }] : []),
+  ...(site.settings.vacancies ? [{ to: '/vacancies', label: site.settings.vacancies.title }] : []),
   { to: '/contacts', label: 'Контакты' },
 ]);
 watch(
@@ -37,7 +38,10 @@ function closeMenu() {
 <template>
   <header
     class="site-header"
-    :class="{ extended: site.settings.gallery?.inNav }"
+    :class="{
+      extended: site.settings.gallery?.inNav || site.settings.vacancies,
+      full: links.length > 4,
+    }"
     @keydown.esc="closeMenu"
   >
     <div class="container bar">
@@ -138,7 +142,7 @@ function closeMenu() {
 .extended nav a {
   overflow-wrap: anywhere;
 }
-.extended .nav-desktop a[href='/gallery'] {
+.extended .nav-desktop :is(a[href='/gallery'], a[href='/vacancies']) {
   max-width: 12rem;
   text-align: center;
   line-height: 1.25;
@@ -159,7 +163,7 @@ function closeMenu() {
   .extended .nav-desktop {
     gap: 1rem;
   }
-  .extended .nav-desktop a[href='/gallery'] {
+  .extended .nav-desktop :is(a[href='/gallery'], a[href='/vacancies']) {
     max-width: 7rem;
   }
   .extended .toolbar-cta {
@@ -174,7 +178,8 @@ nav a,
   padding: 0.7rem 0;
   position: relative;
 }
-nav a.router-link-exact-active::after {
+nav a.router-link-exact-active::after,
+nav a[href='/vacancies'].router-link-active::after {
   content: '';
   position: absolute;
   bottom: 0.3rem;
@@ -201,6 +206,21 @@ nav a.router-link-exact-active::after {
 .mobile-menu {
   display: none;
 }
+@media (min-width: 971px) and (max-width: 1450px) {
+  .full .bar {
+    gap: clamp(0.6rem, 1.2vw, 1rem);
+  }
+  .full .nav-desktop {
+    gap: clamp(0.8rem, 1.35vw, 1.2rem);
+  }
+  .full .nav-desktop a {
+    flex-shrink: 0;
+  }
+  .full .nav-desktop :is(a[href='/gallery'], a[href='/vacancies']) {
+    max-width: 9vw;
+    flex-shrink: 1;
+  }
+}
 @media (max-width: 1180px) {
   .phone span {
     display: none;
@@ -224,6 +244,8 @@ nav a.router-link-exact-active::after {
   }
   .mobile-menu {
     display: grid;
+    max-height: calc(100dvh - var(--header-height));
+    overflow-y: auto;
     gap: 0.65rem;
     padding-block: 1rem 1.5rem;
   }

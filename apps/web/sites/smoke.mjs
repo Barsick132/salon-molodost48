@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
+import { checkVacancyStorage } from './check-vacancies.mjs';
 
 const dist = new URL('../../../dist/', import.meta.url);
 const { default: worker } = await import(new URL('server/index.js', dist));
@@ -73,7 +74,14 @@ for (const asset of ['/images/cover.webp', '/images/mark.svg']) {
 }
 const html = await (await fetchSite('/')).text();
 assert.match(html, /<div id="app">/);
-for (const page of ['/services', '/contacts', '/admin/services', '/admin/login']) {
+for (const page of [
+  '/services',
+  '/contacts',
+  '/vacancies',
+  '/admin/vacancies',
+  '/admin/services',
+  '/admin/login',
+]) {
   assert.equal(await (await fetchSite(page)).text(), html);
 }
 const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)];
@@ -123,6 +131,8 @@ const themedHtml = await (await fetchSite('/contacts')).text();
 assert.ok(themedHtml.includes('--color-accent:#fce670'));
 assert.ok(themedHtml.includes('--color-accent:#344156'));
 assert.equal((await putPalettes(palettes)).status, 200);
+
+await checkVacancyStorage({ fetchSite, owner, get, change });
 
 const album = '/api/admin/gallery';
 const publicAlbum = '/api/gallery';
