@@ -66,6 +66,20 @@ describe('web/stores/blocks — useBlocksStore', () => {
     expect(mockedApi).toHaveBeenCalledWith('/admin/blocks');
   });
 
+  it('clears the public promotion selection on reload and when opening the editor', async () => {
+    const store = useBlocksStore();
+    const response = { blocks: [], promotions: [{ id: 'offer' }] };
+    mockedApi.mockResolvedValueOnce(response).mockResolvedValueOnce({ blocks: [] });
+    await store.fetchPublic();
+    expect(store.promotions).toEqual(response.promotions);
+    await store.fetchPublic();
+    expect(store.promotions).toEqual([]);
+    mockedApi.mockResolvedValueOnce(response).mockRejectedValueOnce(new Error('offline'));
+    await store.fetchPublic();
+    await store.fetchAdmin();
+    expect(store.promotions).toEqual([]);
+  });
+
   it('clears the admin list when switching to public blocks', async () => {
     const store = useBlocksStore();
     mockedApi.mockResolvedValueOnce({ blocks: [{ id: 'private', enabled: false }] });

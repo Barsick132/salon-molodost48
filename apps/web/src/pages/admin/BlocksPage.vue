@@ -18,6 +18,9 @@ import {
   HeroBlock,
   heroTitle,
   MAX_HERO_PHOTOS,
+  PromotionBlock,
+  PromotionOptions,
+  type Promotions,
   type Gallery,
   type BlockPayloadByType,
 } from '@molodost/shared';
@@ -39,12 +42,17 @@ import OrderControls from '@/components/admin/OrderControls.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useMediaQuery } from '@vueuse/core';
 import { emptyGallery, chooseWorks } from '@/utils/gallery';
+import { selectedPromotions } from '@/utils/promotions';
 import PagePreview from '@/components/admin/PagePreview.vue';
 import GalleryFields from '@/components/admin/GalleryFields.vue';
+import PromotionFields from '@/components/admin/PromotionFields.vue';
 import BlockArt from '@/components/admin/BlockArt.vue';
 
 const gallery = ref<Gallery>(emptyGallery());
 const galleryFailed = ref(false);
+const promotions = ref<Promotions>({ options: PromotionOptions.parse({}), items: [] });
+const promotionsFailed = ref(false);
+const promotionsLoading = ref(false);
 const route = useRoute();
 const router = useRouter();
 const library = ref<HTMLDialogElement>();
@@ -55,6 +63,7 @@ const showMobilePreview = ref(false);
 const mobilePreview = ref<HTMLDialogElement>();
 const activeId = ref('');
 const galleryForm = ref<GalleryBlock>(GalleryBlock.parse({}));
+const promotionForm = ref<PromotionBlock>(PromotionBlock.parse({}));
 const blankFaq = (): BlockPayloadByType['faq'] => ({
   title: 'Перед визитом',
   items: [{ question: '', answer: '' }],
@@ -151,12 +160,14 @@ const TYPE_LABEL: Record<BlockType, string> = {
   advantages: 'Преимущества',
   'cta-strip': 'Запись',
   gallery: 'Фото и видео',
+  promotions: 'Акции',
   catalogue: 'Услуги',
   faq: 'Вопросы и ответы',
 };
 
 const choices: { type: BlockType; purpose: string }[] = [
   { type: 'gallery', purpose: 'Показать результат работы мастеров и дать ссылку на весь альбом.' },
+  { type: 'promotions', purpose: 'Выбрать акции для главной и дать ссылку на все предложения.' },
   { type: 'faq', purpose: 'Ответить на вопросы о подготовке к визиту, записи и переносе.' },
   { type: 'hero', purpose: 'Представить салон с помощью обложки, заголовка и кнопок.' },
   { type: 'advantages', purpose: 'Рассказать, как проходит визит и что входит в услугу.' },
@@ -167,6 +178,12 @@ const headers = () => ({ 'If-Match': String(store.revision) });
 function enabled(b: BlockBase) {
   return b.type === 'catalogue' ? site.settings.pages.homeServicesSectionEnabled : b.enabled;
 }
+function unavailable(type: BlockType) {
+  return (
+    (type === 'gallery' && galleryFailed.value) ||
+    (type === 'promotions' && (promotionsFailed.value || promotionsLoading.value))
+  );
+}
 function reason(b: BlockBase) {
   if (b.type === 'catalogue' && site.error) return 'Настройки услуг недоступны';
   if (b.type === 'catalogue' && !site.settings.pages.servicesEnabled)
@@ -175,6 +192,13 @@ function reason(b: BlockBase) {
     if (galleryFailed.value) return 'Галерея недоступна';
     if (!gallery.value.options.enabled) return 'Модуль выключен';
     if (!chooseWorks(gallery.value.items, b.payload).length) return 'Нет работ для показа';
+  }
+  if (b.type === 'promotions') {
+    if (promotionsFailed.value) return 'Акции недоступны';
+    if (!promotions.value.options.enabled) return 'Модуль выключен';
+    if (!b.payload.selection.length) return 'Акции не выбраны';
+    if (!selectedPromotions(promotions.value.items, b.payload.selection, 'page').length)
+      return 'Нет действующих акций в подборке';
   }
   return '';
 }
@@ -309,7 +333,7 @@ async function deleteBlock(b: BlockBase) {
 }
 
 function openEdit(b: BlockBase) {
-  if (b.type === 'gallery' && galleryFailed.value) return;
+  if (unavailable(b.type)) return;
   compactPreview.value = false;
   activeId.value = enabled(b) && !reason(b) ? b.id : '';
   editing.value = { kind: 'existing', block: b };
@@ -321,6 +345,7 @@ function openCreate(type: BlockType) {
   library.value?.close();
   compactPreview.value = false;
   galleryForm.value = GalleryBlock.parse({});
+  promotionForm.value = PromotionBlock.parse({});
   faq.value = blankFaq();
   editing.value = { kind: 'new' };
   formError.value = '';
@@ -343,6 +368,7 @@ function closeEdit() {
 }
 function populateForm(b: BlockBase) {
   motion.value = b.payload.motion !== false;
+  if (b.type === 'promotions') promotionForm.value = PromotionBlock.parse(b.payload);
   if (b.type === 'gallery')
     galleryForm.value = {
       ...b.payload,
@@ -377,6 +403,7 @@ function populateForm(b: BlockBase) {
 
 function buildPayload(type: BlockType) {
   if (type === 'gallery') return galleryForm.value;
+  if (type === 'promotions') return promotionForm.value;
   if (type === 'faq') return faq.value;
   if (type === 'hero') {
     const [imageUrl = '', ...slides] = heroPhotos.value;
@@ -399,6 +426,7 @@ function buildPayload(type: BlockType) {
 async function save() {
   if (!editing.value || busy.value) return;
   const type = editing.value.kind === 'existing' ? editing.value.block.type : newType.value;
+  if (unavailable(type)) return;
   if (type === 'hero') {
     const h = heroForm.value;
     if (
@@ -515,6 +543,7 @@ const summary = (b: BlockBase): string => {
     return b.payload.title || b.payload.items.map((a) => a.title).join(' · ');
   if (b.type === 'catalogue') return site.settings.servicesSection.title || 'Витрина каталога';
   if (b.type === 'gallery') return b.payload.title || gallery.value.options.title;
+  if (b.type === 'promotions') return b.payload.title || promotions.value.options.title;
   if (b.type === 'faq') return b.payload.title;
   if (b.type === 'cta-strip') return b.payload.title;
   return '';
@@ -529,11 +558,27 @@ async function getGallery() {
     galleryFailed.value = true;
   }
 }
+async function getPromotions() {
+  if (promotionsLoading.value) return;
+  promotionsLoading.value = true;
+  try {
+    promotions.value = await api<Promotions>('/admin/promotions');
+    promotionsFailed.value = false;
+  } catch {
+    promotionsFailed.value = true;
+  } finally {
+    promotionsLoading.value = false;
+  }
+}
 onMounted(async () => {
-  await Promise.all([refreshBlocks(), getGallery(), site.fetch()]);
+  await Promise.all([refreshBlocks(), getGallery(), getPromotions(), site.fetch()]);
   if (disposed || store.error) return;
   const block = sortedBlocks.value.find((b) => b.id === route.query.edit);
-  if (block?.type === 'gallery') openEdit(block);
+  if (route.query.edit === 'promotions' && !promotionsFailed.value) {
+    const first = sortedBlocks.value.find((b) => b.type === 'promotions');
+    if (first) openEdit(first);
+    else openCreate('promotions');
+  } else if (block?.type === 'gallery' || block?.type === 'promotions') openEdit(block);
   else if (route.query.add === 'gallery' && !galleryFailed.value) openCreate('gallery');
   else if (route.query.focus === 'catalogue') {
     const catalogue = sortedBlocks.value.find((b) => b.type === 'catalogue');
@@ -584,6 +629,10 @@ onMounted(async () => {
     <div v-if="galleryFailed" class="alert">
       Не удалось загрузить галерею. <button class="btn" @click="getGallery">Повторить</button>
     </div>
+    <div v-if="promotionsFailed" class="alert" role="alert">
+      Не удалось загрузить акции.
+      <button class="btn" :disabled="promotionsLoading" @click="getPromotions">Повторить</button>
+    </div>
     <div v-if="site.error" class="alert" role="alert">
       Не удалось загрузить настройки сайта.
       <button class="btn" @click="site.fetch(true)">Повторить</button>
@@ -628,7 +677,7 @@ onMounted(async () => {
               type="button"
               class="block-row__main"
               :aria-label="'Настроить блок «' + summary(b) + '»'"
-              :disabled="busy"
+              :disabled="busy || unavailable(b.type)"
               @click="editFromPreview(b.id)"
             >
               <BlockArt
@@ -651,7 +700,7 @@ onMounted(async () => {
               "
               :disabled="
                 busy ||
-                (b.type === 'gallery' && galleryFailed) ||
+                unavailable(b.type) ||
                 (b.type === 'catalogue' && (!site.settings.loaded || !!site.error))
               "
               :aria-pressed="enabled(b)"
@@ -669,13 +718,16 @@ onMounted(async () => {
               <button
                 v-else
                 class="link-btn"
-                :disabled="busy || (b.type === 'gallery' && galleryFailed)"
+                :disabled="busy || unavailable(b.type)"
                 @click="openEdit(b)"
               >
                 Изменить
               </button>
               <RouterLink v-if="b.type === 'gallery'" class="link-btn" to="/admin/gallery"
                 >Галерея</RouterLink
+              >
+              <RouterLink v-if="b.type === 'promotions'" class="link-btn" to="/admin/promotions"
+                >Управлять акциями</RouterLink
               >
               <span v-if="reason(b)" class="reason">{{ reason(b) }}</span>
               <button
@@ -706,6 +758,7 @@ onMounted(async () => {
         class="desktop-preview"
         :blocks="sortedBlocks"
         :gallery="gallery"
+        :promotions="promotions"
         :focus-id="activeId"
         @edit="editFromPreview"
       />
@@ -723,6 +776,7 @@ onMounted(async () => {
           v-if="showMobilePreview"
           :blocks="sortedBlocks"
           :gallery="gallery"
+          :promotions="promotions"
           @edit="editFromPreview"
         />
       </dialog>
@@ -742,7 +796,7 @@ onMounted(async () => {
           <button
             v-for="option in choices"
             :key="option.type"
-            :disabled="option.type === 'gallery' && galleryFailed"
+            :disabled="unavailable(option.type)"
             type="button"
             :data-type="option.type"
             @click="openCreate(option.type)"
@@ -804,6 +858,14 @@ onMounted(async () => {
                 v-if="editType === 'gallery'"
                 v-model="galleryForm"
                 :gallery="gallery"
+              />
+              <PromotionFields
+                v-else-if="editType === 'promotions'"
+                v-model="promotionForm"
+                :promotions="promotions"
+                :loading="promotionsLoading"
+                :failed="promotionsFailed"
+                @refresh="getPromotions"
               />
               <template v-else-if="editType === 'faq'">
                 <Field label="Заголовок блока"
@@ -1161,7 +1223,11 @@ onMounted(async () => {
             <footer class="drawer__foot" v-show="wideEditor || !compactPreview">
               <div v-if="formError" class="flash flash--error" role="alert">{{ formError }}</div>
               <button type="button" class="btn" :disabled="busy" @click="closeEdit">Отмена</button>
-              <button type="submit" class="btn btn--primary" :disabled="busy">
+              <button
+                type="submit"
+                class="btn btn--primary"
+                :disabled="busy || unavailable(editType)"
+              >
                 {{ formSaving ? 'Сохраняем…' : 'Сохранить' }}
               </button>
             </footer>
@@ -1173,6 +1239,7 @@ onMounted(async () => {
             interactive
             :blocks="draftBlocks"
             :gallery="gallery"
+            :promotions="promotions"
             :focus-id="focusId"
           />
         </div>

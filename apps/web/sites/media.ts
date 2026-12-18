@@ -1,4 +1,4 @@
-import { VACANCY_IMAGE_PREFIX } from '@molodost/shared';
+import { PROMOTION_IMAGE_PREFIX, VACANCY_IMAGE_PREFIX } from '@molodost/shared';
 import { HttpError, json } from './http';
 
 export interface Bucket {
@@ -57,8 +57,11 @@ export function matchesFormat(data: ArrayBuffer, ext: string): boolean {
   }
 }
 
-// The vacancy namespace is not served by /media. Its route checks publication first.
-type ImageScope = 'media' | 'vacancies';
+// Images within these namespaces must pass the corresponding publication check.
+const prefixes = { vacancies: VACANCY_IMAGE_PREFIX, promotions: PROMOTION_IMAGE_PREFIX };
+type ImageScope = 'media' | keyof typeof prefixes;
+const imageKey = (scope: ImageScope, name: string) =>
+  scope === 'media' ? name : scope + '/' + name;
 
 export async function upload(request: Request, bucket: Bucket, scope: ImageScope = 'media') {
   if (Number(request.headers.get('content-length')) > maxBytes + 65536) {
@@ -72,7 +75,7 @@ export async function upload(request: Request, bucket: Bucket, scope: ImageScope
   if (file.size > maxBytes)
     throw new HttpError(413, 'too_large', 'Максимальный размер файла 12 МБ');
   const ext = [...types].find(([, mime]) => mime === file.type)?.[0];
-  if (scope === 'vacancies' && (!ext || ext === 'svg'))
+  if (scope !== 'media' && (!ext || ext === 'svg'))
     throw new HttpError(415, 'unsupported_type', 'Выберите JPEG, PNG или WebP');
   if (!ext) throw new HttpError(415, 'unsupported_type', 'Выберите JPEG, PNG, WebP или SVG');
 
@@ -85,9 +88,9 @@ export async function upload(request: Request, bucket: Bucket, scope: ImageScope
     );
   }
   const storedAs = crypto.randomUUID() + '.' + ext;
-  const key = scope === 'vacancies' ? 'vacancies/' + storedAs : storedAs;
+  const key = imageKey(scope, storedAs);
   await bucket.put(key, data, { httpMetadata: { contentType: file.type } });
-  if (scope === 'vacancies') return json({ url: VACANCY_IMAGE_PREFIX + storedAs });
+  if (scope !== 'media') return json({ url: prefixes[scope] + storedAs });
   return json({
     url: '/media/' + storedAs,
     storedAs,
@@ -110,7 +113,7 @@ export async function serveMedia(
     await bucket.delete(name);
     return json({ ok: true });
   }
-  const file = await bucket.get(scope === 'vacancies' ? 'vacancies/' + name : name);
+  const file = await bucket.get(imageKey(scope, name));
   if (!file) throw new HttpError(404, 'not_found', 'Изображение не найдено');
   if (request.method === 'HEAD') await file.body.cancel();
   return new Response(request.method === 'HEAD' ? null : file.body, {
@@ -118,7 +121,7 @@ export async function serveMedia(
       'Content-Type': mime,
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-      'Cache-Control': scope === 'vacancies' ? 'private, no-store' : 'private, max-age=86400',
+      'Cache-Control': scope === 'media' ? 'private, max-age=86400' : 'private, no-store',
       ETag: file.httpEtag,
     },
   });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, onMounted, ref, watchEffect } from 'vue';
 import { useRoute } from 'vue-router';
-import { Check, Link2, List } from '@lucide/vue';
+import ListingLinks from '@/components/public/ListingLinks.vue';
 import type { Vacancies } from '@molodost/shared';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
@@ -14,8 +14,6 @@ const site = useSiteStore();
 const data = ref<Vacancies>();
 const state = ref<'loading' | 'ready' | 'missing' | 'failed'>('loading');
 const job = computed(() => data.value?.items.find((item) => item.id === route.params.id));
-const share = ref<'idle' | 'copied' | 'manual'>('idle');
-const link = computed(() => new URL(route.path, window.location.origin).href);
 watchEffect((reset) => {
   const title = job.value?.title || (!route.params.id && data.value?.options.title);
   if (!title) return;
@@ -24,22 +22,6 @@ watchEffect((reset) => {
     document.title = site.settings.seo.title || site.settings.brand.name;
   });
 });
-
-async function copyLink() {
-  const current = link.value;
-  try {
-    await navigator.clipboard.writeText(current);
-    if (current === link.value) share.value = 'copied';
-  } catch {
-    if (current === link.value) share.value = 'manual';
-  }
-}
-watch(
-  () => route.params.id,
-  () => {
-    share.value = 'idle';
-  },
-);
 
 async function load() {
   state.value = 'loading';
@@ -62,22 +44,7 @@ onMounted(load);
     </div>
     <p v-else-if="!data" role="status">Загружаем вакансии…</p>
     <template v-else-if="job">
-      <div class="tools">
-        <RouterLink to="/vacancies">
-          <List :size="19" aria-hidden="true" />Все вакансии
-        </RouterLink>
-        <button type="button" @click="copyLink" aria-live="polite">
-          <component :is="share === 'copied' ? Check : Link2" :size="19" aria-hidden="true" />
-          {{ share === 'copied' ? 'Ссылка скопирована' : 'Скопировать ссылку' }}
-        </button>
-        <input
-          v-if="share === 'manual'"
-          readonly
-          aria-label="Ссылка на вакансию"
-          :value="link"
-          @focus="($event.target as HTMLInputElement).select()"
-        />
-      </div>
+      <ListingLinks to="/vacancies" label="Все вакансии" link-label="Ссылка на вакансию" />
       <VacancyDetailsView :item="job" />
     </template>
     <template v-else>
@@ -246,34 +213,11 @@ h2 {
   background: var(--color-accent-hover);
   transform: translateY(-2px);
 }
-.tools,
-.tools a,
-.tools button,
 .failed {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
-}
-.tools {
-  justify-content: space-between;
-  margin-bottom: clamp(1.25rem, 2.8vw, 3rem);
-}
-.tools a,
-.tools button {
-  min-height: 44px;
-  font-size: 0.94rem;
-  font-weight: 650;
-}
-.tools button:hover {
-  color: var(--color-link);
-}
-.tools input {
-  width: 100%;
-  padding: 0.8rem;
-  color: var(--color-text-primary);
-  background: var(--color-surface-1);
-  border: 1px solid var(--color-border-strong);
 }
 @media (max-width: 760px) {
   .opening.cover {
@@ -299,13 +243,6 @@ h2 {
   .opening:not(.cover) .photo {
     grid-column: 1 / -1;
     aspect-ratio: 2;
-  }
-  .tools {
-    gap: 0 0.5rem;
-  }
-  .tools a,
-  .tools button {
-    font-size: 0.88rem;
   }
 }
 </style>

@@ -18,6 +18,9 @@ const phone = computed(() =>
 const links = computed(() => [
   { to: '/', label: 'Главная' },
   ...(site.settings.pages.servicesEnabled ? [{ to: '/services', label: 'Услуги' }] : []),
+  ...(site.settings.promotions
+    ? [{ to: '/promotions', label: site.settings.promotions.title }]
+    : []),
   ...(site.settings.gallery?.inNav ? [{ to: '/gallery', label: site.settings.gallery.title }] : []),
   ...(site.settings.vacancies ? [{ to: '/vacancies', label: site.settings.vacancies.title }] : []),
   { to: '/contacts', label: 'Контакты' },
@@ -39,9 +42,11 @@ function closeMenu() {
   <header
     class="site-header"
     :class="{
-      extended: site.settings.gallery?.inNav || site.settings.vacancies,
+      extended: site.settings.gallery?.inNav || site.settings.vacancies || site.settings.promotions,
       full: links.length > 4,
+      compact: links.length > 5 || links.some((link) => link.label.length > 16),
       'vacancy-open': route.name === 'vacancies',
+      'promotion-open': route.name === 'promotions',
     }"
     @keydown.esc="closeMenu"
   >
@@ -143,7 +148,7 @@ function closeMenu() {
 .extended nav a {
   overflow-wrap: anywhere;
 }
-.extended .nav-desktop :is(a[href='/gallery'], a[href='/vacancies']) {
+.extended .nav-desktop :is(a[href='/gallery'], a[href='/vacancies'], a[href='/promotions']) {
   max-width: 12rem;
   text-align: center;
   line-height: 1.25;
@@ -164,7 +169,7 @@ function closeMenu() {
   .extended .nav-desktop {
     gap: 1rem;
   }
-  .extended .nav-desktop :is(a[href='/gallery'], a[href='/vacancies']) {
+  .extended .nav-desktop :is(a[href='/gallery'], a[href='/vacancies'], a[href='/promotions']) {
     max-width: 7rem;
   }
   .extended .toolbar-cta {
@@ -180,6 +185,7 @@ nav a,
   position: relative;
 }
 nav a.router-link-exact-active::after,
+.promotion-open nav a[href='/promotions']::after,
 .vacancy-open nav a[href='/vacancies']::after {
   content: '';
   position: absolute;
@@ -217,7 +223,7 @@ nav a.router-link-exact-active::after,
   .full .nav-desktop a {
     flex-shrink: 0;
   }
-  .full .nav-desktop :is(a[href='/gallery'], a[href='/vacancies']) {
+  .full .nav-desktop :is(a[href='/gallery'], a[href='/vacancies'], a[href='/promotions']) {
     max-width: 9vw;
     flex-shrink: 1;
   }
@@ -232,26 +238,36 @@ nav a.router-link-exact-active::after,
     justify-content: center;
   }
 }
+@media (max-width: 1180px) {
+  .compact .nav-desktop {
+    display: none;
+  }
+  .compact :is(.burger, .mobile-menu) {
+    display: grid;
+  }
+}
+.burger {
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin-right: -0.5rem;
+}
+.mobile-menu {
+  max-height: calc(100dvh - var(--header-height));
+  overflow-y: auto;
+  gap: 0.65rem;
+  padding-block: 1rem 1.5rem;
+}
+.mobile-menu .site-action {
+  padding-inline: 1rem;
+}
 @media (max-width: 970px) {
   .nav-desktop {
     display: none;
   }
-  .burger {
-    display: grid;
-    place-items: center;
-    min-width: 44px;
-    min-height: 44px;
-    margin-right: -0.5rem;
-  }
+  .burger,
   .mobile-menu {
     display: grid;
-    max-height: calc(100dvh - var(--header-height));
-    overflow-y: auto;
-    gap: 0.65rem;
-    padding-block: 1rem 1.5rem;
-  }
-  .mobile-menu .site-action {
-    padding-inline: 1rem;
   }
   .bar {
     gap: 0.5rem;

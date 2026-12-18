@@ -1,6 +1,6 @@
 import { galleryRoute, publicGallery, readGallery } from './gallery';
 import { chooseWorks } from '../src/utils/gallery';
-import type { Work } from '@molodost/shared';
+import type { Promotion, Work } from '@molodost/shared';
 import {
   ensureModuleSlots,
   blocksRoute,
@@ -10,6 +10,7 @@ import {
 } from './content';
 import { HttpError, json, readJson } from './http';
 import { type Bucket, serveMedia, upload } from './media';
+import { promotionMenu, promotionsRoute, publicPromotions } from './promotions';
 import { defaultCategories, servicesRoute } from './services';
 import { vacancyMenu, vacanciesRoute } from './vacancies';
 import { type Database, readSection, withSection } from './storage';
@@ -62,7 +63,10 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
   } else if (
     method !== 'GET' &&
-    !(method === 'HEAD' && /^\/api\/(?:gallery\/files|vacancies\/images)\//.test(path))
+    !(
+      method === 'HEAD' &&
+      /^\/api\/(?:gallery\/files|(?:vacancies|promotions)\/images)\//.test(path)
+    )
   ) {
     throw new HttpError(405, 'method_not_allowed', 'Метод не поддерживается');
   }
@@ -70,18 +74,22 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (/^\/api\/(?:admin\/)?gallery(?:\/|$)/.test(path)) return galleryRoute(request, env, admin);
   if (/^\/api\/(?:admin\/)?vacancies(?:\/|$)/.test(path))
     return vacanciesRoute(request, env, admin);
+  if (/^\/api\/(?:admin\/)?promotions(?:\/|$)/.test(path))
+    return promotionsRoute(request, env, admin);
   const body = read ? undefined : await readJson(request);
   if (path === '/api/settings' && method === 'GET') {
-    const [settings, gallery, vacancies] = await Promise.all([
+    const [settings, gallery, vacancies, promotions] = await Promise.all([
       readSection(env.DB, 'settings', defaultSettings),
       readGallery(env),
       vacancyMenu(env.DB),
+      promotionMenu(env.DB),
     ]);
     const active = gallery.options.enabled && gallery.items.some((i) => !i.archived);
     return json({
       ...(settingsRoute(settings.data, url, method, body) as object),
       gallery: active ? { title: gallery.options.title, inNav: gallery.options.inNav } : null,
       vacancies,
+      promotions,
     });
   }
   if (path === '/api/settings' || /^\/api\/admin\/site(?:\/|$)/.test(path)) {
@@ -100,8 +108,20 @@ async function route(request: Request, env: Env): Promise<Response> {
       ensureModuleSlots(blocks);
       const visible = publicGallery(gallery);
       const works = new Map<string, Work>();
+      const includeOffers = blocks.some(
+        (b) => b.enabled && b.type === 'promotions' && b.payload.selection.length,
+      );
+      const offers = includeOffers ? await publicPromotions(env.DB) : null;
+      const byId = new Map(offers?.items.map((item) => [item.id, item]));
+      const promotions = new Map<string, Promotion>();
       const filtered = blocks.filter((b) => {
-        if (!b.enabled || b.type !== 'gallery') return b.enabled;
+        if (!b.enabled) return false;
+        if (b.type === 'promotions') {
+          b.payload.selection = b.payload.selection.filter((id) => byId.has(id));
+          for (const id of b.payload.selection) promotions.set(id, byId.get(id)!);
+          return b.payload.selection.length > 0;
+        }
+        if (b.type !== 'gallery') return true;
         if (!visible) return false;
         const selected = chooseWorks(visible.items, b.payload);
         for (const item of selected) works.set(item.id, item);
@@ -111,6 +131,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       return json({
         ...(blocksRoute(filtered, url, method, body) as object),
         works: [...works.values()],
+        promotions: [...promotions.values()],
       });
     }
     return json(

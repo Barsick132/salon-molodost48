@@ -258,6 +258,8 @@ function makeBlock(id: string, data: CreateBlock): BlockBase {
       }
       return { ...meta, type, payload: gallery };
     }
+    case 'promotions':
+      return { ...meta, type, payload: BlockPayloadByType.promotions.parse(payload) };
     case 'faq':
       return { ...meta, type, payload: BlockPayloadByType.faq.parse(payload) };
     case 'catalogue':

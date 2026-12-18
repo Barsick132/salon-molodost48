@@ -2,6 +2,7 @@ import { type Env, handleApi } from './app';
 import { defaultSettings } from './content';
 import { paletteStyles } from '../src/utils/accent';
 import { readSection } from './storage';
+import { promotionForShare } from './promotions';
 import { vacancyForShare } from './vacancies';
 
 type Asset = { body: string; type: string; binary: boolean };
@@ -20,22 +21,28 @@ async function renderDocument(html: string, env: Env, url: URL) {
   const { data } = await readSection(env.DB, 'settings', defaultSettings);
   const id = url.pathname.match(/^\/vacancies\/([a-f0-9-]{36})\/?$/)?.[1];
   const job = id ? await vacancyForShare(env.DB, id) : undefined;
+  const offer = url.pathname.match(/^\/promotions(?:\/([a-f0-9-]{36}))?\/?$/);
+  const preview = job
+    ? {
+        title: job.title,
+        description: [job.salary, job.schedule, job.description].filter(Boolean).join(' · '),
+        imageUrl: job.imageUrl,
+      }
+    : offer && (await promotionForShare(env.DB, offer[1]));
   const title = escapeHtml(
-    job ? job.title + ' — ' + data.brand.name : data.seo.title || data.brand.name,
+    preview ? preview.title + ' — ' + data.brand.name : data.seo.title || data.brand.name,
   );
   const description = escapeHtml(
-    job
-      ? [job.salary, job.schedule, job.description].filter(Boolean).join(' · ').slice(0, 240)
-      : data.seo.description || data.brand.tagline,
+    preview?.description.slice(0, 240) || data.seo.description || data.brand.tagline,
   );
-  const share = job
+  const share = preview
     ? [
         '<meta property="og:title" content="' + title + '">',
         '<meta property="og:description" content="' + description + '">',
         '<meta property="og:type" content="website">',
         '<meta property="og:url" content="' + escapeHtml(url.origin + url.pathname) + '">',
-        job.imageUrl
-          ? '<meta property="og:image" content="' + escapeHtml(url.origin + job.imageUrl) + '">'
+        preview.imageUrl
+          ? '<meta property="og:image" content="' + escapeHtml(url.origin + preview.imageUrl) + '">'
           : '',
       ].join('')
     : '';
