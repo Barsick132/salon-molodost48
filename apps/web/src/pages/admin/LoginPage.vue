@@ -13,18 +13,13 @@ import { Check, CircleAlert, Eye, EyeOff } from '@lucide/vue';
 import { ref, computed } from 'vue';
 import ThemePicker from '@/components/public/ThemePicker.vue';
 import { useAuthStore } from '@/stores/auth';
-import { adminReturnPath } from '@/utils/adminReturnPath';
+import TeamLogin from '@/components/admin/team/TeamLogin.vue';
 import { useRouter, useRoute } from 'vue-router';
 
 const isSites = import.meta.env.MODE === 'sites';
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
-const signInUrl = computed(() => {
-  const path = adminReturnPath(router, route.query.redirect);
-  return '/signin-with-chatgpt?return_to=' + encodeURIComponent(path);
-});
-
 const email = ref('');
 const password = ref('');
 const remember = ref(true);
@@ -60,15 +55,7 @@ async function submit() {
       <div class="login-bg__glow" />
     </div>
 
-    <section v-if="isSites" class="login-card">
-      <h1>Управление сайтом</h1>
-      <p v-if="auth.accessDenied" class="login-lead" role="alert">
-        У этого аккаунта нет доступа. Войдите с учётной записью владельца сайта.
-      </p>
-      <p v-else class="login-lead">Вход доступен владельцу сайта через ChatGPT.</p>
-      <a class="submit" :href="signInUrl" target="_top">Войти через ChatGPT</a>
-      <RouterLink to="/">Вернуться на главную</RouterLink>
-    </section>
+    <TeamLogin v-if="isSites" class="login-card" :key="route.name" />
     <form v-else class="login-card" @submit.prevent="submit" novalidate>
       <div class="login-brand">
         <span class="login-brand__dot" />
@@ -138,6 +125,7 @@ async function submit() {
 .login-page {
   min-height: 100vh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 4.5rem 1.5rem;
   position: relative;

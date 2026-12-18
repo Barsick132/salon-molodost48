@@ -92,10 +92,16 @@ export default {
         if (info.initial) {
           // The SEO reader is always anonymous. The actual browser may be the owner or opt out.
           headers.set('Cache-Control', 'private, no-store');
-          if (excludeMeasurement(request, env)) {
+          if (await excludeMeasurement(request, env)) {
             info.initial.settings.analyticsExcluded = true;
             delete info.initial.settings.googleAnalyticsId;
           }
+        }
+        if (/^\/admin(?:\/|$)/i.test(pathname)) {
+          headers.set('Cache-Control', 'private, no-store');
+          headers.set('Referrer-Policy', 'no-referrer');
+          headers.set('X-Frame-Options', 'DENY');
+          headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
         }
         if (!info.seo.canonical) headers.set('X-Robots-Tag', info.seo.robots);
         return reply(

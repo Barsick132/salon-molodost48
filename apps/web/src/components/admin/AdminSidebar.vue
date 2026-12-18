@@ -13,9 +13,11 @@ import {
   Images,
   Scissors,
   Settings,
+  UsersRound,
 } from '@lucide/vue';
 import FittedName from '@/components/public/FittedName.vue';
 import { useSiteStore } from '@/stores/site';
+import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 
 import { useAuthStore } from '@/stores/auth';
@@ -23,15 +25,18 @@ const auth = useAuthStore();
 const site = useSiteStore();
 defineEmits<{ (e: 'navigate'): void }>();
 
-const items = [
-  { to: '/admin/blocks', label: 'Главная страница', icon: House },
-  { to: '/admin/services', label: 'Услуги и цены', icon: Scissors },
-  { to: '/admin/promotions', label: 'Акции', icon: BadgePercent },
-  { to: '/admin/gallery', label: 'Фото и видео', icon: Images },
-  { to: '/admin/vacancies', label: 'Вакансии', icon: BriefcaseBusiness },
-  { to: '/admin/analytics', label: 'Аналитика', icon: ChartNoAxesCombined },
-  { to: '/admin/settings', label: 'Настройки', icon: Settings },
-];
+const items = computed(() =>
+  [
+    { to: '/admin/blocks', label: 'Главная страница', icon: House },
+    { to: '/admin/services', label: 'Услуги и цены', icon: Scissors },
+    { to: '/admin/promotions', label: 'Акции', icon: BadgePercent },
+    { to: '/admin/gallery', label: 'Фото и видео', icon: Images },
+    { to: '/admin/vacancies', label: 'Вакансии', icon: BriefcaseBusiness },
+    { to: '/admin/analytics', label: 'Аналитика', icon: ChartNoAxesCombined },
+    { to: '/admin/team', label: 'Команда', icon: UsersRound },
+    { to: '/admin/settings', label: 'Настройки', icon: Settings },
+  ].filter((item) => auth.canOpen(item.to.slice('/admin/'.length))),
+);
 </script>
 
 <template>

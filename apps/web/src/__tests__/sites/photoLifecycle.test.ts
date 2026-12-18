@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GalleryOptions, WorkDetails } from '@molodost/shared';
 import { handleApi, type Env } from '../../../sites/app';
+import teamSql from '../../../../../drizzle/0006_team.sql?raw';
 import gallerySql from '../../../../../drizzle/0001_gallery.sql?raw';
 import vacanciesSql from '../../../../../drizzle/0002_vacancies.sql?raw';
 import promotionsSql from '../../../../../drizzle/0003_promotions.sql?raw';
@@ -22,7 +23,7 @@ afterEach(() => {
 function fixture(loseAcknowledgement = false) {
   const db = new DatabaseSync(':memory:');
   databases.push(db);
-  db.exec(gallerySql + vacanciesSql + promotionsSql);
+  db.exec(gallerySql + vacanciesSql + promotionsSql + teamSql);
   const files = new Map<string, ArrayBuffer>();
   const queries: string[] = [];
   const env: Env = {

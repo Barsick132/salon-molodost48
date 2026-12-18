@@ -26,6 +26,7 @@ import {
 } from '@molodost/shared';
 import { api, ApiError } from '@/api/client';
 import { useDialog } from '@/composables/useDialog';
+import { useAuthStore } from '@/stores/auth';
 import { useSiteStore } from '@/stores/site';
 import {
   useBlocksStore,
@@ -73,6 +74,7 @@ const faq = ref(blankFaq());
 
 const store = useBlocksStore();
 const site = useSiteStore();
+const auth = useAuthStore();
 const dialog = useDialog();
 const message = ref<{ type: 'ok' | 'error'; text: string } | null>(null);
 
@@ -180,12 +182,15 @@ function enabled(b: BlockBase) {
   return b.type === 'catalogue' ? site.settings.pages.homeServicesSectionEnabled : b.enabled;
 }
 function unavailable(type: BlockType) {
+  if (type === 'catalogue' && !auth.canOpen('services')) return true;
   return (
     (type === 'gallery' && (galleryFailed.value || galleryLoading.value)) ||
     (type === 'promotions' && (promotionsFailed.value || promotionsLoading.value))
   );
 }
 function reason(b: BlockBase) {
+  if (b.type === 'catalogue' && !auth.canOpen('services'))
+    return 'Услуги настраивает администратор';
   if (b.type === 'catalogue' && site.error) return 'Настройки услуг недоступны';
   if (b.type === 'catalogue' && !site.settings.pages.servicesEnabled)
     return 'Модуль услуг выключен';
@@ -224,7 +229,7 @@ const draftBlocks = computed<BlockBase[]>(() => {
 function editFromPreview(id: string) {
   if (busy.value) return;
   const block = sortedBlocks.value.find((b) => b.id === id);
-  if (!block) return;
+  if (!block || unavailable(block.type)) return;
   mobilePreview.value?.close();
   if (block.type === 'catalogue') void router.push('/admin/services');
   else openEdit(block);
@@ -719,11 +724,14 @@ onMounted(async () => {
               }}
             </button>
             <div class="block-row__actions">
-              <RouterLink v-if="b.type === 'catalogue'" class="link-btn" to="/admin/services"
+              <RouterLink
+                v-if="b.type === 'catalogue' && auth.canOpen('services')"
+                class="link-btn"
+                to="/admin/services"
                 >Настроить услуги</RouterLink
               >
               <button
-                v-else
+                v-else-if="b.type !== 'catalogue'"
                 class="link-btn"
                 :disabled="busy || unavailable(b.type)"
                 @click="openEdit(b)"

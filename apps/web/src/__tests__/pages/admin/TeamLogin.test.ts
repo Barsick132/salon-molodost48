@@ -1,0 +1,191 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { api, ApiError } from '@/api/client';
+import TeamLogin from '@/components/admin/team/TeamLogin.vue';
+
+vi.mock('@/api/client', async (original) => ({
+  ...(await original<typeof import('@/api/client')>()),
+  api: vi.fn(),
+}));
+const request = vi.mocked(api);
+const token = 'ae'.repeat(32);
+const path = '/admin/invite#' + token;
+const key = 'molodost-team-invite';
+enableAutoUnmount(afterEach);
+beforeEach(() => {
+  request.mockReset();
+  sessionStorage.clear();
+  localStorage.clear();
+  setActivePinia(createPinia());
+  vi.spyOn(window.location, 'replace').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+  localStorage.clear();
+});
+async function visit(url: string, login: object) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'public', component: { template: '<div/>' } },
+      { path: '/admin/login', name: 'admin-login', component: TeamLogin },
+      { path: '/admin/invite', name: 'admin-invite', component: TeamLogin },
+      {
+        path: '/admin/services',
+        name: 'admin-services',
+        meta: { requiresAuth: true },
+        component: {},
+      },
+    ],
+  });
+  await router.push(url);
+  request.mockResolvedValueOnce(login);
+  const page = mount(TeamLogin, { attachTo: document.body, global: { plugins: [router] } });
+  await flushPromises();
+  return { page, router };
+}
+
+it('removes the token immediately, persists it only for an explicit Sites redirect and waits for acceptance', async () => {
+  const { page, router } = await visit(path, {});
+  expect(router.currentRoute.value.fullPath).toBe('/admin/invite');
+  expect(page.html()).not.toContain(token);
+  expect(sessionStorage.length).toBe(0);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith(
+    '/team/login',
+    expect.objectContaining({ cache: 'no-store' }),
+  );
+  const anchor = page.get('a[href^="/signin-with-chatgpt"]');
+  expect(anchor.attributes('href')).toBe('/signin-with-chatgpt?return_to=%2Fadmin%2Finvite');
+  expect(anchor.attributes('target')).toBe('_top');
+  anchor.element.addEventListener('click', (e) => e.preventDefault());
+  await anchor.trigger('click');
+  expect(sessionStorage.getItem(key)).toBe(token);
+  page.unmount();
+
+  const { page: returned } = await visit('/admin/invite', { email: 'invited@example.com' });
+  expect(sessionStorage.getItem(key)).toBeNull();
+  expect(returned.text()).toContain('invited@example.com');
+  expect(request).toHaveBeenCalledTimes(2);
+  request.mockResolvedValueOnce({ role: 'analyst' });
+  await returned.get('button').trigger('click');
+  await flushPromises();
+  expect(request).toHaveBeenCalledWith(
+    '/team/accept',
+    expect.objectContaining({ method: 'POST', body: { token } }),
+  );
+  expect(location.replace).toHaveBeenCalledWith('/admin/analytics');
+  expect(localStorage.getItem('molodost-team-auth')).toMatch(/^\d+$/);
+  expect(sessionStorage.getItem(key)).toBeNull();
+});
+
+it('lets a recipient switch accounts after using a different email without losing the invite', async () => {
+  const { page } = await visit(path, { email: 'other@example.com' });
+  request.mockRejectedValueOnce(new ApiError(403, 'invalid_invite', 'Другая почта'));
+  await page.get('button').trigger('click');
+  await flushPromises();
+  expect(page.get('[role=alert]').text()).toContain('Другая почта');
+  expect(location.replace).not.toHaveBeenCalled();
+  const signout = page.get('a[href^="/signout-with-chatgpt"]');
+  expect(signout.attributes('href')).toBe('/signout-with-chatgpt?return_to=%2Fadmin%2Finvite');
+  signout.element.addEventListener('click', (e) => e.preventDefault());
+  await signout.trigger('click');
+  expect(sessionStorage.getItem(key)).toBe(token);
+});
+
+it('rejects a malformed token even with an older valid one in session storage', async () => {
+  sessionStorage.setItem(key, token);
+  const { page, router } = await visit('/admin/invite#bad', { email: 'invited@example.com' });
+  expect(request).not.toHaveBeenCalled();
+  expect(sessionStorage.length).toBe(0);
+  expect(page.get('[role=alert]').text()).toContain('неполная');
+  expect(router.currentRoute.value.hash).toBe('');
+  expect(page.find('button').exists()).toBe(false);
+});
+
+it('gates Google on user action, supplies the nonce and never falls back to a Sites invitation', async () => {
+  let respond!: (response: { credential: string }) => void;
+  const initialize = vi.fn((options) => {
+    respond = options.callback;
+  });
+  const renderButton = vi.fn();
+  vi.stubGlobal('google', { accounts: { id: { initialize, renderButton } } });
+  const { page } = await visit(path, {
+    email: 'invited@example.com',
+    clientId: 'app',
+    nonce: 'nonce',
+  });
+  expect(page.find('a[href^="/signin-with-chatgpt"]').exists()).toBe(false);
+  expect(page.text()).not.toContain('Принять приглашение');
+  expect(initialize).not.toHaveBeenCalled();
+  await page.get('button').trigger('click');
+  expect(initialize).toHaveBeenCalledWith(
+    expect.objectContaining({ nonce: 'nonce', client_id: 'app', auto_select: false }),
+  );
+  expect(renderButton).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledTimes(1);
+  request.mockResolvedValueOnce({ role: 'editor' });
+  respond({ credential: 'test' });
+  respond({ credential: 'test' });
+  await flushPromises();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalledWith(
+    '/team/google',
+    expect.objectContaining({ method: 'POST', body: { credential: 'test', token } }),
+  );
+  expect(location.replace).toHaveBeenCalledWith('/admin/blocks');
+  expect(sessionStorage.length).toBe(0);
+});
+
+it('keeps regular ChatGPT login available and enforces a safe return path when Google is blocked', async () => {
+  const { page } = await visit('/admin/login?redirect=https%3A%2F%2Felsewhere.example', {
+    clientId: 'valid',
+    nonce: 'nonce',
+  });
+  const append = vi.spyOn(document.head, 'append').mockImplementation(() => {});
+  expect(append).not.toHaveBeenCalled();
+  await page.get('button').trigger('click');
+  const script = append.mock.calls[0]![0] as HTMLScriptElement;
+  expect(script.src).toBe('https://accounts.google.com/gsi/client');
+  script.dispatchEvent(new Event('error'));
+  await flushPromises();
+  expect(script.onerror).toBeNull();
+  expect(page.get('[role=alert]').text()).toContain('Google');
+  expect(page.get('a[href^="/signin-with-chatgpt"]').attributes('href')).toBe(
+    '/signin-with-chatgpt?return_to=%2Fadmin',
+  );
+});
+
+it('retries with a fresh challenge, discarding old callbacks after a rejected Google identity', async () => {
+  let respond!: (response: { credential: string }) => void;
+  const initialize = vi.fn((options) => {
+    respond = options.callback;
+  });
+  vi.stubGlobal('google', { accounts: { id: { initialize, renderButton: vi.fn() } } });
+  const { page } = await visit(path, { clientId: 'app', nonce: 'first' });
+  await page.get('button').trigger('click');
+  request
+    .mockRejectedValueOnce(new ApiError(403, 'denied', 'Другой адрес'))
+    .mockResolvedValueOnce({ clientId: 'app', nonce: 'second' });
+  const old = respond;
+  old({ credential: 'other' });
+  await flushPromises();
+  expect(page.get('[role=alert]').text()).toContain('Другой адрес');
+  expect(request).toHaveBeenLastCalledWith('/team/login', expect.anything());
+  await page.get('button').trigger('click');
+  expect(initialize).toHaveBeenLastCalledWith(expect.objectContaining({ nonce: 'second' }));
+  old({ credential: 'other' });
+  expect(request).toHaveBeenCalledTimes(3);
+  request.mockResolvedValueOnce({ role: 'admin' });
+  respond({ credential: 'correct' });
+  await flushPromises();
+  expect(request).toHaveBeenLastCalledWith(
+    '/team/google',
+    expect.objectContaining({ method: 'POST', body: { token, credential: 'correct' } }),
+  );
+  expect(location.replace).toHaveBeenCalledWith('/admin/services');
+});

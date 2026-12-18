@@ -9,6 +9,7 @@ import {
   type Measurement,
 } from '../src/types/analytics';
 import type { Env } from './app';
+import { currentMember } from './team-access';
 import { publicGallery, readGallery } from './gallery';
 import { HttpError, json, readJson } from './http';
 import { publicPromotions } from './promotions';
@@ -49,20 +50,23 @@ const hour = new Intl.DateTimeFormat('en', {
   hourCycle: 'h23',
 });
 
-export function excludeMeasurement(request: Request, env: Env) {
+export async function excludeMeasurement(request: Request, env: Env) {
   const headers = request.headers;
-  const email = headers.get('oai-authenticated-user-email')?.toLowerCase();
-  return Boolean(
-    (email &&
-      email === env.ADMIN_EMAIL?.trim().toLowerCase() &&
-      headers.get('oai-authenticated-user-id')) ||
+  if (
     headers.get('dnt') === '1' ||
     headers.get('sec-gpc') === '1' ||
     /bot\b|spider|crawler|slurp|facebookexternalhit|lighthouse|pagespeed|preview/i.test(
       headers.get('user-agent') ?? '',
     ) ||
-    /prefetch|prerender/i.test(headers.get('sec-purpose') ?? headers.get('purpose') ?? ''),
-  );
+    /prefetch|prerender/i.test(headers.get('sec-purpose') ?? headers.get('purpose') ?? '')
+  )
+    return true;
+  try {
+    return !!(await currentMember(request, env));
+  } catch {
+    // Keep the public site available, suppress both counters on identity lookup failures.
+    return true;
+  }
 }
 
 // Resolve both the stable ID and the historical label from published data.
@@ -135,7 +139,7 @@ export async function recordMeasurement(request: Request, env: Env) {
   const fetchSite = request.headers.get('sec-fetch-site');
   if (request.headers.get('origin') !== url.origin || (fetchSite && fetchSite !== 'same-origin'))
     throw new HttpError(403, 'origin', 'Запрос с другого сайта запрещён');
-  if (excludeMeasurement(request, env)) return json(undefined);
+  if (await excludeMeasurement(request, env)) return json(undefined);
   if (Number(request.headers.get('content-length')) > 1024)
     throw new HttpError(413, 'too_large', 'Слишком большой запрос');
   const event = await readJson(request, 1024);

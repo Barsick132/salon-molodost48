@@ -1,4 +1,6 @@
 import { galleryRoute, publicGallery, readGallery } from './gallery';
+import { audit, teamRoute } from './team';
+import { activity, authorize, teamLoginRoute } from './team-access';
 import { analyticsReport } from './analytics-report';
 import { excludeMeasurement, recordMeasurement } from './measure';
 import { chooseWorks } from '../src/utils/gallery';
@@ -21,24 +23,16 @@ export interface Env {
   DB: Database;
   BUCKET: Bucket;
   ADMIN_EMAIL?: string;
+  RESEND_API_KEY?: string;
+  TEAM_MAIL_FROM?: string;
+  GOOGLE_CLIENT_ID?: string;
   GOOGLE_ANALYTICS_ID?: string;
   GOOGLE_SITE_VERIFICATION?: string;
 }
 
-function requireOwner(request: Request, env: Env) {
-  // Sites supplies both headers after sign-in. Never trust a client profile or a query string.
-  const id = request.headers.get('oai-authenticated-user-id');
-  const email = request.headers.get('oai-authenticated-user-email')?.toLowerCase();
-  if (!id || !email) throw new HttpError(401, 'unauthorized', 'Войдите через ChatGPT');
-  if (email !== env.ADMIN_EMAIL?.trim().toLowerCase()) {
-    throw new HttpError(403, 'forbidden', 'Доступ только для владельца сайта');
-  }
-  return { id, email, displayName: 'Администратор', role: 'admin', isActive: true };
-}
-
 const notFound = () => new HttpError(404, 'not_found', 'Страница не найдена');
 
-async function route(request: Request, env: Env): Promise<Response> {
+async function route(request: Request, env: Env, log: { description?: string }): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
@@ -56,12 +50,6 @@ async function route(request: Request, env: Env): Promise<Response> {
   const admin = path.startsWith('/api/admin/');
   if (method === 'POST' && path === '/api/measure') return recordMeasurement(request, env);
   if (admin) {
-    const owner = requireOwner(request, env);
-    if (!read && request.headers.get('origin') !== url.origin) {
-      throw new HttpError(403, 'origin', 'Запрос с другого сайта запрещён');
-    }
-    if (method === 'GET' && path === '/api/admin/auth/me')
-      return json({ ...owner, galleryTitle: (await readGallery(env)).options.title });
     if (method === 'GET' && path === '/api/admin/analytics')
       return json(await analyticsReport(env.DB, url));
     if (method === 'POST' && path === '/api/admin/media') return upload(request, env.BUCKET);
@@ -92,7 +80,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       promotionMenu(env.DB),
     ]);
     const active = gallery.options.enabled && gallery.items.some((i) => !i.archived);
-    const analyticsExcluded = excludeMeasurement(request, env);
+    const analyticsExcluded = await excludeMeasurement(request, env);
     const googleId = env.GOOGLE_ANALYTICS_ID?.trim();
     return json({
       ...(settingsRoute(settings.data, url, method, body) as object),
@@ -206,6 +194,24 @@ async function route(request: Request, env: Env): Promise<Response> {
             );
           }
         }
+        if (
+          !read &&
+          method === 'PATCH' &&
+          body &&
+          typeof body === 'object' &&
+          'priceFrom' in body &&
+          typeof body.priceFrom === 'number'
+        ) {
+          const id = path.slice('/api/admin/services/'.length);
+          const service = categories
+            .flatMap((category) => category.services)
+            .find((item) => item.id === id);
+          if (service && service.priceFrom !== body.priceFrom) {
+            const previous = service.priceFrom == null ? 'Без цены' : service.priceFrom + ' ₽';
+            log.description =
+              'Цена услуги «' + service.name + '» · ' + previous + ' → ' + body.priceFrom + ' ₽';
+          }
+        }
         const result = servicesRoute(categories, url, method, body, enabled);
         return admin ? { ...result, revision: read ? revision : revision + 1 } : result;
       }),
@@ -216,7 +222,38 @@ async function route(request: Request, env: Env): Promise<Response> {
 
 export async function handleApi(request: Request, env: Env) {
   try {
-    return await route(request, env);
+    const { origin, pathname: path } = new URL(request.url);
+    const write = request.method !== 'GET' && request.method !== 'HEAD';
+    const admin = path.startsWith('/api/admin/');
+    const login = path.startsWith('/api/team/');
+    const account = admin ? await authorize(request, env, path) : null;
+    if ((admin || login) && write && request.headers.get('origin') !== origin) {
+      throw new HttpError(403, 'origin', 'Запрос с другого сайта запрещён');
+    }
+    if (login) return await teamLoginRoute(request, env, path);
+    if (!account) return await route(request, env, {});
+    const { user, provider } = account;
+    if (path === '/api/admin/auth/me') {
+      const { authEpoch: _, ...profile } = user;
+      return json({
+        ...profile,
+        provider,
+        galleryTitle: user.role === 'analyst' ? undefined : (await readGallery(env)).options.title,
+      });
+    }
+    if (path === '/api/admin/team' || path.startsWith('/api/admin/team/'))
+      return await teamRoute(request, env, user);
+    const log: { description?: string } = {};
+    const response = await route(request, env, log);
+    if (write && response.ok) {
+      // A failed auxiliary log write cannot undo an already committed catalogue change.
+      try {
+        await audit(env, user.email, log.description ?? activity(path, request.method));
+      } catch {
+        console.error('Team activity log unavailable');
+      }
+    }
+    return response;
   } catch (err) {
     if (err instanceof HttpError) {
       return json({ error: { code: err.code, message: err.message } }, err.status);
