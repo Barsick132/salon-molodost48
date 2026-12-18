@@ -11,6 +11,10 @@
  * Использует /api/admin/services/* (auth required).
  */
 import { ref, onMounted, computed, nextTick } from 'vue';
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from '@lucide/vue';
+import ContentIconField from '@/components/admin/ContentIconField.vue';
+import ContentIcon from '@/components/ui/ContentIcon.vue';
+import SwitchTrack from '@/components/ui/SwitchTrack.vue';
 import { useTimeout } from '@vueuse/core';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
@@ -520,7 +524,7 @@ const filteredServices = computed(() =>
             <select v-model="filterCategoryId">
               <option value="">Все</option>
               <option v-for="c in categories" :key="c.id" :value="c.id">
-                {{ c.icon }} {{ c.name }}{{ c.isActive ? '' : ' (скрыта)' }}
+                {{ c.name }}{{ c.isActive ? '' : ' (скрыта)' }}
               </option>
             </select>
           </label>
@@ -530,7 +534,7 @@ const filteredServices = computed(() =>
           </label>
         </div>
         <button v-if="categories.length" class="btn btn--primary" @click="openCreate">
-          + Добавить услугу
+          <Plus :size="18" aria-hidden="true" /> Добавить услугу
         </button>
       </div>
 
@@ -564,18 +568,20 @@ const filteredServices = computed(() =>
                     orderDisabled || filteredServices[idx - 1]?.categoryId !== svc.categoryId
                   "
                   @click="moveService(svc, -1)"
+                  :aria-label="'Переместить выше «' + svc.name + '»'"
                   title="Выше"
                 >
-                  ↑
+                  <ArrowUp :size="18" aria-hidden="true" />
                 </button>
                 <button
                   :disabled="
                     orderDisabled || filteredServices[idx + 1]?.categoryId !== svc.categoryId
                   "
                   @click="moveService(svc, 1)"
+                  :aria-label="'Переместить ниже «' + svc.name + '»'"
                   title="Ниже"
                 >
-                  ↓
+                  <ArrowDown :size="18" aria-hidden="true" />
                 </button>
               </div>
             </td>
@@ -591,22 +597,33 @@ const filteredServices = computed(() =>
             <td class="col-price">{{ formatPrice(svc) }}</td>
             <td class="col-status">
               <button
-                :class="[
-                  'status-toggle',
-                  svc.isActive ? 'status-toggle--on' : 'status-toggle--off',
-                ]"
+                class="status-toggle"
+                role="switch"
+                :aria-label="'Активность услуги «' + svc.name + '»'"
                 :disabled="orderDisabled"
-                :aria-pressed="svc.isActive"
+                :aria-checked="svc.isActive"
                 @click="toggleActive(svc, 'service')"
                 :title="svc.isActive ? 'Деактивировать' : 'Активировать'"
               >
-                {{ svc.isActive ? '●' : '○' }}
+                <SwitchTrack :checked="svc.isActive" />
               </button>
             </td>
             <td class="col-actions">
-              <button class="icon-btn" @click="openEdit(svc)" title="Редактировать">✎</button>
-              <button class="icon-btn icon-btn--danger" @click="deleteService(svc)" title="Удалить">
-                ✕
+              <button
+                class="icon-btn"
+                @click="openEdit(svc)"
+                :aria-label="'Редактировать «' + svc.name + '»'"
+                title="Редактировать"
+              >
+                <Pencil :size="18" aria-hidden="true" />
+              </button>
+              <button
+                class="icon-btn icon-btn--danger"
+                @click="deleteService(svc)"
+                :aria-label="'Удалить «' + svc.name + '»'"
+                title="Удалить"
+              >
+                <Trash2 :size="18" aria-hidden="true" />
               </button>
             </td>
           </tr>
@@ -618,7 +635,9 @@ const filteredServices = computed(() =>
     <section v-if="!loading && tab === 'categories'" class="categories-tab">
       <div class="toolbar">
         <p>На сайте видны активные категории хотя бы с одной активной услугой.</p>
-        <button class="btn btn--primary" @click="openCategory()">+ Добавить категорию</button>
+        <button class="btn btn--primary" @click="openCategory()">
+          <Plus :size="18" aria-hidden="true" /> Добавить категорию
+        </button>
       </div>
       <div class="cat-list">
         <article
@@ -629,7 +648,8 @@ const filteredServices = computed(() =>
         >
           <div class="cat-card__icon">
             <img v-if="cat.imageUrl" :src="cat.imageUrl" alt="" />
-            <span v-else>{{ cat.icon || cat.name[0] }}</span>
+            <ContentIcon v-else-if="cat.icon" :name="cat.icon" />
+            <span v-else aria-hidden="true">{{ cat.name[0] }}</span>
           </div>
           <div class="cat-card__main">
             <div class="cat-card__title">
@@ -646,30 +666,46 @@ const filteredServices = computed(() =>
               class="icon-btn"
               :disabled="orderDisabled || idx === 0"
               @click="moveCategory(cat, -1)"
+              :aria-label="'Переместить выше «' + cat.name + '»'"
               title="Выше"
             >
-              ↑
+              <ArrowUp :size="18" aria-hidden="true" />
             </button>
             <button
               class="icon-btn"
               :disabled="orderDisabled || idx === categories.length - 1"
               @click="moveCategory(cat, 1)"
+              :aria-label="'Переместить ниже «' + cat.name + '»'"
               title="Ниже"
             >
-              ↓
+              <ArrowDown :size="18" aria-hidden="true" />
             </button>
             <button
-              :class="['status-toggle', cat.isActive ? 'status-toggle--on' : 'status-toggle--off']"
+              class="status-toggle"
+              role="switch"
+              :aria-label="'Активность категории «' + cat.name + '»'"
               :disabled="orderDisabled"
-              :aria-pressed="cat.isActive"
+              :aria-checked="cat.isActive"
               @click="toggleActive(cat, 'category')"
               :title="cat.isActive ? 'Деактивировать' : 'Активировать'"
             >
-              {{ cat.isActive ? '●' : '○' }}
+              <SwitchTrack :checked="cat.isActive" />
             </button>
-            <button class="icon-btn" @click="openCategory(cat)" title="Редактировать">✎</button>
-            <button class="icon-btn icon-btn--danger" @click="deleteCategory(cat)" title="Удалить">
-              ✕
+            <button
+              class="icon-btn"
+              @click="openCategory(cat)"
+              :aria-label="'Редактировать «' + cat.name + '»'"
+              title="Редактировать"
+            >
+              <Pencil :size="18" aria-hidden="true" />
+            </button>
+            <button
+              class="icon-btn icon-btn--danger"
+              @click="deleteCategory(cat)"
+              :aria-label="'Удалить «' + cat.name + '»'"
+              title="Удалить"
+            >
+              <Trash2 :size="18" aria-hidden="true" />
             </button>
           </div>
         </article>
@@ -702,10 +738,7 @@ const filteredServices = computed(() =>
           />
           <small>Строчные латинские буквы, цифры и дефис.</small>
         </label>
-        <label class="field">
-          <span>Значок</span>
-          <input v-model.trim="categoryForm.icon" maxlength="40" />
-        </label>
+        <ContentIconField v-model="categoryForm.icon" :maxlength="40" />
         <label class="field">
           <span>Описание</span>
           <textarea v-model.trim="categoryForm.description" rows="2" maxlength="400" />
@@ -756,7 +789,7 @@ const filteredServices = computed(() =>
             @click="closeEdit"
             aria-label="Закрыть"
           >
-            ✕
+            <X :size="18" aria-hidden="true" />
           </button>
         </header>
 
@@ -770,7 +803,7 @@ const filteredServices = computed(() =>
             <span>Категория *</span>
             <select v-model="editingService.categoryId" required>
               <option v-for="c in categories" :key="c.id" :value="c.id">
-                {{ c.icon }} {{ c.name }}{{ c.isActive ? '' : ' (скрыта)' }}
+                {{ c.name }}{{ c.isActive ? '' : ' (скрыта)' }}
               </option>
             </select>
           </label>
@@ -915,6 +948,7 @@ const filteredServices = computed(() =>
   color: var(--color-text-primary);
 }
 .btn--primary {
+  gap: 0.45rem;
   background: var(--color-accent);
   border-color: var(--color-accent);
   color: var(--on-accent);
@@ -948,16 +982,17 @@ const filteredServices = computed(() =>
   background: var(--color-surface-2);
 }
 .data-row td {
-  padding: 0.875rem 1rem;
+  padding: 0.65rem 1rem;
   border-bottom: 1px solid var(--color-border);
   font-size: 0.9rem;
-  vertical-align: top;
+  vertical-align: middle;
 }
 .data-row:last-child td {
   border-bottom: none;
 }
-.data-row--inactive td {
-  opacity: 0.5;
+.data-row--inactive .col-name,
+.data-row--inactive .col-price {
+  color: var(--color-text-muted);
 }
 
 .col-order {
@@ -974,12 +1009,14 @@ const filteredServices = computed(() =>
   font-weight: 600;
   white-space: nowrap;
 }
-.col-status {
-  width: 40px;
+.data-table .col-status {
+  width: 76px;
+  text-align: center;
 }
 .col-actions {
-  width: 90px;
+  white-space: nowrap;
   text-align: right;
+  width: 108px;
 }
 
 .order-controls {
@@ -988,21 +1025,16 @@ const filteredServices = computed(() =>
   gap: 0.2rem;
 }
 .order-controls button {
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
   color: var(--color-text-secondary);
-  font-size: 0.75rem;
-  padding: 0;
+  border-radius: var(--radius-sm);
+}
+.order-controls button:hover:enabled {
   background: var(--color-surface-2);
-}
-.order-controls button:hover:not(:disabled) {
-  border-color: var(--color-accent);
   color: var(--color-accent);
-}
-.order-controls button:disabled {
-  opacity: 0.3;
 }
 
 .svc-name {
@@ -1034,25 +1066,24 @@ const filteredServices = computed(() =>
 }
 
 .status-toggle {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  font-size: 1rem;
-  line-height: 1;
-  border: 1px solid var(--color-border);
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 52px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+}
+.status-toggle:hover:enabled {
   background: var(--color-surface-2);
 }
-.status-toggle--on {
-  color: var(--color-success);
-  border-color: var(--color-success);
+.status-toggle:disabled {
+  cursor: wait;
 }
-.status-toggle--off {
-  color: var(--color-text-muted);
-}
-
 .icon-btn {
-  width: 30px;
-  height: 30px;
+  display: inline-grid;
+  vertical-align: middle;
+  width: 38px;
+  height: 44px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
@@ -1067,6 +1098,7 @@ const filteredServices = computed(() =>
   color: var(--color-danger);
   background: rgba(239, 68, 68, 0.1);
 }
+.order-controls button:disabled,
 .icon-btn:disabled {
   opacity: 0.3;
   cursor: not-allowed;
@@ -1080,6 +1112,7 @@ const filteredServices = computed(() =>
 
 /* ===== CATEGORIES TAB ===== */
 .cat-list {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -1095,8 +1128,8 @@ const filteredServices = computed(() =>
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
 }
-.cat-card--inactive {
-  opacity: 0.55;
+.cat-card--inactive .cat-card__title {
+  color: var(--color-text-muted);
 }
 .cat-card__icon {
   width: 36px;
@@ -1134,6 +1167,9 @@ const filteredServices = computed(() =>
   gap: 0.25rem;
 }
 
+.cat-card__actions .status-toggle {
+  margin-inline: 0.45rem;
+}
 .cat-card__icon img {
   width: 100%;
   height: 100%;
@@ -1281,14 +1317,20 @@ const filteredServices = computed(() =>
     width: 100%;
   }
 }
-@media (max-width: 1160px) {
+@container (max-width: 590px) {
   .cat-card {
     grid-template-columns: 40px minmax(0, 1fr);
   }
   .cat-card__actions {
     grid-column: 1 / -1;
     justify-content: space-between;
+    gap: 0;
   }
+  .cat-card__actions .status-toggle {
+    margin: 0;
+  }
+}
+@media (max-width: 1160px) {
   .data-table,
   .data-table tbody {
     display: block;
@@ -1315,6 +1357,11 @@ const filteredServices = computed(() =>
     padding: 0.3rem;
     min-width: 0;
   }
+  .data-row .col-order,
+  .data-row .col-actions,
+  .data-row .col-status {
+    padding-inline: 0;
+  }
   .col-order {
     grid-area: order;
   }
@@ -1332,8 +1379,9 @@ const filteredServices = computed(() =>
     text-align: right;
     white-space: normal;
   }
-  .col-status {
+  .data-row .col-status {
     grid-area: status;
+    width: auto;
   }
   .data-row .col-actions {
     grid-area: actions;
@@ -1343,8 +1391,7 @@ const filteredServices = computed(() =>
     flex-direction: row;
   }
   .order-controls button,
-  .icon-btn,
-  .status-toggle {
+  .icon-btn {
     width: 44px;
     height: 44px;
   }
@@ -1360,11 +1407,8 @@ const filteredServices = computed(() =>
   }
 }
 @media (max-width: 360px) {
-  .order-controls button,
-  .icon-btn,
-  .status-toggle {
-    width: 38px;
-    height: 44px;
+  .cat-card {
+    padding-inline: 0.65rem;
   }
 }
 </style>

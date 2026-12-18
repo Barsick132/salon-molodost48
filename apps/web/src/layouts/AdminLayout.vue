@@ -6,6 +6,7 @@
  * Drawer closes when the user navigates (route change) — we watch the
  * current path. Clicking a sidebar item also closes it immediately.
  */
+import { X } from '@lucide/vue';
 import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { RouterView, useRoute } from 'vue-router';
 import AdminSidebar from '@/components/admin/AdminSidebar.vue';
@@ -58,7 +59,9 @@ watch(
       <Transition name="drawer">
         <div v-if="drawerOpen" class="drawer-backdrop" @click.self="closeDrawer" @keydown.esc="closeDrawer">
           <div class="drawer">
-            <button class="drawer-close" @click="closeDrawer" aria-label="Закрыть">✕</button>
+            <button class="drawer-close" @click="closeDrawer" aria-label="Закрыть">
+              <X :size="20" aria-hidden="true" />
+            </button>
             <AdminSidebar @navigate="closeDrawer" />
           </div>
         </div>
@@ -132,13 +135,14 @@ watch(
   position: absolute;
   top: 0.7rem;
   right: 0.7rem;
-  width: 32px;
-  height: 32px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 0.95rem;
   z-index: 2;
 }
 .drawer-close:hover {

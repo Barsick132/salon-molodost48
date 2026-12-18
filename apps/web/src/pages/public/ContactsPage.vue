@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { MapPin } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { mapEmbedUrl, useSiteStore } from '@/stores/site';
 import { phoneToTel } from '@/utils/phone';
@@ -32,19 +33,7 @@ const routeUrl = computed(() => {
           <h2>Адрес</h2>
           <p class="address">{{ contact.address }}</p>
           <button class="site-action route-btn" @click="dialog?.showModal()">
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
-              <circle cx="12" cy="10" r="2.75" />
-            </svg>
+            <MapPin :size="18" aria-hidden="true" />
             Как проехать?
           </button>
         </section>

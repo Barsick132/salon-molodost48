@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { Monitor, Smartphone } from '@lucide/vue';
 import type { Gallery } from '@molodost/shared';
 import type { BlockBase } from '@/stores/blocks';
 import { chooseWorks } from '@/utils/gallery';
@@ -163,24 +164,7 @@ onBeforeUnmount(() => {
           :aria-pressed="device === key"
           @click="device = key"
         >
-          <svg
-            width="21"
-            height="21"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linejoin="round"
-            stroke-linecap="round"
-          >
-            <path
-              :d="
-                key === 'phone'
-                  ? 'M7 2h10q1 0 1 1v18q0 1-1 1H7q-1 0-1-1V3q0-1 1-1M11 19h2'
-                  : 'M2 4h20v13H2z M12 17v4m-4 0h8'
-              "
-            />
-          </svg>
+          <component :is="key === 'phone' ? Smartphone : Monitor" :size="20" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -242,7 +226,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   width: 44px;
-  height: 40px;
+  height: 44px;
   border-radius: 0.6rem;
   color: var(--color-text-secondary);
 }

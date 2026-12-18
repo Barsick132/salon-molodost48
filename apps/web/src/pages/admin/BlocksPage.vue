@@ -1,5 +1,17 @@
 <script setup lang="ts">
+import ContentIconField from '@/components/admin/ContentIconField.vue';
+import SwitchTrack from '@/components/ui/SwitchTrack.vue';
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  GripVertical,
+  Plus,
+  Trash2,
+  X,
+} from '@lucide/vue';
 import {
   GalleryBlock,
   HeroBlock,
@@ -129,16 +141,6 @@ async function uploadHeroImage(file: File) {
     heroImageUploading.value = false;
   }
 }
-
-const iconLabels = {
-  tag: 'Ценник',
-  shield: 'Защита',
-  clock: 'Часы',
-  coffee: 'Кофе',
-  star: 'Звезда',
-  scissors: 'Ножницы',
-  sparkles: 'Сияние',
-};
 
 const sortedBlocks = computed(() => [...store.blocks].sort((a, b) => a.order - b.order));
 
@@ -578,17 +580,7 @@ onMounted(async () => {
           :disabled="busy || !!store.error"
           @click="library?.showModal()"
         >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 18 18"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            aria-hidden="true"
-          >
-            <path d="M2 9h14M9 2v14" />
-          </svg>
+          <Plus :size="18" aria-hidden="true" />
           Добавить блок
         </button>
       </div>
@@ -645,15 +637,7 @@ onMounted(async () => {
                 "
                 @dragend="dragId = overId = ''"
               >
-                <svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor">
-                  <circle
-                    v-for="n in 6"
-                    :key="n"
-                    :cx="n % 2 ? 5 : 11"
-                    :cy="4 + Math.floor((n - 1) / 2) * 6"
-                    r="1.6"
-                  />
-                </svg>
+                <GripVertical :size="20" aria-hidden="true" />
               </span>
               <button
                 :disabled="busy || idx === 0"
@@ -661,7 +645,7 @@ onMounted(async () => {
                 title="Выше"
                 aria-label="Переместить выше"
               >
-                <svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" /></svg>
+                <ArrowUp :size="18" aria-hidden="true" />
               </button>
               <button
                 :disabled="busy || idx === sortedBlocks.length - 1"
@@ -669,7 +653,7 @@ onMounted(async () => {
                 title="Ниже"
                 aria-label="Переместить ниже"
               >
-                <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+                <ArrowDown :size="18" aria-hidden="true" />
               </button>
             </div>
             <button
@@ -706,7 +690,9 @@ onMounted(async () => {
               @click="toggleEnabled(b)"
               :title="enabled(b) ? 'Скрыть блок' : 'Показать блок'"
             >
-              <span></span>{{ enabled(b) ? (reason(b) ? 'Автопоказ' : 'На сайте') : 'Скрыт' }}
+              <SwitchTrack :checked="enabled(b)" />{{
+                enabled(b) ? (reason(b) ? 'Автопоказ' : 'На сайте') : 'Скрыт'
+              }}
             </button>
             <div class="block-row__actions">
               <RouterLink v-if="b.type === 'catalogue'" class="link-btn" to="/admin/services"
@@ -732,23 +718,14 @@ onMounted(async () => {
                 @click="deleteBlock(b)"
                 title="Удалить блок"
               >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  fill="none"
-                  stroke-linecap="round"
-                  stroke-width="1.7"
-                >
-                  <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
-                </svg>
+                <Trash2 :size="18" aria-hidden="true" />
               </button>
             </div>
           </li>
         </ul>
         <div class="bottom">
           <button class="btn" :disabled="busy" @click="library?.showModal()">
+            <Plus :size="18" aria-hidden="true" />
             Добавить в конец
           </button>
           <button class="reset" :disabled="busy" @click="resetDefaults">
@@ -789,7 +766,9 @@ onMounted(async () => {
       >
         <header class="drawer__head">
           <h2 id="library-title">Добавить блок</h2>
-          <button class="icon-btn" @click="library?.close()" aria-label="Закрыть">×</button>
+          <button class="icon-btn" @click="library?.close()" aria-label="Закрыть">
+            <X :size="20" aria-hidden="true" />
+          </button>
         </header>
         <div class="choices">
           <button
@@ -832,7 +811,7 @@ onMounted(async () => {
                 @click="closeEdit"
                 aria-label="Закрыть"
               >
-                ×
+                <X :size="20" aria-hidden="true" />
               </button>
             </header>
             <fieldset
@@ -885,7 +864,7 @@ onMounted(async () => {
                       :disabled="!i"
                       @click="faq.items.splice(i - 1, 0, ...faq.items.splice(i, 1))"
                     >
-                      Выше
+                      <ArrowUp :size="16" aria-hidden="true" /> Выше
                     </button>
                     <button
                       type="button"
@@ -893,7 +872,7 @@ onMounted(async () => {
                       :disabled="i === faq.items.length - 1"
                       @click="faq.items.splice(i + 1, 0, ...faq.items.splice(i, 1))"
                     >
-                      Ниже
+                      <ArrowDown :size="16" aria-hidden="true" /> Ниже
                     </button>
                     <button
                       type="button"
@@ -901,7 +880,7 @@ onMounted(async () => {
                       :disabled="faq.items.length === 1"
                       @click="faq.items.splice(i, 1)"
                     >
-                      Удалить вопрос
+                      <Trash2 :size="16" aria-hidden="true" /> Удалить вопрос
                     </button>
                   </div>
                 </div>
@@ -911,7 +890,7 @@ onMounted(async () => {
                   :disabled="faq.items.length >= 12"
                   @click="faq.items.push({ question: '', answer: '' })"
                 >
-                  Добавить вопрос
+                  <Plus :size="18" aria-hidden="true" /> Добавить вопрос
                 </button>
               </template>
               <!-- HERO -->
@@ -939,7 +918,7 @@ onMounted(async () => {
                       :aria-pressed="photoIndex === heroPhotos.length"
                       @click="photoIndex = heroPhotos.length"
                     >
-                      Добавить фото
+                      <Plus :size="18" aria-hidden="true" /> Добавить фото
                     </button>
                   </div>
                   <ImageUploader
@@ -959,7 +938,7 @@ onMounted(async () => {
                         title="Переместить фото влево"
                         @click="movePhoto(-1)"
                       >
-                        ←
+                        <ArrowLeft :size="18" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -969,7 +948,7 @@ onMounted(async () => {
                         title="Переместить фото вправо"
                         @click="movePhoto(1)"
                       >
-                        →
+                        <ArrowRight :size="18" aria-hidden="true" />
                       </button>
                     </template>
                   </ImageUploader>
@@ -1093,7 +1072,7 @@ onMounted(async () => {
                       aria-label="Удалить показатель"
                       @click="removeStatRow(i)"
                     >
-                      ✕
+                      <Trash2 :size="18" aria-hidden="true" />
                     </button>
                   </div>
                   <button
@@ -1102,7 +1081,7 @@ onMounted(async () => {
                     :disabled="statsForm.length >= 8"
                     @click="addStatRow"
                   >
-                    Добавить показатель
+                    <Plus :size="18" aria-hidden="true" /> Добавить показатель
                   </button>
                 </div>
               </template>
@@ -1136,24 +1115,9 @@ onMounted(async () => {
                     />
                   </Field>
                 </div>
-                <p class="field__hint">
-                  Выберите значок из списка, введите свой символ или оставьте поле пустым.
-                </p>
-                <datalist id="advantage-icons">
-                  <option v-for="(label, key) in iconLabels" :key="key" :value="key">
-                    {{ label }}
-                  </option>
-                </datalist>
                 <div class="repeater">
                   <div v-for="(a, i) in advForm" :key="i" class="repeater__row repeater__row--3">
-                    <Field label="Значок"
-                      ><input
-                        v-model.trim="a.icon"
-                        maxlength="20"
-                        class="field__input"
-                        list="advantage-icons"
-                        placeholder="Выберите"
-                    /></Field>
+                    <ContentIconField v-model="a.icon" :maxlength="20" />
                     <Field label="Название преимущества"
                       ><input
                         v-model.trim="a.title"
@@ -1178,7 +1142,7 @@ onMounted(async () => {
                       aria-label="Удалить преимущество"
                       @click="removeAdvRow(i)"
                     >
-                      ✕
+                      <Trash2 :size="18" aria-hidden="true" />
                     </button>
                   </div>
                   <button
@@ -1187,7 +1151,7 @@ onMounted(async () => {
                     :disabled="advForm.length >= 8"
                     @click="addAdvRow"
                   >
-                    Добавить преимущество
+                    <Plus :size="18" aria-hidden="true" /> Добавить преимущество
                   </button>
                 </div>
               </template>
@@ -1386,13 +1350,6 @@ onMounted(async () => {
 .grip:hover {
   background: var(--color-surface-3);
 }
-.block-row__order button svg {
-  width: 21px;
-  height: 21px;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-}
 .grip {
   cursor: grab;
   padding: 0.15rem 0.5rem;
@@ -1444,31 +1401,6 @@ button:disabled {
   font-weight: 600;
   color: var(--color-text-secondary);
 }
-.status-toggle span {
-  position: relative;
-  width: 42px;
-  height: 24px;
-  border-radius: 1rem;
-  background: var(--color-border-strong);
-  transition: background 0.2s;
-}
-.status-toggle span:after {
-  content: '';
-  position: absolute;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--on-accent);
-  left: 3px;
-  top: 3px;
-  transition: transform 0.2s;
-}
-.status-toggle[aria-pressed='true'] span {
-  background: var(--accent);
-}
-.status-toggle[aria-pressed='true'] span:after {
-  transform: translateX(18px);
-}
 .block-row__actions {
   grid-column: 2/-1;
   gap: 0.2rem 0.95rem;
@@ -1493,6 +1425,7 @@ button:disabled {
   color: var(--color-warning);
 }
 .link-btn {
+  gap: 0.35rem;
   border: none;
   padding: 0;
   background: none;
@@ -1612,9 +1545,8 @@ dialog {
   margin-right: auto;
 }
 .drawer__head .icon-btn {
-  font-size: 1.7rem;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   flex: none;
 }
 .drawer__foot {
@@ -1811,6 +1743,9 @@ dialog {
   object-fit: cover;
 }
 .gallery__strip .gallery__add {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
   width: auto;
   padding: 0.5rem;
   border-style: dashed;
@@ -1884,6 +1819,8 @@ dialog {
 }
 .repeater__row button {
   justify-self: end;
+  width: 44px;
+  height: 44px;
 }
 @media (max-width: 600px) {
   .row {

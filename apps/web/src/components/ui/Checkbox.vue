@@ -11,6 +11,7 @@
  *   <Checkbox v-model="agreed" label="Принимаю условия" />
  *   <Checkbox v-model="agreed">Принимаю условия</Checkbox>
  */
+import { Check } from '@lucide/vue';
 import { computed } from 'vue';
 
 interface Props {
@@ -51,18 +52,7 @@ function onChange(e: Event) {
       @change="onChange"
     />
     <span class="check__control" aria-hidden="true">
-      <!-- Inline SVG so we don't depend on an icon font and the check
-           renders crisp at any DPI. -->
-      <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
-        <path
-          d="M3 8.5L6.5 12L13 4.5"
-          stroke="currentColor"
-          stroke-width="2.2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          fill="none"
-        />
-      </svg>
+      <Check v-if="isChecked" :size="16" aria-hidden="true" />
     </span>
     <span class="check__label">
       <slot>{{ label }}</slot>

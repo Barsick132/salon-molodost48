@@ -3,7 +3,8 @@ import { computed, onMounted, ref, watch, onBeforeUnmount, type ObjectDirective 
 import { useSiteStore } from '@/stores/site';
 import { useBlocksStore, type BlockBase } from '@/stores/blocks';
 import { api } from '@/api/client';
-import { renderAdvantageIcon, isKnownAdvantageIcon } from '@/utils/advantage-icons';
+import ContentIcon from '@/components/ui/ContentIcon.vue';
+import { Minus, Plus } from '@lucide/vue';
 import { countServices, type ServiceCategorySummary } from '@/types/services';
 import CoverStory from '@/components/public/CoverStory.vue';
 import BookingLink from '@/components/public/BookingLink.vue';
@@ -180,7 +181,9 @@ watch(
                 <img :src="s.imageUrl" loading="lazy" alt="" />
               </div>
               <h3 class="service-row__name">
-                <span v-if="s.icon">{{ s.icon }} </span>{{ s.name }}
+                <ContentIcon v-if="s.icon" :name="s.icon" class="category-icon" size="1em" />{{
+                  s.name
+                }}
               </h3>
               <div class="service-row__meta">
                 <span>{{ s.count }}</span
@@ -214,7 +217,13 @@ watch(
         <h2>{{ b.payload.title }}</h2>
         <div>
           <details v-for="(item, i) in b.payload.items" :key="i">
-            <summary>{{ item.question }}<span aria-hidden="true"></span></summary>
+            <summary>
+              {{ item.question }}<Plus class="expand" :size="24" aria-hidden="true" /><Minus
+                class="collapse"
+                :size="24"
+                aria-hidden="true"
+              />
+            </summary>
             <p>{{ item.answer }}</p>
           </details>
         </div>
@@ -232,13 +241,9 @@ watch(
         <p v-if="b.payload.description" class="description">{{ b.payload.description }}</p>
         <div class="feature-list">
           <article v-for="(item, i) in b.payload.items" :key="i" :style="{ '--step': i % 4 }">
-            <div
-              v-if="isKnownAdvantageIcon(item.icon)"
-              class="feature-icon"
-              aria-hidden="true"
-              v-html="renderAdvantageIcon(item.icon, 30)"
-            />
-            <div v-else-if="item.icon" class="feature-icon">{{ item.icon }}</div>
+            <div v-if="item.icon" class="feature-icon">
+              <ContentIcon :name="item.icon" :size="30" />
+            </div>
             <h3>{{ item.title }}</h3>
             <p>{{ item.description }}</p>
           </article>
@@ -405,25 +410,12 @@ h2,
 .questions summary::-webkit-details-marker {
   display: none;
 }
-.questions summary span {
-  position: relative;
-  width: 1.5rem;
-  height: 1.5rem;
-  flex: none;
+.questions details[open] .expand,
+.questions details:not([open]) .collapse {
+  display: none;
 }
-.questions summary span::after,
-.questions summary span::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 100%;
-  height: 2px;
-  background: currentColor;
-  transition: transform 0.25s;
-}
-.questions details:not([open]) summary span::after {
-  transform: rotate(90deg);
+.category-icon {
+  margin-inline-end: 0.3em;
 }
 .questions details p {
   padding: 0 2rem 1.6rem 0;

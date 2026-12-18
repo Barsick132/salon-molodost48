@@ -1,10 +1,5 @@
 <script setup lang="ts">
-/**
- * IconBtn — 28×28 ghost square with a unicode glyph or inline SVG.
- *
- * Used for inline actions (edit ✎, delete ✕, move ↑↓, close ✕).
- * Pass any glyph or SVG in the default slot.
- */
+/** Icon-only action. Supply an accessible label and a decorative icon in the slot. */
 interface Props {
   danger?: boolean
   disabled?: boolean

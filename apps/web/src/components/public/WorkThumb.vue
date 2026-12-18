@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Play } from '@lucide/vue';
 import type { Work } from '@molodost/shared';
 import { isVideo, workUrl } from '@/utils/gallery';
 import { ref, watch } from 'vue';
@@ -32,9 +33,7 @@ watch(
       @error="failed = true"
     />
     <span class="play" v-if="isVideo(item)" aria-hidden="true">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M7 4.5v15l13-7.5Z" />
-      </svg>
+      <Play :size="20" fill="currentColor" aria-hidden="true" />
     </span>
   </span>
 </template>

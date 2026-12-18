@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ContentIcon from '@/components/ui/ContentIcon.vue';
+import { ChevronDown, Phone, Search, Star, X } from '@lucide/vue';
 import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { Service, ServiceCategory } from '@molodost/shared';
@@ -141,19 +143,7 @@ watch(
           </p>
         </div>
         <div v-if="categories.length" class="search-wrap">
-          <svg
-            class="search-icon"
-            width="21"
-            height="21"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            aria-hidden="true"
-          >
-            <circle cx="10" cy="10" r="7" />
-            <path d="M15 15l6 6" stroke-linecap="round" />
-          </svg>
+          <Search class="search-icon" :size="20" aria-hidden="true" />
           <input
             v-model="query"
             type="search"
@@ -162,16 +152,7 @@ watch(
             class="search-input"
           />
           <button v-if="query" class="search-clear" aria-label="Очистить" @click="query = ''">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              stroke="currentColor"
-              stroke-width="1.5"
-              aria-hidden="true"
-            >
-              <path d="m2 2 12 12m0-12L2 14" />
-            </svg>
+            <X :size="18" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -197,7 +178,7 @@ watch(
               :aria-current="activeSlug === cat.slug ? 'location' : undefined"
               @click="setActive(cat.slug)"
             >
-              <span v-if="cat.icon" aria-hidden="true">{{ cat.icon }}</span>
+              <ContentIcon v-if="cat.icon" :name="cat.icon" :size="18" />
               <span class="tab__name">{{ cat.name }}</span>
               <span class="tab__count">{{ cat.services.length }}</span>
             </button>
@@ -215,17 +196,7 @@ watch(
                 {{ cat.name }} ({{ cat.services.length }})
               </option>
             </select>
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 18 18"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              aria-hidden="true"
-            >
-              <path d="m3 6 6 6 6-6" />
-            </svg>
+            <ChevronDown :size="18" aria-hidden="true" />
           </div>
         </div>
       </nav>
@@ -240,7 +211,9 @@ watch(
           <div class="category-art" :class="{ 'category-art--photo': cat.imageUrl }">
             <img v-if="cat.imageUrl" :src="cat.imageUrl" alt="" loading="lazy" />
             <h2 class="category-title">
-              <span v-if="cat.icon" aria-hidden="true">{{ cat.icon }} </span>{{ cat.name }}
+              <ContentIcon v-if="cat.icon" :name="cat.icon" size="0.92em" class="category-icon" />{{
+                cat.name
+              }}
             </h2>
           </div>
           <p v-if="cat.description" class="category-desc">{{ cat.description }}</p>
@@ -250,7 +223,9 @@ watch(
             <div class="service-row__main">
               <div>
                 <span class="service-row__name">{{ svc.name }}</span>
-                <span v-if="svc.isPopular" class="popular">Популярное</span>
+                <span v-if="svc.isPopular" class="popular">
+                  <Star :size="16" aria-hidden="true" /> Популярное
+                </span>
                 <p v-if="svc.description" class="service-row__description">{{ svc.description }}</p>
               </div>
               <span class="service-row__time">{{ formatDuration(svc) }}</span>
@@ -265,20 +240,7 @@ watch(
         <h2>Запись на услуги</h2>
         <div class="cta-bottom__buttons">
           <a v-if="servicesBookingTel" :href="servicesBookingTel" class="bottom-link">
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path
-                d="M4 3h4l2 5-3 2c1.5 3 4 5.5 7 7l2-3 5 2v4c0 1-1 2-2 2C10 21 3 14 2 5a2 2 0 0 1 2-2Z"
-              />
-            </svg>
+            <Phone :size="18" aria-hidden="true" />
             {{ servicesBookingDisplay }}
           </a>
           <BookingLink v-if="onlineBooking" class="bottom-link--accent" />
@@ -326,8 +288,7 @@ watch(
   font-weight: 650;
   font-size: 0.9375rem;
 }
-.hero-lead::before,
-.popular::before {
+.hero-lead::before {
   content: '';
   display: inline-block;
   width: 0.55rem;
@@ -466,6 +427,9 @@ watch(
   align-self: start;
   container-type: inline-size;
 }
+.category-icon {
+  margin-inline-end: 0.24em;
+}
 .category-title {
   font-size: clamp(1.65rem, 9.7cqi, 3rem);
   hyphens: auto;
@@ -554,10 +518,6 @@ watch(
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--color-link);
-}
-.popular::before {
-  width: 0.4rem;
-  height: 0.4rem;
 }
 .cta-bottom {
   background: var(--color-surface-1);

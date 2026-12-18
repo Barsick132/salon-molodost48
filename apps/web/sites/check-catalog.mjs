@@ -99,8 +99,10 @@ export async function checkCatalog(page) {
   await expect(rows).toHaveCount(66);
   await checkServicesModule(page);
   await button('Категории').click();
-  await button('+ Добавить категорию').click();
+  await button('Добавить категорию').click();
   await form.getByLabel('Название').fill('Тестовый раздел');
+  await form.getByRole('combobox', { name: 'Значок', exact: true }).selectOption('scissors');
+  await expect(form.locator('.lucide-scissors')).toBeVisible();
   await form.getByLabel('Адрес категории').fill('salon-test');
   await save();
   await category.getByTitle('Редактировать').click();
@@ -116,15 +118,21 @@ export async function checkCatalog(page) {
   await save();
   await category.getByTitle('Выше').click();
   await expect(categories.nth(3)).toContainText('Тестовый раздел');
-  await category.getByTitle('Деактивировать').click();
+  const categorySwitch = category.getByRole('switch', {
+    name: 'Активность категории «Тестовый раздел»',
+  });
+  await expect(categorySwitch).toBeChecked();
+  await categorySwitch.press('Space');
+  await expect(categorySwitch).not.toBeChecked();
   await expect(category).toContainText('скрыта');
   await category.getByTitle('Активировать', { exact: true }).click();
   await expect(category).not.toContainText('скрыта');
+  await expect(categorySwitch).toBeChecked();
 
   await button('Услуги').click();
   await page.locator('.filter select').selectOption({ label: 'Тестовый раздел' });
   for (const name of ['Первая', 'Тестовая услуга']) {
-    await button('+ Добавить услугу').click();
+    await button('Добавить услугу').click();
     await form.getByLabel('Название').fill(name);
     await form.getByLabel('Цена от').fill('0');
     await save();
@@ -139,16 +147,23 @@ export async function checkCatalog(page) {
   await form.getByLabel('Длительность').fill('45');
   await form.getByLabel('Отметить как популярную').check();
   await save();
-  await service.getByTitle('Деактивировать').click();
+  const serviceSwitch = service.getByRole('switch', {
+    name: 'Активность услуги «Тестовая услуга»',
+  });
+  await expect(serviceSwitch).toBeChecked();
+  await serviceSwitch.click();
   await expect(service).toHaveCount(0);
   await page.getByLabel('Показывать неактивные').check();
-  await service.getByTitle('Активировать', { exact: true }).click();
+  await expect(serviceSwitch).not.toBeChecked();
+  await serviceSwitch.click();
+  await expect(serviceSwitch).toBeChecked();
   await expect(service.getByTitle('Деактивировать')).toBeVisible();
 
   await page.goto('/services#cat-salon-test');
   const published = page.locator('#cat-salon-test');
   await expect(published).toBeInViewport();
   await expect(published.getByRole('heading')).toBeInViewport();
+  await expect(published.locator('h2 .lucide-scissors')).toBeVisible();
   await expect(published).toContainText('Описание категории');
   await expect(published.locator('img')).toHaveAttribute('src', /^\/media\//);
   const first = published.locator('.service-row').first();

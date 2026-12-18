@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Moon, Sun } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import {
   DEFAULT_PALETTES,
@@ -58,16 +59,11 @@ function resetBoth() {
   <div class="editor">
     <div class="modes" role="group" aria-label="Палитра для редактирования">
       <button type="button" :aria-pressed="mode === 'light'" @click="mode = 'light'">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
-        </svg>
+        <Sun :size="18" aria-hidden="true" />
         Светлая
       </button>
       <button type="button" :aria-pressed="mode === 'dark'" @click="mode = 'dark'">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" />
-        </svg>
+        <Moon :size="18" aria-hidden="true" />
         Тёмная
       </button>
     </div>
@@ -163,12 +159,6 @@ function resetBoth() {
   min-height: 44px;
   border-radius: inherit;
   font-weight: 600;
-}
-.modes svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 1.7;
 }
 .modes button:hover {
   background: var(--color-surface-3);

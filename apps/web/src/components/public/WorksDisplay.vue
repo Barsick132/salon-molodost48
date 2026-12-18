@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronLeft, ChevronRight, X } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { GalleryBlock, Work } from '@molodost/shared';
 import type { ServiceCategorySummary } from '@/types/services';
@@ -121,10 +122,10 @@ function gesture(event: TouchEvent) {
         <span :style="{ width: (atEnd ? 1 : (first + 1) / items.length) * 100 + '%' }"></span>
       </div>
       <button type="button" :disabled="!first" @click="scroll(-1)" aria-label="Прокрутить назад">
-        <svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg>
+        <ChevronLeft :size="20" aria-hidden="true" />
       </button>
       <button type="button" :disabled="atEnd" @click="scroll(1)" aria-label="Прокрутить вперёд">
-        <svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+        <ChevronRight :size="20" aria-hidden="true" />
       </button>
     </div>
     <dialog
@@ -138,7 +139,7 @@ function gesture(event: TouchEvent) {
         <div class="controls">
           <span aria-live="polite">{{ index + 1 }} / {{ items.length }}</span>
           <button type="button" aria-label="Закрыть" autofocus @click="viewer?.close()">
-            <svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5" /></svg>
+            <X :size="20" aria-hidden="true" />
           </button>
         </div>
         <div
@@ -179,10 +180,10 @@ function gesture(event: TouchEvent) {
           </div>
           <div v-if="items.length > 1" class="step">
             <button type="button" aria-label="Предыдущая работа" @click="step(-1)">
-              <svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg>
+              <ChevronLeft :size="20" aria-hidden="true" />
             </button>
             <button type="button" aria-label="Следующая работа" @click="step(1)">
-              <svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+              <ChevronRight :size="20" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -353,15 +354,6 @@ dialog button {
 .rail button:enabled:hover {
   color: var(--color-bg);
   background: var(--color-text-primary);
-}
-svg {
-  width: 20px;
-  height: 20px;
-  stroke: currentColor;
-  stroke-width: 1.65;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 dialog {
   position: fixed;

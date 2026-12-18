@@ -258,7 +258,6 @@ describe('web/pages/public/HomePage \u2014 visibility logic (component)', () => 
     expect(adv.exists()).toBe(true);
     expect(adv.text()).toContain('Качество');
     expect(adv.text()).toContain('Скорость');
-    // The two <svg> icons rendered via v-html
     const svgs = adv.findAll('svg');
     expect(svgs.length).toBeGreaterThanOrEqual(2);
   });
