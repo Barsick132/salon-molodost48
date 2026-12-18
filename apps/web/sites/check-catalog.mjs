@@ -110,9 +110,12 @@ export async function checkCatalog(page) {
   await expect(rows).toHaveCount(66);
   await checkServicesModule(page);
   await page.setViewportSize({ width: 956, height: 870 });
-  const filter = await page.locator('.filter select').boundingBox();
-  const check = await page.locator('.filter--check input').boundingBox();
-  expect(Math.abs(filter.y + filter.height / 2 - check.y - check.height / 2)).toBeLessThan(1);
+  const difference = await page.locator('.filters').evaluate((filters) => {
+    const filter = filters.querySelector('select').getBoundingClientRect();
+    const check = filters.querySelector('input[type=checkbox]').getBoundingClientRect();
+    return Math.abs(filter.y + filter.height / 2 - check.y - check.height / 2);
+  });
+  expect(difference).toBeLessThan(1);
   const undo = button('Отменить перенос');
   await expect(rows.first().getByTitle('Выше')).toBeDisabled();
   await expect(rows.nth(29).getByTitle('Ниже')).toBeDisabled();
