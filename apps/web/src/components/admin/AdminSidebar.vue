@@ -6,6 +6,7 @@
  * Emits `navigate` so the parent layout can close the drawer after a click.
  */
 import { House, Images, Scissors, Settings } from '@lucide/vue';
+import FittedName from '@/components/public/FittedName.vue';
 import { useSiteStore } from '@/stores/site';
 import { RouterLink } from 'vue-router';
 
@@ -25,9 +26,8 @@ const items = [
 <template>
   <aside class="admin-sidebar">
     <div class="brand">
-      <img v-if="site.settings.logoUrl" :src="site.settings.logoUrl" alt="" />{{
-        site.settings.brand.name
-      }}
+      <img v-if="site.settings.logoUrl" :src="site.settings.logoUrl" alt="" />
+      <FittedName :text="site.settings.brand.name" compact class="brand__text site-wordmark" />
     </div>
     <nav>
       <RouterLink v-for="i in items" :key="i.to" :to="i.to" @click="$emit('navigate')">
@@ -64,6 +64,7 @@ const items = [
   min-height: 0;
 }
 .brand img {
+  flex: none;
   width: 2rem;
   height: 2rem;
   object-fit: contain;
@@ -71,9 +72,7 @@ const items = [
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
-  overflow-wrap: anywhere;
-  font: 600 1.75rem/1.1 var(--display);
+  gap: 0.5rem;
   padding: 0 var(--space-2);
 }
 @media (max-width: 900px) {

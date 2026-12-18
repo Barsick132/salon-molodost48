@@ -106,6 +106,28 @@ export async function checkSettings(page) {
   await contacts.getByLabel('Телефон 3', { exact: true }).fill('+7 900 999 00 99');
   await contacts.getByLabel('Для записи на услуги').nth(1).check();
   await contacts.getByText('По дням недели').click();
+  const monday = contacts.locator('.hours-week__row').first();
+  const weekday = monday.locator('.hours-week__day');
+  const box = monday.locator('.check__control');
+  const center = (element) =>
+    element.evaluate((el) => {
+      const { top, height } = el.getBoundingClientRect();
+      return top + height / 2;
+    });
+  for (const width of [320, 390, 956, 1280]) {
+    await page.setViewportSize({ width, height: 870 });
+    await expect(weekday).toBeVisible();
+    const middle = await center(weekday);
+    expect(Math.abs((await center(box)) - middle)).toBeLessThan(1);
+    if (width >= 956) {
+      for (const input of await monday.locator('input[type=time]').all()) {
+        expect(Math.abs((await center(input)) - middle)).toBeLessThan(1);
+      }
+    }
+    expect(await monday.evaluate((row) => row.scrollWidth - row.clientWidth)).toBeLessThanOrEqual(
+      1,
+    );
+  }
   await contacts.getByText('выходной', { exact: true }).last().click();
   await contacts.getByLabel('Открытие в рабочие дни').fill('09:30');
   await contacts.getByLabel('Закрытие в рабочие дни').fill('17:45');

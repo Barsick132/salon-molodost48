@@ -1,22 +1,19 @@
-/** Swap two visible neighbours, keeping every other ID in its original slot. */
+/** Move by one row or to a drop target, leaving filtered-out IDs in their original slots. */
 export function orderedIdsAfterMove<T extends { id: string }>(
   rows: readonly T[],
   id: string,
-  direction: -1 | 1,
+  destination: -1 | 1 | string,
   visible: (row: T) => boolean = () => true,
 ): string[] | null {
-  const from = rows.findIndex((row) => row.id === id && visible(row));
-  if (from < 0) return null;
+  const ids = rows.filter(visible).map((row) => row.id);
+  const from = ids.indexOf(id);
+  const to = typeof destination === 'string' ? ids.indexOf(destination) : from + destination;
+  if (from < 0 || to < 0 || to >= ids.length || from === to) return null;
 
-  for (let to = from + direction; to >= 0 && to < rows.length; to += direction) {
-    const neighbour = rows[to];
-    if (!neighbour || !visible(neighbour)) continue;
-    const ids = rows.map((row) => row.id);
-    ids[from] = neighbour.id;
-    ids[to] = id;
-    return ids;
-  }
-  return null;
+  ids.splice(from, 1);
+  ids.splice(to, 0, id);
+  let next = 0;
+  return rows.map((row) => (visible(row) ? ids[next++]! : row.id));
 }
 
 type ServiceRow = { id: string; categoryId: string; isActive: boolean };
@@ -24,13 +21,13 @@ type ServiceRow = { id: string; categoryId: string; isActive: boolean };
 export function serviceOrderAfterMove(
   services: readonly ServiceRow[],
   service: ServiceRow,
-  direction: -1 | 1,
+  destination: -1 | 1 | string,
   showInactive: boolean,
 ) {
   return orderedIdsAfterMove(
     services.filter((row) => row.categoryId === service.categoryId),
     service.id,
-    direction,
+    destination,
     (row) => showInactive || row.isActive,
   );
 }

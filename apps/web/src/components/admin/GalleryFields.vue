@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, X } from '@lucide/vue';
 import { MAX_SELECTION, type Gallery, type GalleryBlock } from '@molodost/shared';
 import { activeWorks, isVideo } from '@/utils/gallery';
 import WorkThumb from '@/components/public/WorkThumb.vue';
-import { Field } from '@/components/ui';
+import { Field, NativeSelect } from '@/components/ui';
 const props = defineProps<{ gallery: Gallery }>();
 const model = defineModel<GalleryBlock>({ required: true });
 const layoutOptions = {
@@ -97,11 +97,11 @@ function move(from: number, to: number) {
     <template v-if="model.source === 'latest'">
       <div class="split">
         <Field label="Материалы">
-          <select class="field__input" v-model="model.kind">
+          <NativeSelect v-model="model.kind">
             <option value="all">Фото и видео</option>
             <option value="photo">Только фото</option>
             <option value="video">Только видео</option>
-          </select>
+          </NativeSelect>
         </Field>
         <Field label="Количество"
           ><input

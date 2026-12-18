@@ -247,9 +247,6 @@ nav a.router-link-exact-active::after {
     width: 2.4rem;
     height: 2.4rem;
   }
-  .brand__text {
-    font-size: clamp(1.4rem, 6.75vw, 1.95rem);
-  }
 }
 @media (max-width: 359px) {
   .bar {

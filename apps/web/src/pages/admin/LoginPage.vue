@@ -210,10 +210,7 @@ async function submit() {
 }
 
 h1 {
-  font-family: var(--font-display);
   font-size: 1.85rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
   margin: 0 0 0.4rem;
 }
 .login-lead {
