@@ -2,7 +2,9 @@
 import { Check, Moon, Sun, SunMoon } from '@lucide/vue';
 import { nextTick, ref, watch } from 'vue';
 import { useTheme } from '@/utils/theme';
+import { useMeasure } from '@/composables/useMeasurement';
 
+const measure = useMeasure();
 defineProps<{ showLabel?: boolean }>();
 const emit = defineEmits<{ open: [] }>();
 const { preference, setPreference } = useTheme();
@@ -42,6 +44,7 @@ function close() {
 }
 
 function choose(mode: keyof typeof themes) {
+  measure('theme', 'header');
   setPreference(mode);
   close();
 }

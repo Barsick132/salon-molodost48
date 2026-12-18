@@ -4,6 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { checkVacancyStorage } from './check-vacancies.mjs';
 import { checkPromotionStorage } from './check-promotions.mjs';
+import { checkAnalyticsStorage } from './check-analytics.mjs';
 
 const dist = new URL('../../../dist/', import.meta.url);
 const { default: worker } = await import(new URL('server/index.js', dist));
@@ -17,12 +18,25 @@ const images = new Map();
 const env = {
   ADMIN_EMAIL: 'owner@example.org',
   DB: {
+    batch(statements) {
+      db.exec('SAVEPOINT d1_batch');
+      try {
+        const results = statements.map((statement) => statement.run());
+        db.exec('RELEASE d1_batch');
+        return results;
+      } catch (error) {
+        db.exec('ROLLBACK TO d1_batch; RELEASE d1_batch');
+        throw error;
+      }
+    },
     prepare(sql) {
       const query = db.prepare(sql);
       return {
         first: () => query.get(),
+        all: () => ({ results: query.all() }),
         bind: (...args) => ({
           first: () => query.get(...args),
+          all: () => ({ results: query.all(...args) }),
           run: () => ({ meta: query.run(...args) }),
         }),
       };
@@ -64,6 +78,7 @@ const change = (path, method, body, headers = owner) =>
     body: JSON.stringify(body),
   });
 
+await checkAnalyticsStorage({ fetchSite, owner, get, db });
 if (process.argv.includes('--browser')) {
   const { checkBrowser } = await import('./browser.mjs');
   await checkBrowser(fetchSite, owner);
@@ -83,6 +98,7 @@ for (const page of [
   '/vacancies',
   '/admin/vacancies',
   '/admin/services',
+  '/admin/analytics',
   '/admin/login',
 ]) {
   assert.equal(await (await fetchSite(page)).text(), html);

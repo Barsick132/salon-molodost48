@@ -2,6 +2,11 @@
 import { CalendarCheck } from '@lucide/vue';
 import { useSiteStore } from '@/stores/site';
 import { computed } from 'vue';
+import type { MetricArea } from '@/types/analytics';
+import { useCtaMeasurement } from '@/composables/useMeasurement';
+
+defineProps<{ area: MetricArea }>();
+const measureCta = useCtaMeasurement();
 const site = useSiteStore();
 const cta = computed(() => site.settings.cta);
 const visible = computed(() => {
@@ -21,6 +26,7 @@ const visible = computed(() => {
     v-if="visible"
     :href="cta.url"
     class="site-action"
+    @click.capture="measureCta(area, cta.url)"
     :target="cta.url.startsWith('https://') ? '_blank' : undefined"
     rel="noopener noreferrer"
   >

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { publicProfiles } from '@/utils/socials';
+import { useMeasure } from '@/composables/useMeasurement';
+const measure = useMeasure();
 
 defineProps<{ profiles: ReturnType<typeof publicProfiles>; compact?: boolean }>();
 </script>
@@ -12,6 +14,7 @@ defineProps<{ profiles: ReturnType<typeof publicProfiles>; compact?: boolean }>(
         target="_blank"
         rel="noopener noreferrer"
         :aria-label="label"
+        @click.capture="measure('social', compact ? 'footer' : 'contacts', key)"
         :title="compact ? label : undefined"
       >
         <component :is="icon" />

@@ -72,6 +72,7 @@ export interface SiteVisibility {
 }
 
 export interface SiteSettings {
+  analyticsExcluded?: boolean;
   promotions?: { title: string } | null;
   vacancies?: { title: string } | null;
   gallery?: { title: string; inNav: boolean } | null;

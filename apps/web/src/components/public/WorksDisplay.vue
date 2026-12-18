@@ -5,7 +5,9 @@ import type { GalleryBlock, Work } from '@molodost/shared';
 import type { ServiceCategorySummary } from '@/types/services';
 import { isVideo, workUrl } from '@/utils/gallery';
 import WorkThumb from './WorkThumb.vue';
+import { useMeasure } from '@/composables/useMeasurement';
 
+const record = useMeasure();
 const props = defineProps<{
   items: Work[];
   layout: GalleryBlock['layout'];
@@ -33,11 +35,13 @@ function scroll(by: number) {
   const box = track.value;
   if (!box) return;
   const cell = box.children[first.value + by] as HTMLElement | undefined;
-  if (cell)
+  if (cell) {
+    record('carousel', 'gallery');
     box.scrollTo({
       left: cell.offsetLeft,
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
+  }
 }
 let resize: ResizeObserver | undefined;
 onMounted(() => {
@@ -65,10 +69,12 @@ function open(i: number) {
   index.value = i;
   failed.value = false;
   viewer.value?.showModal();
+  if (current.value) record('work', 'gallery', current.value.id);
 }
 function step(by: number) {
   if (props.items.length < 2) return;
   index.value = (index.value + by + props.items.length) % props.items.length;
+  if (current.value) record('work', 'gallery', current.value.id);
   failed.value = false;
 }
 function keyboard(event: KeyboardEvent) {
@@ -174,6 +180,7 @@ function gesture(event: TouchEvent) {
             <RouterLink
               v-if="category"
               :to="{ path: '/services', hash: '#cat-' + category.slug }"
+              @click.capture="record('category', 'gallery', category.id)"
               @click="viewer?.close()"
               >Цены · {{ category.name }}</RouterLink
             >

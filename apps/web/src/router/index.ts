@@ -73,6 +73,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/admin/VacanciesPage.vue'),
       },
       {
+        path: 'analytics',
+        name: 'admin-analytics',
+        component: () => import('@/pages/admin/AnalyticsPage.vue'),
+      },
+      {
         path: 'settings',
         name: 'admin-settings',
         component: () => import('@/pages/admin/SettingsPage.vue'),

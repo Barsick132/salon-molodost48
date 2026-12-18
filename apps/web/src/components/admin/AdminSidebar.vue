@@ -5,7 +5,15 @@
  *
  * Emits `navigate` so the parent layout can close the drawer after a click.
  */
-import { BadgePercent, BriefcaseBusiness, House, Images, Scissors, Settings } from '@lucide/vue';
+import {
+  BadgePercent,
+  BriefcaseBusiness,
+  ChartNoAxesCombined,
+  House,
+  Images,
+  Scissors,
+  Settings,
+} from '@lucide/vue';
 import FittedName from '@/components/public/FittedName.vue';
 import { useSiteStore } from '@/stores/site';
 import { RouterLink } from 'vue-router';
@@ -21,6 +29,7 @@ const items = [
   { to: '/admin/promotions', label: 'Акции', icon: BadgePercent },
   { to: '/admin/gallery', label: 'Фото и видео', icon: Images },
   { to: '/admin/vacancies', label: 'Вакансии', icon: BriefcaseBusiness },
+  { to: '/admin/analytics', label: 'Аналитика', icon: ChartNoAxesCombined },
   { to: '/admin/settings', label: 'Настройки', icon: Settings },
 ];
 </script>
@@ -64,6 +73,7 @@ const items = [
      the parent. */
   flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
 }
 .brand img {
   flex: none;

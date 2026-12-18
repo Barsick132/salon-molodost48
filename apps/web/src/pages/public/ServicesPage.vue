@@ -9,6 +9,7 @@ import BookingLink from '@/components/public/BookingLink.vue';
 import { useSiteStore } from '@/stores/site';
 import { pickBookingPhone, phoneToTel } from '@/utils/phone';
 import { formatPrice, formatDuration, countServices } from '@/types/services';
+import { usePageMeasurement } from '@/composables/useMeasurement';
 
 const site = useSiteStore();
 const router = useRouter();
@@ -43,6 +44,14 @@ const loading = ref(true);
 const error = ref('');
 const query = ref('');
 const tabs = ref<HTMLElement>();
+const measure = usePageMeasurement(() =>
+  site.settings.pages.servicesEnabled && !loading.value && !error.value
+    ? { page: 'services' }
+    : null,
+);
+watch(query, (value, previous) => {
+  if (value.trim() && !previous.trim()) measure('search', 'services');
+});
 
 function normalize(text: string) {
   return text.trim().toLowerCase().replaceAll('ё', 'е');
@@ -63,6 +72,12 @@ const filtered = computed(() => {
 const totalServices = computed(() =>
   filtered.value.reduce((sum, category) => sum + category.services.length, 0),
 );
+
+function pickCategory(slug: string) {
+  const category = filtered.value.find((entry) => entry.slug === slug);
+  if (category) measure('category', 'services', category.id);
+  setActive(slug);
+}
 
 function setActive(slug: string) {
   const section = categorySections.value.find((el) => el.id === 'cat-' + slug);
@@ -176,7 +191,7 @@ watch(
               :key="cat.slug"
               :class="['tab', { 'tab--active': activeSlug === cat.slug }]"
               :aria-current="activeSlug === cat.slug ? 'location' : undefined"
-              @click="setActive(cat.slug)"
+              @click="pickCategory(cat.slug)"
             >
               <ContentIcon v-if="cat.icon" :name="cat.icon" :size="18" />
               <span class="tab__name">{{ cat.name }}</span>
@@ -190,7 +205,7 @@ watch(
             <select
               aria-label="Перейти к категории"
               :value="activeSlug"
-              @change="setActive(($event.target as HTMLSelectElement).value)"
+              @change="pickCategory(($event.target as HTMLSelectElement).value)"
             >
               <option v-for="cat in filtered" :key="cat.id" :value="cat.slug">
                 {{ cat.name }} ({{ cat.services.length }})
@@ -239,11 +254,16 @@ watch(
       <div class="container cta-bottom__inner">
         <h2>Запись на услуги</h2>
         <div class="cta-bottom__buttons">
-          <a v-if="servicesBookingTel" :href="servicesBookingTel" class="bottom-link">
+          <a
+            v-if="servicesBookingTel"
+            :href="servicesBookingTel"
+            class="bottom-link"
+            @click.capture="measure('phone', 'services')"
+          >
             <Phone :size="18" aria-hidden="true" />
             {{ servicesBookingDisplay }}
           </a>
-          <BookingLink v-if="onlineBooking" class="bottom-link--accent" />
+          <BookingLink v-if="onlineBooking" area="services" class="bottom-link--accent" />
         </div>
       </div>
     </section>

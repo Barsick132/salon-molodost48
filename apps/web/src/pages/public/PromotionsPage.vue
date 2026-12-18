@@ -8,12 +8,18 @@ import ListingLinks from '@/components/public/ListingLinks.vue';
 import PromotionDetailsView from '@/components/public/PromotionDetailsView.vue';
 import PromotionsDisplay from '@/components/public/PromotionsDisplay.vue';
 import NotFoundPage from '@/pages/NotFoundPage.vue';
+import { usePageMeasurement } from '@/composables/useMeasurement';
 
 const route = useRoute();
 const site = useSiteStore();
 const data = ref<Promotions>();
 const state = ref<'loading' | 'ready' | 'missing' | 'failed'>('loading');
 const offer = computed(() => data.value?.items.find((item) => item.id === route.params.id));
+usePageMeasurement(() => {
+  if (state.value !== 'ready') return null;
+  if (!route.params.id) return { page: 'promotions' };
+  return offer.value ? { page: 'promotion', target: offer.value.id } : null;
+});
 watchEffect((reset) => {
   const title = route.params.id ? offer.value?.title : data.value?.options.title;
   if (!title) return;

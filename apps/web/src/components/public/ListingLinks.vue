@@ -2,12 +2,16 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { Check, Link2, List } from '@lucide/vue';
+import { useMeasure } from '@/composables/useMeasurement';
+import { navigationTarget } from '@/utils/measurement';
 
+const measure = useMeasure();
 defineProps<{ to: string; label: string; linkLabel: string }>();
 const route = useRoute();
 const share = ref<'idle' | 'copied' | 'manual'>('idle');
 const link = computed(() => new URL(route.path, window.location.origin).href);
 async function copyLink() {
+  measure('share', 'content');
   const current = link.value;
   try {
     await navigator.clipboard.writeText(current);
@@ -25,7 +29,9 @@ watch(
 </script>
 <template>
   <div class="tools">
-    <RouterLink :to="to"> <List :size="19" aria-hidden="true" />{{ label }} </RouterLink>
+    <RouterLink :to="to" @click.capture="measure('navigate', 'content', navigationTarget(to))">
+      <List :size="19" aria-hidden="true" />{{ label }}
+    </RouterLink>
     <button type="button" @click="copyLink" aria-live="polite">
       <component :is="share === 'copied' ? Check : Link2" :size="19" aria-hidden="true" />
       {{ share === 'copied' ? 'Ссылка скопирована' : 'Скопировать ссылку' }}

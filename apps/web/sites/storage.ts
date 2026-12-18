@@ -3,11 +3,13 @@ import { HttpError } from './http';
 interface Statement {
   bind(...values: (string | number)[]): Statement;
   first<T>(): Promise<T | null>;
+  all<T>(): Promise<{ results: T[] }>;
   run(): Promise<{ meta: { changes: number } }>;
 }
 
 export interface Database {
   prepare(sql: string): Statement;
+  batch(statements: Statement[]): Promise<unknown[]>;
 }
 
 type Section = 'settings' | 'blocks' | 'services' | 'gallery' | 'vacancies' | 'promotions';
