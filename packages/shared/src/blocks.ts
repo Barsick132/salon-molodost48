@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DEFAULT_BRAND_NAME } from './constants.js';
 import { GalleryBlock } from './gallery.js';
+import { PromotionBlock } from './promotions.js';
 
 /**
  * Landing-page block type discriminator.
@@ -12,6 +13,7 @@ export const BlockType = z.enum([
   'cta-strip',
   'catalogue',
   'gallery',
+  'promotions',
   'faq',
 ]);
 export type BlockType = z.infer<typeof BlockType>;
@@ -133,6 +135,7 @@ export const BlockPayloadByType = {
   'cta-strip': CtaStripBlock,
   catalogue: z.object({ motion }),
   gallery: GalleryBlock,
+  promotions: PromotionBlock,
   faq: z.object({
     motion,
     title: z.string().trim().min(1).max(120).default('Перед визитом'),

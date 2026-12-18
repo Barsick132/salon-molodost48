@@ -198,6 +198,7 @@ describe('shared/blocks — BlockPayloadByType', () => {
       'cta-strip': { title: 'Записаться' },
       catalogue: {},
       gallery: {},
+      promotions: {},
       faq: { items: [{ question: 'Как записаться?', answer: 'По телефону.' }] },
     };
     for (const type of BlockType.options) {

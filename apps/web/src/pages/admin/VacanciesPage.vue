@@ -127,7 +127,7 @@ function move(row: Vacancy, destination: -1 | 1 | string) {
 </script>
 
 <template>
-  <div class="vacancies">
+  <div class="vacancies module-list">
     <div v-if="loading" role="status">Загружаем вакансии…</div>
     <div v-else-if="failed" role="alert">
       Не удалось загрузить вакансии. <Btn @click="load">Повторить</Btn>
@@ -209,7 +209,7 @@ function move(row: Vacancy, destination: -1 | 1 | string) {
         <article
           v-for="(item, index) in filtered"
           :key="item.id"
-          class="vacancy-row"
+          class="vacancy-row module-row"
           :class="[dragClasses(item), { archived: item.archived }]"
           @dragover="dragOver($event, item)"
           @drop.prevent="dropOn(item)"
@@ -290,165 +290,18 @@ function move(row: Vacancy, destination: -1 | 1 | string) {
   </div>
 </template>
 
+<style scoped src="./module-list.css"></style>
+
 <style scoped>
-.vacancies,
-.list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.3rem;
-  overflow-wrap: anywhere;
-}
-.flash {
-  margin: 0;
-}
-.tools,
-.actions,
-.archive-filter {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.7rem;
-}
-.archive-filter,
-.count,
-.summary p,
-.empty p {
-  font-size: 0.9rem;
-  color: var(--color-text-secondary);
-}
-.count {
-  margin-left: auto;
-}
-.archive-filter {
-  cursor: pointer;
-  gap: 0.5rem;
-  min-height: 44px;
-}
-.archive-filter input {
-  width: 19px;
-  height: 19px;
-}
-.archive-filter span {
-  border-radius: 1rem;
-  padding: 0.15rem 0.55rem;
-  background: var(--color-surface-3);
-}
-.empty {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  gap: 0.75rem;
-  padding: clamp(2rem, 5vw, 4.5rem) 1rem;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: 1rem;
-  background: var(--color-surface-1);
-}
-.empty svg,
-.photo {
-  color: var(--color-link);
-}
-.empty h2 {
-  font-size: 1.45rem;
-}
-.empty p {
-  max-width: 50ch;
-  margin-bottom: 0.6rem;
-}
-.list {
-  gap: 0.7rem;
-  container-type: inline-size;
-}
-.vacancy-row {
-  display: grid;
-  grid-template-columns: auto 5.5rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.95rem;
-  padding: 0.65rem 1.2rem 0.65rem 0.55rem;
-  background: var(--color-surface-1);
-  border: 1px solid var(--color-border);
-  border-radius: 0.9rem;
-}
-.is-dragging {
-  opacity: 0.55;
-}
-.drop-target {
-  outline: 2px solid var(--color-link);
-  outline-offset: -2px;
-  background: var(--color-surface-3);
-}
-.photo {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  border-radius: 0.65rem;
-  overflow: hidden;
-  background: var(--color-surface-3);
-}
-.photo img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  min-height: 0;
-}
-.summary h2 {
-  font-size: 1.1rem;
-}
 .summary p {
-  margin-top: 0.35rem;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.archived .photo {
-  filter: grayscale(1);
-}
 .archived small {
   color: var(--color-text-muted);
   display: block;
   margin-bottom: 0.25rem;
-}
-@container (max-width: 54rem) {
-  .vacancy-row {
-    grid-template-columns: auto 4rem minmax(0, 1fr);
-    gap: 0.65rem;
-    padding-right: 0.8rem;
-  }
-  .order-controls {
-    grid-row: 1/3;
-  }
-  .actions {
-    grid-column: 2/-1;
-    gap: 0.4rem;
-  }
-  .actions .btn {
-    flex: 1 1 auto;
-  }
-}
-@container (max-width: 28rem) {
-  .vacancy-row {
-    grid-template-columns: auto 3rem minmax(0, 1fr);
-    padding-left: 0.2rem;
-    gap: 0.5rem;
-  }
-  .order-controls {
-    grid-row: auto;
-  }
-  .actions {
-    grid-column: 1/-1;
-    padding-left: 0.5rem;
-  }
-}
-@media (max-width: 620px) {
-  .tools {
-    justify-content: space-between;
-    gap: 0.4rem;
-  }
-  .tools .btn {
-    width: 100%;
-  }
-  .count {
-    margin: 0;
-  }
 }
 </style>

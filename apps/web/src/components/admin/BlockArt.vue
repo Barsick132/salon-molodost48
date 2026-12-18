@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { BlockType } from '@/stores/blocks';
 import type { Work } from '@molodost/shared';
+import { BadgePercent } from '@lucide/vue';
 import WorkThumb from '@/components/public/WorkThumb.vue';
 defineProps<{ type: BlockType; photo?: string; work?: Work }>();
 </script>
@@ -8,6 +9,7 @@ defineProps<{ type: BlockType; photo?: string; work?: Work }>();
   <span :class="['art', 'art-' + type]" aria-hidden="true">
     <img v-if="photo" :src="photo" alt="" />
     <WorkThumb v-else-if="work" :item="work" admin />
+    <BadgePercent v-else-if="type === 'promotions'" class="promo" :stroke-width="1.5" />
     <svg v-else viewBox="0 0 80 56" stroke-linecap="round" stroke-linejoin="round" fill="none">
       <g v-if="type === 'hero'">
         <rect x="8" y="7" width="64" height="42" rx="3" fill="currentColor" opacity=".2" />
@@ -78,5 +80,8 @@ defineProps<{ type: BlockType; photo?: string; work?: Work }>();
 .art svg {
   width: 100%;
   height: auto;
+}
+.art .promo {
+  width: 56%;
 }
 </style>

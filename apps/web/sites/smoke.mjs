@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { checkVacancyStorage } from './check-vacancies.mjs';
+import { checkPromotionStorage } from './check-promotions.mjs';
 
 const dist = new URL('../../../dist/', import.meta.url);
 const { default: worker } = await import(new URL('server/index.js', dist));
@@ -77,6 +78,8 @@ assert.match(html, /<div id="app">/);
 for (const page of [
   '/services',
   '/contacts',
+  '/promotions',
+  '/admin/promotions',
   '/vacancies',
   '/admin/vacancies',
   '/admin/services',
@@ -133,6 +136,7 @@ assert.ok(themedHtml.includes('--color-accent:#344156'));
 assert.equal((await putPalettes(palettes)).status, 200);
 
 await checkVacancyStorage({ fetchSite, owner, get, change });
+await checkPromotionStorage({ fetchSite, owner, get, change });
 
 const album = '/api/admin/gallery';
 const publicAlbum = '/api/gallery';

@@ -5,6 +5,7 @@ import { checkCatalog } from './check-catalog.mjs';
 import { checkBlocks } from './check-blocks.mjs';
 import { checkSettings } from './check-settings.mjs';
 import { checkVacancies } from './check-vacancies.mjs';
+import { checkPromotions } from './check-promotions.mjs';
 import { chromium, expect } from '@playwright/test';
 
 // Run the shipped Vue app against the shipped Worker. Identity is injected only
@@ -133,6 +134,7 @@ export async function checkBrowser(fetchSite, owner) {
     await checkCatalog(page);
     const applicant = await createContext();
     await checkVacancies(page, await applicant.newPage());
+    await checkPromotions(page, await applicant.newPage());
     await applicant.close();
     await checkSettings(page);
     expect(errors).toEqual([]);

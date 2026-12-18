@@ -10,10 +10,17 @@ import CoverStory from '@/components/public/CoverStory.vue';
 import BookingLink from '@/components/public/BookingLink.vue';
 
 import WorksDisplay from '@/components/public/WorksDisplay.vue';
+import PromotionsDisplay from '@/components/public/PromotionsDisplay.vue';
 import { chooseWorks } from '@/utils/gallery';
-import type { Gallery, Work } from '@molodost/shared';
+import { selectedPromotions } from '@/utils/promotions';
+import type { Gallery, Work, Promotion, Promotions } from '@molodost/shared';
 
-const props = defineProps<{ preview?: BlockBase[]; gallery?: Gallery; focusId?: string }>();
+const props = defineProps<{
+  preview?: BlockBase[];
+  gallery?: Gallery;
+  promotions?: Promotions;
+  focusId?: string;
+}>();
 const site = useSiteStore();
 const store = useBlocksStore();
 const categories = ref<ServiceCategorySummary[]>([]);
@@ -55,9 +62,21 @@ const workSets = computed(() => {
   }
   return result;
 });
+const promotionSets = computed(() => {
+  const result = new Map<string, Promotion[]>();
+  for (const b of pageBlocks.value) {
+    if (b.type !== 'promotions' || b.enabled === false) continue;
+    const mode = !props.preview ? 'public' : props.focusId === b.id ? 'editor' : 'page';
+    if (mode === 'page' && !props.promotions?.options.enabled) continue;
+    const items = props.preview ? (props.promotions?.items ?? []) : store.promotions;
+    result.set(b.id, selectedPromotions(items, b.payload.selection, mode));
+  }
+  return result;
+});
 const sections = computed(() => {
   const list = pageBlocks.value.filter((b) => {
     if (b.enabled === false) return false;
+    if (b.type === 'promotions') return promotionSets.value.get(b.id)?.length;
     if (b.type === 'gallery')
       return (
         workSets.value.get(b.id)?.length &&
@@ -194,6 +213,25 @@ watch(
         </div>
       </div>
 
+      <div v-else-if="b.type === 'promotions'" class="container">
+        <div class="catalogue-heading">
+          <div>
+            <h2>
+              {{
+                b.payload.title ||
+                promotions?.options.title ||
+                site.settings.promotions?.title ||
+                'Акции'
+              }}
+            </h2>
+            <p v-if="b.payload.description" class="description">{{ b.payload.description }}</p>
+          </div>
+          <RouterLink v-if="b.payload.showLink" to="/promotions" class="all-link"
+            >Все акции</RouterLink
+          >
+        </div>
+        <PromotionsDisplay :items="promotionSets.get(b.id) ?? []" home :preview="!!preview" />
+      </div>
       <div v-else-if="b.type === 'gallery'" class="container">
         <div class="catalogue-heading">
           <div>
@@ -380,6 +418,7 @@ h2,
   font-weight: 750;
   color: var(--color-text-primary);
 }
+.promotions .offers,
 .gallery .works {
   margin-top: clamp(1.5rem, 3.25vw, 3.5rem);
 }
@@ -534,6 +573,7 @@ h2,
 }
 @media (prefers-reduced-motion: no-preference) {
   .in-view[data-motion='on'] .works,
+  .in-view[data-motion='on'] .offers,
   .in-view[data-motion='on'] details,
   .in-view[data-motion='on'] .service-row,
   .in-view[data-motion='on'] .feature-list article,

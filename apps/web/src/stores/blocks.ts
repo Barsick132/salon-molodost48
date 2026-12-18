@@ -7,7 +7,12 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { api } from '@/api/client';
-import type { Work, BlockPayloadByType, BlockType as SharedBlockType } from '@molodost/shared';
+import type {
+  Promotion,
+  Work,
+  BlockPayloadByType,
+  BlockType as SharedBlockType,
+} from '@molodost/shared';
 
 /**
  * Re-export the shared block-type discriminator so consumers can keep
@@ -39,6 +44,7 @@ export type AdvantageItem = BlockPayloadByType['advantages']['items'][number];
 export const useBlocksStore = defineStore('blocks', () => {
   const blocks = ref<BlockBase[]>([]);
   const works = ref<Work[]>([]);
+  const promotions = ref<Promotion[]>([]);
   const revision = ref(0);
   const loading = ref(false);
   const error = ref<string | null>(null);
@@ -52,15 +58,22 @@ export const useBlocksStore = defineStore('blocks', () => {
     if (currentPath && currentPath !== path) {
       blocks.value = [];
       works.value = [];
+      promotions.value = [];
     }
     currentPath = path;
     loading.value = true;
     error.value = null;
     try {
-      const res = await api<{ blocks: BlockBase[]; works?: Work[]; revision?: number }>(path);
+      const res = await api<{
+        blocks: BlockBase[];
+        works?: Work[];
+        promotions?: Promotion[];
+        revision?: number;
+      }>(path);
       if (request === latestRequest) {
         blocks.value = res.blocks;
         works.value = res.works ?? [];
+        promotions.value = res.promotions ?? [];
         revision.value = res.revision ?? 0;
       }
     } catch (e) {
@@ -75,5 +88,5 @@ export const useBlocksStore = defineStore('blocks', () => {
   const fetchPublic = () => load('/blocks');
   const fetchAdmin = () => load('/admin/blocks');
 
-  return { blocks, revision, works, loading, error, fetchPublic, fetchAdmin };
+  return { blocks, revision, works, promotions, loading, error, fetchPublic, fetchAdmin };
 });

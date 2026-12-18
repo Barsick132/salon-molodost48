@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PhotoFocus } from './photos.js';
 
 export const MAX_VACANCIES = 60;
 export const VACANCY_IMAGE_PREFIX = '/api/vacancies/images/';
@@ -57,19 +58,7 @@ export const VacancyDetails = z
       'Введите телефон, email или HTTPS-ссылку без логина и пароля',
     ),
     imageUrl: VacancyImageUrl.or(z.literal('')).default(''),
-    photoFocus: z
-      .enum([
-        'left top',
-        'center top',
-        'right top',
-        'left center',
-        'center',
-        'right center',
-        'left bottom',
-        'center bottom',
-        'right bottom',
-      ])
-      .default('center'),
+    photoFocus: PhotoFocus,
     alt: optionalText(200),
     archived: z.boolean().default(false),
   })

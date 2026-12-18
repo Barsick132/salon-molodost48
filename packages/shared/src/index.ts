@@ -14,5 +14,7 @@ export * from './admin.js';
 export * from './api-responses.js';
 
 export * from './palettes.js';
+export * from './photos.js';
 export * from './gallery.js';
 export * from './vacancies.js';
+export * from './promotions.js';
