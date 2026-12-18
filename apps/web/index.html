@@ -10,16 +10,7 @@
         const saved = localStorage.getItem('molodost.theme');
         if (saved === 'light' || saved === 'dark') theme = saved;
       } catch {}
-      if (/^\/admin(?:\/|$)/i.test(location.pathname)) {
-        document.documentElement.dataset.adminTheme =
-          theme === 'system'
-            ? matchMedia('(prefers-color-scheme: dark)').matches
-              ? 'dark'
-              : 'light'
-            : theme;
-      } else {
-        document.documentElement.dataset.theme = theme;
-      }
+      document.documentElement.dataset.theme = theme;
     </script>
     <title>Салон красоты</title>
     <meta name="description" content="" />

@@ -159,11 +159,12 @@ async function submit() {
   pointer-events: none;
 }
 .login-bg__grid {
+  --grid-line: color-mix(in srgb, var(--color-accent) 4%, transparent);
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(225, 29, 72, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(225, 29, 72, 0.04) 1px, transparent 1px);
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 50px 50px;
   mask-image: radial-gradient(ellipse 80% 60% at 50% 50%, black, transparent 80%);
 }
@@ -171,7 +172,7 @@ async function submit() {
   position: absolute;
   width: 600px;
   height: 600px;
-  background: radial-gradient(circle, rgba(225, 29, 72, 0.18), transparent 70%);
+  background: radial-gradient(circle, var(--color-accent-glow), transparent 70%);
   top: -200px;
   left: 50%;
   transform: translateX(-50%);

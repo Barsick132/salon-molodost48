@@ -1,11 +1,11 @@
 import { readonly, ref, watchEffect } from 'vue';
-import type { Router } from 'vue-router';
 import type { ThemeMode } from '@molodost/shared';
 import { useSiteStore } from '@/stores/site';
 import { paletteStyles } from './accent';
 
 type Preference = ThemeMode | 'system';
 const storageKey = 'molodost.theme';
+const palettesKey = 'molodost.palettes.changed';
 const preference = ref<Preference>('system');
 
 function parse(value: string | null): Preference {
@@ -26,7 +26,16 @@ export function useTheme() {
   return { preference: readonly(preference), setPreference };
 }
 
-export function installTheme(router: Router) {
+// Only signal a successful save. Each tab reads the validated settings from the server.
+export function notifyPalettesSaved() {
+  try {
+    localStorage.setItem(palettesKey, String(Date.now()));
+  } catch {
+    // The saving tab also refreshes directly when storage is unavailable.
+  }
+}
+
+export function installTheme() {
   const root = document.documentElement;
   const site = useSiteStore();
   let storage: Storage | undefined;
@@ -37,11 +46,10 @@ export function installTheme(router: Router) {
     preference.value = 'system';
   }
   const sync = (event: StorageEvent) => {
-    if (
-      storage &&
-      event.storageArea === storage &&
-      (event.key === storageKey || event.key === null)
-    ) {
+    if (!storage || event.storageArea !== storage) return;
+    if (event.key === palettesKey) {
+      void site.fetch(true);
+    } else if (event.key === storageKey || event.key === null) {
       preference.value = parse(event.newValue);
     }
   };
@@ -57,29 +65,12 @@ export function installTheme(router: Router) {
       sheet.textContent = paletteStyles(site.settings);
     }
   });
-  // The admin and public site share a preference, but only the public site uses
-  // the editable palettes. Resolve the OS mode for the admin's own CSS tokens.
-  const scheme = window.matchMedia('(prefers-color-scheme: dark)');
-  const dark = ref(scheme.matches);
-  const updateScheme = () => {
-    dark.value = scheme.matches;
-  };
-  scheme.addEventListener('change', updateScheme);
+  // The shared palette stylesheet resolves system mode via prefers-color-scheme.
   const stopTheme = watchEffect(() => {
-    const route = router.currentRoute.value;
-    const path = route.matched.length ? route.path : window.location.pathname;
-    if (/^\/admin(?:\/|$)/i.test(path)) {
-      delete root.dataset.theme;
-      const system = dark.value ? 'dark' : 'light';
-      root.dataset.adminTheme = preference.value === 'system' ? system : preference.value;
-    } else {
-      delete root.dataset.adminTheme;
-      root.dataset.theme = preference.value;
-    }
+    root.dataset.theme = preference.value;
   });
   return () => {
     window.removeEventListener('storage', sync);
-    scheme.removeEventListener('change', updateScheme);
     stopColors();
     stopTheme();
   };

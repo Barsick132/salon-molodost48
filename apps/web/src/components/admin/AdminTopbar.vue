@@ -84,7 +84,7 @@ const auth = useAuthStore();
   flex-shrink: 0;
 }
 .user__logout:hover {
-  color: var(--color-accent);
+  color: var(--color-link);
   border-color: var(--color-accent);
 }
 

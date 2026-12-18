@@ -208,7 +208,7 @@ function resetBoth() {
 }
 .swatch:focus-within,
 .swatch:hover {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-link);
   outline-offset: 2px;
 }
 [role='alert'] {
@@ -249,7 +249,7 @@ figcaption,
 }
 .reset button {
   min-height: 44px;
-  color: var(--color-accent);
+  color: var(--color-link);
   font-weight: 600;
 }
 .reset button:disabled {

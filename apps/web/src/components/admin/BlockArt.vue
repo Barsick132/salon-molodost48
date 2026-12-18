@@ -63,7 +63,7 @@ defineProps<{ type: BlockType; photo?: string; work?: Work }>();
   background: var(--color-surface-3);
   overflow: hidden;
   border-radius: 0.5rem;
-  color: var(--accent);
+  color: var(--color-link);
   place-items: center;
   position: relative;
 }

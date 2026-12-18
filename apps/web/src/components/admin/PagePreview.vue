@@ -5,6 +5,8 @@ import type { Gallery } from '@molodost/shared';
 import type { BlockBase } from '@/stores/blocks';
 import { chooseWorks } from '@/utils/gallery';
 import { useTheme } from '@/utils/theme';
+import { useSiteStore } from '@/stores/site';
+import { paletteStyles } from '@/utils/accent';
 import HomePage from '@/pages/public/HomePage.vue';
 import SiteHeader from '@/components/public/SiteHeader.vue';
 import SiteFooter from '@/components/public/SiteFooter.vue';
@@ -21,6 +23,7 @@ const frame = ref<HTMLIFrameElement>();
 const host = ref<HTMLElement>();
 const target = shallowRef<HTMLElement>();
 const { preference } = useTheme();
+const site = useSiteStore();
 const width = ref(390);
 const viewport = computed(() => (device.value === 'phone' ? 390 : 1280));
 const zoom = computed(() => Math.min(1, width.value / viewport.value));
@@ -94,6 +97,13 @@ watch([() => props.focusId, device, noWorks], jump);
 watch(preference, (mode) => {
   if (target.value) target.value.ownerDocument.documentElement.dataset.theme = mode;
 });
+watch(
+  () => site.settings.palettes,
+  (palettes) => {
+    const sheet = target.value?.ownerDocument.getElementById('site-palettes');
+    if (sheet) sheet.textContent = paletteStyles({ palettes });
+  },
+);
 function setup() {
   const doc = frame.value?.contentDocument;
   if (!doc || !host.value || !doc.body) return;
@@ -233,7 +243,7 @@ onBeforeUnmount(() => {
 .device-bar [aria-pressed='true'] {
   background: var(--color-surface-1);
   box-shadow: var(--shadow-sm);
-  color: var(--accent);
+  color: var(--color-link);
 }
 p {
   font-size: 0.875rem;

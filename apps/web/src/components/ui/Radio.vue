@@ -111,12 +111,12 @@ const isChecked = computed(() => props.modelValue === props.value);
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--color-accent);
+  background: var(--color-link);
   transform: scale(0);
   transition: transform var(--duration-fast, 150ms) var(--ease-out, ease);
 }
 .radio--checked .radio__control {
-  border-color: var(--color-accent);
+  border-color: var(--color-link);
   background: var(--color-surface-1);
 }
 .radio--checked .radio__dot {
@@ -124,7 +124,7 @@ const isChecked = computed(() => props.modelValue === props.value);
 }
 .radio__input:focus-visible + .radio__control {
   /* Keyboard focus: ring around the visible control. */
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 40%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-link) 40%, transparent);
   outline: none;
 }
 .radio__label {

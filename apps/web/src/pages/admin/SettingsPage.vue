@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Plus, Trash2 } from '@lucide/vue';
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, toRaw, watch } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { mapEmbedUrl, useSiteStore, type SiteSettings } from '@/stores/site';
 import PaletteEditor from '@/components/admin/PaletteEditor.vue';
 import Lookup from '@/components/ui/Lookup.vue';
 import { networkOptions, socialRows } from '@/utils/socials';
+import { notifyPalettesSaved } from '@/utils/theme';
 import {
   Btn,
   Field,
@@ -48,6 +49,17 @@ const saving = ref<Section | null>(null);
 const message = ref<Partial<Record<Section, { type: 'ok' | 'error'; text: string }>>>({});
 const uploadError = ref<string | null>(null);
 const palettes = ref<ThemePalettes>(structuredClone(DEFAULT_PALETTES));
+// Follow saves in another tab without replacing an in-progress local draft.
+watch(
+  () => site.settings.palettes,
+  (next, previous) => {
+    if (loading.value || saving.value === 'palettes') return;
+    const saved = JSON.stringify(previous);
+    if (JSON.stringify(palettes.value) === saved && JSON.stringify(next) !== saved) {
+      palettes.value = structuredClone(toRaw(next));
+    }
+  },
+);
 const paletteError = computed(() => {
   const light = paletteIssue(palettes.value.light);
   if (light) return 'Светлая тема. ' + light;
@@ -217,6 +229,7 @@ async function save(section: Section, body: object) {
   delete message.value[section];
   try {
     await api('/admin/site/' + section, { method: 'PUT', body });
+    if (section === 'palettes') notifyPalettesSaved();
     await site.fetch(true);
     if (site.error)
       return showError(section, 'Сохранено. Обновите страницу, чтобы загрузить изменения.');
@@ -380,8 +393,8 @@ onMounted(loadAll);
           <div>
             <h2>Дизайн</h2>
             <p>
-              Здесь настраиваются цвета сайта для всех посетителей. Свою тему для сайта и админки
-              можно выбрать в верхней панели.
+              Палитры общие для сайта и админки. Выберите палитру для редактирования здесь, а тему
+              для себя — в верхней панели.
             </p>
           </div>
           <Btn

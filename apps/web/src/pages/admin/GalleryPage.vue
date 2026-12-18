@@ -511,7 +511,7 @@ article,
   gap: 1.2rem;
   justify-content: center;
   border: 1px dashed var(--color-border-strong);
-  color: var(--accent);
+  color: var(--color-link);
   font-size: 1.1rem;
 }
 .drop small {
@@ -678,7 +678,7 @@ fieldset {
 fieldset :is(img, video) {
   width: 100%;
   height: clamp(10rem, 27vh, 22rem);
-  background: #21151b;
+  background: var(--color-bg);
   object-fit: contain;
   border-radius: 0.55rem;
 }
