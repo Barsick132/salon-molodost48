@@ -6,6 +6,7 @@ import { checkBlocks } from './check-blocks.mjs';
 import { checkSettings } from './check-settings.mjs';
 import { checkVacancies } from './check-vacancies.mjs';
 import { checkPromotions } from './check-promotions.mjs';
+import { checkAnalytics } from './check-analytics.mjs';
 import { chromium, expect } from '@playwright/test';
 
 // Run the shipped Vue app against the shipped Worker. Identity is injected only
@@ -96,6 +97,9 @@ export async function checkBrowser(fetchSite, owner) {
     email = owner['oai-authenticated-user-email'];
     await page.goto('/admin');
     await expect(page.locator('.services-tab .data-row')).toHaveCount(66);
+    const statsGuest = await createContext();
+    await checkAnalytics(page, await statsGuest.newPage(), fetchSite, owner);
+    await statsGuest.close();
     await page.goto('/admin/settings');
     const brand = page.getByLabel('Название', { exact: true });
     await expect(brand).toHaveValue('Молодость');

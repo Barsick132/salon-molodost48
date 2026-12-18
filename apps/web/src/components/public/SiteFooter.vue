@@ -7,7 +7,9 @@ import FittedName from './FittedName.vue';
 import { publicProfiles } from '@/utils/socials';
 import SocialLinks from './SocialLinks.vue';
 import { DEFAULT_WORKING_HOURS, formatWorkingHours } from '@molodost/shared';
+import { useMeasure } from '@/composables/useMeasurement';
 
+const measure = useMeasure();
 const site = useSiteStore();
 const phones = computed(() => site.settings.contact.phones.filter(Boolean));
 // Prefer the API's pre-formatted string ("Ежедневно 10:00–20:00" or
@@ -31,7 +33,11 @@ const socials = computed(() => publicProfiles(site.settings.contact.socials));
       <div class="footer-grid">
         <div class="footer-brand">
           <h3 class="site-wordmark">
-            <RouterLink to="/" class="footer-wordmark">
+            <RouterLink
+              to="/"
+              class="footer-wordmark"
+              @click.capture="measure('navigate', 'footer', 'home')"
+            >
               <span
                 v-if="site.settings.logoUrl === '/images/mark.svg'"
                 class="footer-mark"
@@ -44,9 +50,13 @@ const socials = computed(() => publicProfiles(site.settings.contact.socials));
           <p v-if="site.settings.brand.tagline" class="footer-tag">
             {{ site.settings.brand.tagline }}
           </p>
-          <RouterLink v-if="site.settings.contact.address" to="/contacts" class="footer-addr">{{
-            site.settings.contact.address
-          }}</RouterLink>
+          <RouterLink
+            v-if="site.settings.contact.address"
+            to="/contacts"
+            class="footer-addr"
+            @click.capture="measure('navigate', 'footer', 'contacts')"
+            >{{ site.settings.contact.address }}</RouterLink
+          >
         </div>
 
         <div
@@ -55,11 +65,19 @@ const socials = computed(() => publicProfiles(site.settings.contact.socials));
         >
           <h4>Контакты</h4>
           <div class="footer-list">
-            <a v-for="p in phones" :key="p" :href="phoneToTel(p)" class="footer-link">{{ p }}</a>
+            <a
+              v-for="p in phones"
+              :key="p"
+              :href="phoneToTel(p)"
+              class="footer-link"
+              @click.capture="measure('phone', 'footer')"
+              >{{ p }}</a
+            >
             <a
               v-if="site.settings.contact.email"
               :href="`mailto:${site.settings.contact.email}`"
               class="footer-link"
+              @click.capture="measure('email', 'footer')"
               >{{ site.settings.contact.email }}</a
             >
           </div>
@@ -71,11 +89,12 @@ const socials = computed(() => publicProfiles(site.settings.contact.socials));
           <p class="footer-hours">{{ hours }}</p>
         </div>
 
-        <BookingLink v-if="site.settings.cta.showInFooter" />
+        <BookingLink v-if="site.settings.cta.showInFooter" area="footer" />
       </div>
 
       <div class="footer-bottom">
         <span>© {{ new Date().getFullYear() }} {{ site.settings.brand.name }}</span>
+        <slot />
       </div>
     </div>
   </footer>
@@ -173,6 +192,11 @@ const socials = computed(() => publicProfiles(site.settings.contact.socials));
   color: var(--on-accent);
 }
 .footer-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
   border-top: 1px solid var(--rule);
   margin-top: clamp(2rem, 4.5vw, 4rem);
   padding-top: 1.6rem;

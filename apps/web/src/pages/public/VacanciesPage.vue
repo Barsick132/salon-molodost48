@@ -8,12 +8,18 @@ import { useSiteStore } from '@/stores/site';
 import VacancyFacts from '@/components/public/VacancyFacts.vue';
 import VacancyDetailsView from '@/components/public/VacancyDetailsView.vue';
 import NotFoundPage from '@/pages/NotFoundPage.vue';
+import { usePageMeasurement } from '@/composables/useMeasurement';
 
 const route = useRoute();
 const site = useSiteStore();
 const data = ref<Vacancies>();
 const state = ref<'loading' | 'ready' | 'missing' | 'failed'>('loading');
 const job = computed(() => data.value?.items.find((item) => item.id === route.params.id));
+const measure = usePageMeasurement(() => {
+  if (state.value !== 'ready') return null;
+  if (!route.params.id) return { page: 'vacancies' };
+  return job.value ? { page: 'vacancy', target: job.value.id } : null;
+});
 watchEffect((reset) => {
   const title = job.value?.title || (!route.params.id && data.value?.options.title);
   if (!title) return;
@@ -58,6 +64,7 @@ onMounted(load);
         <li v-for="(item, index) in data.items" :key="item.id">
           <RouterLink
             :to="'/vacancies/' + item.id"
+            @click.capture="measure('vacancy', 'content', item.id)"
             class="opening"
             :class="{ cover: index === 0 && item.imageUrl, illustrated: item.imageUrl }"
             :aria-labelledby="'role-' + item.id"

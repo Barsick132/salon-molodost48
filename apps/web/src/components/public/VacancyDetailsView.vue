@@ -5,7 +5,9 @@ import type { VacancyDetails } from '@molodost/shared';
 import { useSiteStore } from '@/stores/site';
 import { applicationLink, vacancyLines } from '@/utils/vacancies';
 import VacancyFacts from './VacancyFacts.vue';
+import { useMeasure } from '@/composables/useMeasurement';
 
+const measure = useMeasure();
 const props = defineProps<{ item: VacancyDetails; preview?: boolean }>();
 const site = useSiteStore();
 const contact = computed(() => applicationLink(props.item, site.settings.contact));
@@ -47,6 +49,7 @@ const sections = computed(() =>
                 :target="contact.type === 'web' ? '_blank' : undefined"
                 rel="noopener noreferrer"
                 :aria-disabled="preview || undefined"
+                @click.capture="!preview && measure('apply', 'content')"
               >
                 <component
                   :is="contact.type === 'phone' ? Phone : contact.type === 'email' ? Mail : Globe"
@@ -60,7 +63,13 @@ const sections = computed(() =>
             <span v-else-if="preview" class="site-action" aria-disabled="true"
               >Контакты салона</span
             >
-            <RouterLink v-else class="site-action" to="/contacts">Контакты салона</RouterLink>
+            <RouterLink
+              v-else
+              class="site-action"
+              to="/contacts"
+              @click.capture="measure('navigate', 'content', 'contacts')"
+              >Контакты салона</RouterLink
+            >
           </div>
         </header>
         <p v-if="item.description" class="description">{{ item.description }}</p>

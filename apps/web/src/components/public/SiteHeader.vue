@@ -7,7 +7,10 @@ import FittedName from './FittedName.vue';
 import { phoneToTel, pickBookingPhone } from '@/utils/phone';
 import BookingLink from './BookingLink.vue';
 import ThemePicker from './ThemePicker.vue';
+import { useMeasure } from '@/composables/useMeasurement';
+import { navigationTarget } from '@/utils/measurement';
 
+const measure = useMeasure();
 const site = useSiteStore();
 const route = useRoute();
 const menuOpen = ref(false);
@@ -51,7 +54,12 @@ function closeMenu() {
     @keydown.esc="closeMenu"
   >
     <div class="container bar">
-      <RouterLink to="/" class="brand" @click="menuOpen = false">
+      <RouterLink
+        to="/"
+        class="brand"
+        @click.capture="measure('navigate', 'header', 'home')"
+        @click="menuOpen = false"
+      >
         <span
           v-if="site.settings.logoUrl === '/images/mark.svg'"
           class="brand__logo-mark"
@@ -66,30 +74,48 @@ function closeMenu() {
         <FittedName :text="site.settings.brand.name" compact class="brand__text site-wordmark" />
       </RouterLink>
       <nav class="nav-desktop" aria-label="Навигация по сайту">
-        <RouterLink v-for="link in links" :key="link.to" :to="link.to">{{ link.label }}</RouterLink>
+        <RouterLink
+          v-for="link in links"
+          :key="link.to"
+          :to="link.to"
+          @click.capture="measure('navigate', 'header', navigationTarget(link.to))"
+          >{{ link.label }}</RouterLink
+        >
       </nav>
-      <a v-if="phone" :href="phoneToTel(phone)" class="phone" :aria-label="'Позвонить ' + phone">
+      <a
+        v-if="phone"
+        :href="phoneToTel(phone)"
+        class="phone"
+        :aria-label="'Позвонить ' + phone"
+        @click.capture="measure('phone', 'header')"
+      >
         <Phone :size="18" aria-hidden="true" />
         <span>{{ phone }}</span>
       </a>
       <ThemePicker :key="route.fullPath" @open="menuOpen = false" />
-      <BookingLink v-if="site.settings.cta.showInToolbar" class="toolbar-cta" />
+      <BookingLink v-if="site.settings.cta.showInToolbar" area="header" class="toolbar-cta" />
       <button
         ref="burger"
         class="burger"
         aria-label="Меню"
         :aria-expanded="menuOpen"
         aria-controls="mobile-nav"
+        @click.capture="!menuOpen && measure('menu', 'header')"
         @click="menuOpen = !menuOpen"
       >
         <component :is="menuOpen ? X : Menu" :size="20" aria-hidden="true" />
       </button>
     </div>
     <nav v-if="menuOpen" id="mobile-nav" class="mobile-menu container" aria-label="Мобильное меню">
-      <RouterLink v-for="link in links" :key="link.to" :to="link.to" @click="menuOpen = false">{{
-        link.label
-      }}</RouterLink>
-      <BookingLink v-if="site.settings.cta.showInToolbar" @click="menuOpen = false" />
+      <RouterLink
+        v-for="link in links"
+        :key="link.to"
+        :to="link.to"
+        @click.capture="measure('navigate', 'menu', navigationTarget(link.to))"
+        @click="menuOpen = false"
+        >{{ link.label }}</RouterLink
+      >
+      <BookingLink v-if="site.settings.cta.showInToolbar" area="menu" @click="menuOpen = false" />
     </nav>
   </header>
 </template>

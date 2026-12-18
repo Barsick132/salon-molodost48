@@ -7,10 +7,12 @@ import { isVideo } from '@/utils/gallery';
 import type { Gallery } from '@molodost/shared';
 import type { ServiceCategorySummary } from '@/types/services';
 import WorksDisplay from '@/components/public/WorksDisplay.vue';
+import { usePageMeasurement } from '@/composables/useMeasurement';
 
 const router = useRouter();
 const site = useSiteStore();
 const gallery = ref<Gallery>();
+const measure = usePageMeasurement(() => (gallery.value ? { page: 'gallery' } : null));
 const categories = ref<ServiceCategorySummary[]>([]);
 const failed = ref(false);
 const filter = ref('');
@@ -59,6 +61,7 @@ onMounted(load);
             v-for="group in [{ id: '', name: 'Все работы' }, ...groups]"
             :key="group.id"
             :aria-pressed="filter === group.id"
+            @click.capture="measure('galleryFilter', 'gallery')"
             @click="
               filter = group.id;
               media = 'all';
@@ -73,6 +76,7 @@ onMounted(load);
             v-for="(label, key) in { all: 'Все', photo: 'Фото', video: 'Видео' }"
             :key="key"
             :aria-pressed="media === key"
+            @click.capture="measure('galleryFilter', 'gallery')"
             @click="
               media = key;
               count = 18;
@@ -90,7 +94,12 @@ onMounted(load);
         :show-descriptions="gallery.options.showDescriptions"
         :categories="groups"
       />
-      <button v-if="visible.length > count" class="site-action" @click="count += 18">
+      <button
+        v-if="visible.length > count"
+        class="site-action"
+        @click.capture="measure('moreWorks', 'gallery')"
+        @click="count += 18"
+      >
         Показать ещё
       </button>
     </template>

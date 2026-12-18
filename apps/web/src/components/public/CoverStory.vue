@@ -6,7 +6,10 @@ import type { HeroPayload } from '@/stores/blocks';
 import { useSiteStore } from '@/stores/site';
 import FittedName from './FittedName.vue';
 import BookingLink from './BookingLink.vue';
+import { useCtaMeasurement, useMeasure } from '@/composables/useMeasurement';
 
+const measure = useMeasure();
+const measureCta = useCtaMeasurement();
 const props = defineProps<{ cover: HeroPayload; first: boolean; more: boolean }>();
 const site = useSiteStore();
 const title = computed(() => heroTitle(props.cover, site.settings.brand.name));
@@ -37,6 +40,7 @@ watch(photos, () => {
 function turn(step: number) {
   const frames = available.value;
   if (frames.length < 2) return;
+  measure('carousel', 'cover');
   direction.value = step;
   const current = frames.indexOf(active.value ?? '');
   index.value = photos.value.indexOf(frames[(current + step + frames.length) % frames.length]!);
@@ -113,18 +117,24 @@ function scrollNext(event: MouseEvent) {
         </FittedName>
         <p v-if="cover.lead" class="hero__lead">{{ cover.lead }}</p>
         <div class="hero__cta">
-          <BookingLink v-if="site.settings.cta.showInHero" class="hero__cta-primary" />
+          <BookingLink v-if="site.settings.cta.showInHero" area="cover" class="hero__cta-primary" />
           <a
             v-if="cover.secondaryCtaLabel && secondary"
             :href="secondary"
             class="hero__cta-secondary"
+            @click.capture="measureCta('cover', secondary, secondary === site.settings.cta.url)"
             >{{ cover.secondaryCtaLabel }}</a
           >
         </div>
       </div>
     </div>
     <div class="container cover-base">
-      <RouterLink v-if="site.settings.contact.address" to="/contacts" class="hero__meta">
+      <RouterLink
+        v-if="site.settings.contact.address"
+        to="/contacts"
+        class="hero__meta"
+        @click.capture="measure('navigate', 'cover', 'contacts')"
+      >
         <MapPin :size="18" aria-hidden="true" />
         {{ site.settings.contact.address }}
       </RouterLink>

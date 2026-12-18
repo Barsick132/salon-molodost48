@@ -2,7 +2,9 @@
 import type { PromotionDetails } from '@molodost/shared';
 import BookingLink from './BookingLink.vue';
 import PromotionMeta from './PromotionMeta.vue';
+import { useMeasure } from '@/composables/useMeasurement';
 
+const measure = useMeasure();
 defineProps<{ item: PromotionDetails; preview?: boolean }>();
 </script>
 
@@ -24,8 +26,10 @@ defineProps<{ item: PromotionDetails; preview?: boolean }>();
           <p>{{ item.conditions }}</p>
         </section>
         <div v-if="!preview" class="actions">
-          <BookingLink />
-          <RouterLink to="/contacts">Контакты салона</RouterLink>
+          <BookingLink area="promotions" />
+          <RouterLink to="/contacts" @click.capture="measure('navigate', 'promotions', 'contacts')"
+            >Контакты салона</RouterLink
+          >
         </div>
       </div>
     </div>

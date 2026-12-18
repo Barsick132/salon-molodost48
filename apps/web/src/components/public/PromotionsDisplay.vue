@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { Promotion } from '@molodost/shared';
 import PromotionMeta from './PromotionMeta.vue';
+import { useMeasure } from '@/composables/useMeasurement';
 
+const measure = useMeasure();
 defineProps<{ items: Promotion[]; home?: boolean; preview?: boolean }>();
 </script>
 
@@ -10,6 +12,7 @@ defineProps<{ items: Promotion[]; home?: boolean; preview?: boolean }>();
     <li v-for="(item, index) in items" :key="item.id">
       <RouterLink
         :to="'/promotions/' + item.id"
+        @click.capture="measure('promotion', 'promotions', item.id)"
         class="offer"
         :class="{ illustrated: item.imageUrl }"
         :aria-label="item.title"

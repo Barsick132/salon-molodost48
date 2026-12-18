@@ -1,0 +1,98 @@
+import {
+  computed,
+  inject,
+  onBeforeUnmount,
+  provide,
+  ref,
+  watch,
+  watchPostEffect,
+  type InjectionKey,
+} from 'vue';
+import {
+  canMeasure,
+  classifyCta,
+  choiceKey,
+  createMeasurement,
+  type Choice,
+  type MeasureAction,
+  type ViewedPage,
+} from '@/utils/measurement';
+import type { MetricArea } from '@/types/analytics';
+
+interface Context {
+  open: (view: ViewedPage | null) => void;
+  act: MeasureAction;
+}
+const key: InjectionKey<Context> = Symbol('public-measurement');
+
+// Only PublicLayout provides a counter. Cards in an editor or an iframe are inert.
+export function provideMeasurement(guest: () => boolean) {
+  const enabled = computed(() => guest() && canMeasure(window));
+  const choice = ref<Choice>(null);
+  let page: ViewedPage | null = null;
+  let tracker: ReturnType<typeof createMeasurement> | undefined;
+  watch(
+    enabled,
+    (active, _, cleanup) => {
+      if (!active) return;
+      const instance = createMeasurement(window);
+      tracker = instance;
+      function sync() {
+        choice.value = instance.readChoice();
+        if (choice.value === 'allow') instance.report(page);
+      }
+      function storage(event: StorageEvent) {
+        if (!event.key || event.key === choiceKey) sync();
+      }
+      sync();
+      window.addEventListener('storage', storage);
+      window.addEventListener('pageshow', sync);
+      document.addEventListener('visibilitychange', sync);
+      cleanup(() => {
+        tracker = undefined;
+        window.removeEventListener('storage', storage);
+        window.removeEventListener('pageshow', sync);
+        document.removeEventListener('visibilitychange', sync);
+      });
+    },
+    { immediate: true },
+  );
+  provide(key, {
+    open(view) {
+      page = view;
+      tracker?.report(view);
+    },
+    act(action, area, target) {
+      tracker?.report(page, action, area, target);
+    },
+  });
+  function choose(value: Exclude<Choice, null>) {
+    if (!tracker) return;
+    choice.value = tracker.choose(value);
+    if (choice.value === 'allow') tracker.report(page);
+  }
+  return { enabled, choice, choose };
+}
+
+// Wait for real, visible page content. An invalid detail URL or an unavailable
+// module never registers a view, and the preview has no public context at all.
+export function usePageMeasurement(current: () => ViewedPage | null) {
+  const context = inject(key, null);
+  if (context) {
+    watchPostEffect(() => context.open(current()));
+    onBeforeUnmount(() => context.open(null));
+  }
+  return useMeasure();
+}
+
+export function useMeasure(): MeasureAction {
+  return inject(key, null)?.act ?? (() => {});
+}
+
+export function useCtaMeasurement() {
+  const measure = useMeasure();
+  return (area: MetricArea, href: string, booking = true) => {
+    const event = classifyCta(href, window.location.origin, booking);
+    if (event) measure(event.action, area, event.target);
+  };
+}

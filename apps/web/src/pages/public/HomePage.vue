@@ -14,6 +14,7 @@ import PromotionsDisplay from '@/components/public/PromotionsDisplay.vue';
 import { chooseWorks } from '@/utils/gallery';
 import { selectedPromotions } from '@/utils/promotions';
 import type { Gallery, Work, Promotion, Promotions } from '@molodost/shared';
+import { usePageMeasurement } from '@/composables/useMeasurement';
 
 const props = defineProps<{
   preview?: BlockBase[];
@@ -23,6 +24,10 @@ const props = defineProps<{
 }>();
 const site = useSiteStore();
 const store = useBlocksStore();
+const loaded = ref(false);
+const measure = usePageMeasurement(() =>
+  !props.preview && loaded.value && !store.loading && !store.error ? { page: 'home' } : null,
+);
 const categories = ref<ServiceCategorySummary[]>([]);
 const catalogueError = ref(false);
 const previewEnabled = computed(
@@ -140,8 +145,10 @@ async function loadCatalogue(signal?: AbortSignal) {
     if (!signal?.aborted && previewEnabled.value) catalogueError.value = true;
   }
 }
-onMounted(() => {
-  if (!props.preview) void store.fetchPublic();
+onMounted(async () => {
+  if (props.preview) return;
+  await store.fetchPublic();
+  loaded.value = true;
 });
 watch(
   needCategories,
@@ -186,7 +193,12 @@ watch(
             <h2 v-if="heading.title">{{ heading.title }}</h2>
             <p v-if="heading.description" class="description">{{ heading.description }}</p>
           </div>
-          <RouterLink class="all-link" to="/services">Весь прайс</RouterLink>
+          <RouterLink
+            class="all-link"
+            to="/services"
+            @click.capture="measure('navigate', 'services', 'services')"
+            >Весь прайс</RouterLink
+          >
         </div>
         <div class="service-grid">
           <article
@@ -195,7 +207,10 @@ watch(
             class="service-row"
             :style="{ '--step': i % 4 }"
           >
-            <RouterLink :to="{ path: '/services', hash: '#cat-' + s.slug }">
+            <RouterLink
+              :to="{ path: '/services', hash: '#cat-' + s.slug }"
+              @click.capture="measure('category', 'services', s.id)"
+            >
               <div v-if="s.imageUrl" class="service-photo">
                 <img :src="s.imageUrl" loading="lazy" alt="" />
               </div>
@@ -226,7 +241,11 @@ watch(
             </h2>
             <p v-if="b.payload.description" class="description">{{ b.payload.description }}</p>
           </div>
-          <RouterLink v-if="b.payload.showLink" to="/promotions" class="all-link"
+          <RouterLink
+            v-if="b.payload.showLink"
+            to="/promotions"
+            class="all-link"
+            @click.capture="measure('navigate', 'promotions', 'promotions')"
             >Все акции</RouterLink
           >
         </div>
@@ -238,7 +257,11 @@ watch(
             <h2>{{ b.payload.title || gallery?.options.title || site.settings.gallery?.title }}</h2>
             <p v-if="b.payload.description" class="description">{{ b.payload.description }}</p>
           </div>
-          <RouterLink v-if="b.payload.showLink" to="/gallery" class="all-link"
+          <RouterLink
+            v-if="b.payload.showLink"
+            to="/gallery"
+            class="all-link"
+            @click.capture="measure('navigate', 'gallery', 'gallery')"
             >Смотреть все</RouterLink
           >
         </div>
@@ -254,7 +277,11 @@ watch(
       <div v-else-if="b.type === 'faq'" class="container questions">
         <h2>{{ b.payload.title }}</h2>
         <div>
-          <details v-for="(item, i) in b.payload.items" :key="i">
+          <details
+            v-for="(item, i) in b.payload.items"
+            :key="i"
+            @toggle="($event.target as HTMLDetailsElement).open && measure('faq', 'content')"
+          >
             <summary>
               {{ item.question }}<Plus class="expand" :size="24" aria-hidden="true" /><Minus
                 class="collapse"
@@ -294,7 +321,11 @@ watch(
           <h2>{{ b.payload.title }}</h2>
           <p v-if="b.payload.lead" class="description">{{ b.payload.lead }}</p>
         </div>
-        <BookingLink v-if="site.settings.cta.showInCtaStripBlock" class="cta-strip__btn" />
+        <BookingLink
+          v-if="site.settings.cta.showInCtaStripBlock"
+          area="booking"
+          class="cta-strip__btn"
+        />
       </div>
     </section>
     <div v-if="(!preview && store.error) || catalogueError" class="container retry" role="alert">

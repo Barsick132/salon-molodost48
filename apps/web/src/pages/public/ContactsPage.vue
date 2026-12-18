@@ -5,7 +5,9 @@ import { mapEmbedUrl, useSiteStore } from '@/stores/site';
 import { phoneToTel } from '@/utils/phone';
 import { publicProfiles } from '@/utils/socials';
 import SocialLinks from '@/components/public/SocialLinks.vue';
+import { usePageMeasurement } from '@/composables/useMeasurement';
 
+const measure = usePageMeasurement(() => ({ page: 'contacts' }));
 const site = useSiteStore();
 const contact = computed(() => site.settings.contact);
 const phones = computed(() => contact.value.phones.filter(phoneToTel));
@@ -34,7 +36,11 @@ const routeUrl = computed(() => {
         <section v-if="contact.address" class="location">
           <h2>Адрес</h2>
           <p class="address">{{ contact.address }}</p>
-          <button class="site-action route-btn" @click="dialog?.showModal()">
+          <button
+            class="site-action route-btn"
+            @click.capture="measure('routeDialog', 'contacts')"
+            @click="dialog?.showModal()"
+          >
             <MapPin :size="18" aria-hidden="true" />
             Как проехать?
           </button>
@@ -47,13 +53,20 @@ const routeUrl = computed(() => {
           <h2>Телефоны</h2>
           <ul class="phones">
             <li v-for="phone in phones" :key="phone">
-              <a :href="phoneToTel(phone)">{{ phone }}</a>
+              <a :href="phoneToTel(phone)" @click.capture="measure('phone', 'contacts')">{{
+                phone
+              }}</a>
             </li>
           </ul>
         </section>
         <section v-if="contact.email">
           <h2>Электронная почта</h2>
-          <a :href="'mailto:' + contact.email" class="email">{{ contact.email }}</a>
+          <a
+            :href="'mailto:' + contact.email"
+            class="email"
+            @click.capture="measure('email', 'contacts')"
+            >{{ contact.email }}</a
+          >
         </section>
         <section v-if="networks.length">
           <h2>Мы в соцсетях</h2>
@@ -88,6 +101,7 @@ const routeUrl = computed(() => {
             ref="routeLink"
             class="site-action route-btn"
             :href="routeUrl"
+            @click.capture="measure('directions', 'contacts')"
             target="_blank"
             rel="noopener noreferrer"
             @click="dialog?.close()"

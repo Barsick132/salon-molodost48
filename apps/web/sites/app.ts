@@ -1,4 +1,6 @@
 import { galleryRoute, publicGallery, readGallery } from './gallery';
+import { analyticsReport } from './analytics-report';
+import { excludeMeasurement, recordMeasurement } from './measure';
 import { chooseWorks } from '../src/utils/gallery';
 import type { Promotion, Work } from '@molodost/shared';
 import {
@@ -50,6 +52,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
 
   const admin = path.startsWith('/api/admin/');
+  if (method === 'POST' && path === '/api/measure') return recordMeasurement(request, env);
   if (admin) {
     const owner = requireOwner(request, env);
     if (!read && request.headers.get('origin') !== url.origin) {
@@ -57,6 +60,8 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     if (method === 'GET' && path === '/api/admin/auth/me')
       return json({ ...owner, galleryTitle: (await readGallery(env)).options.title });
+    if (method === 'GET' && path === '/api/admin/analytics')
+      return json(await analyticsReport(env.DB, url));
     if (method === 'POST' && path === '/api/admin/media') return upload(request, env.BUCKET);
     if (method === 'DELETE' && path.startsWith('/api/admin/media/')) {
       return serveMedia(request, env.BUCKET, path.slice('/api/admin/media/'.length));
@@ -87,6 +92,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     const active = gallery.options.enabled && gallery.items.some((i) => !i.archived);
     return json({
       ...(settingsRoute(settings.data, url, method, body) as object),
+      analyticsExcluded: excludeMeasurement(request, env),
       gallery: active ? { title: gallery.options.title, inNav: gallery.options.inNav } : null,
       vacancies,
       promotions,
