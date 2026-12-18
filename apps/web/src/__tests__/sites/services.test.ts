@@ -19,11 +19,12 @@ describe('Sites catalogue', () => {
       'oai-authenticated-user-email': 'owner@example.org',
     };
     const run = vi.fn(async () => ({ meta: { changes: 1 } }));
+    const log = vi.fn(async () => ({ meta: { changes: 1 } }));
     const env: Env = {
       ADMIN_EMAIL: headers['oai-authenticated-user-email'],
       DB: {
         batch: vi.fn(),
-        prepare: () => ({
+        prepare: (sql) => ({
           bind() {
             return this;
           },
@@ -31,7 +32,7 @@ describe('Sites catalogue', () => {
             return null;
           },
           all: vi.fn(),
-          run,
+          run: sql.includes('INSERT INTO team_audit') ? log : run,
         }),
       },
       BUCKET: { put: vi.fn(), get: vi.fn(), delete: vi.fn() },
@@ -50,8 +51,10 @@ describe('Sites catalogue', () => {
     expect((await remove()).status).toBe(428);
     expect((await remove('1')).status).toBe(409);
     expect(run).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
     expect(await (await remove('0')).json()).toMatchObject({ revision: 1, deletedServices: 30 });
     expect(run).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledTimes(1);
   });
 
   it('reads all counts and rows from one snapshot without changing the public shape', () => {

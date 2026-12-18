@@ -1,3 +1,4 @@
+import { checkTeam } from './check-team.mjs';
 import { checkThemes, checkThemeSync } from './check-themes.mjs';
 import { checkLoft, checkNames } from './check-loft.mjs';
 import { checkGallery } from './check-gallery.mjs';
@@ -38,7 +39,15 @@ export async function checkBrowser(fetchSite, owner, env) {
       const headers = new Headers(await req.allHeaders());
       if (email) {
         for (const [name, value] of Object.entries(owner)) {
-          if (name.startsWith('oai-')) headers.set(name, name.endsWith('-email') ? email : value);
+          if (name.startsWith('oai-'))
+            headers.set(
+              name,
+              name.endsWith('-email')
+                ? email
+                : email === owner['oai-authenticated-user-email']
+                  ? value
+                  : 'member-' + email,
+            );
         }
       }
       const response = await fetchSite(url.pathname + url.search, {
@@ -59,6 +68,9 @@ export async function checkBrowser(fetchSite, owner, env) {
       await context.route('**/*', (route) => serve(route, getEmail()));
       return context;
     };
+    await checkTeam({ createContext, owner, fetchSite });
+    expect(errors).toEqual([]);
+    if (process.argv.includes('--team-only')) return;
     let email = '';
     const context = await createContext(() => email);
     const page = await context.newPage();

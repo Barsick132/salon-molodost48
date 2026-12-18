@@ -6,6 +6,8 @@
  * logout button always reachable (the email often overflows on a
  * 360px window and the logout falls off the right edge otherwise).
  */
+import { ref } from 'vue';
+import { api } from '@/api/client';
 import { Menu } from '@lucide/vue';
 import ThemePicker from '@/components/public/ThemePicker.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -19,6 +21,29 @@ defineEmits<{
 
 const isSites = import.meta.env.MODE === 'sites';
 const auth = useAuthStore();
+const error = ref(false);
+const signingOut = ref(false);
+function signal() {
+  try {
+    localStorage.setItem('molodost-team-auth', String(Date.now()));
+  } catch {
+    /* Storage is optional */
+  }
+}
+async function leave() {
+  if (signingOut.value) return;
+  signingOut.value = true;
+  error.value = false;
+  try {
+    if (isSites) await api('/team/logout', { method: 'POST' });
+    else await auth.logout();
+    signal();
+    window.location.replace('/');
+  } catch {
+    signingOut.value = false;
+    error.value = true;
+  }
+}
 </script>
 
 <template>
@@ -31,8 +56,16 @@ const auth = useAuthStore();
     <ThemePicker show-label />
     <div class="user">
       <span class="user__email">{{ auth.user?.email }}</span>
-      <a v-if="isSites" href="/signout-with-chatgpt?return_to=%2F" target="_top" class="user__logout">Выйти</a>
-      <button v-else class="user__logout" @click="auth.logout()">Выйти</button>
+      <a
+        v-if="isSites && auth.user?.provider !== 'google'"
+        @click="signal"
+        href="/signout-with-chatgpt?return_to=%2F"
+        target="_top"
+        class="user__logout"
+        >Выйти</a
+      >
+      <button v-else class="user__logout" :disabled="signingOut" @click="leave">Выйти</button>
+      <span v-if="error" role="alert">Не удалось выйти. Повторите попытку.</span>
     </div>
   </header>
 </template>
@@ -51,11 +84,19 @@ const auth = useAuthStore();
   z-index: 50;
 }
 .brand-mini {
-  font-size: .95rem;
-  font-weight: 600; text-decoration:underline; text-underline-offset:3px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   padding-left: 0.25rem;
 }
-.burger { flex: none; width:44px; height:44px; display:grid; place-items:center; }
+.burger {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
 .grow {
   flex: 1;
 }

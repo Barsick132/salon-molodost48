@@ -20,3 +20,5 @@ export * from './vacancies.js';
 export * from './promotions.js';
 
 export * from './public-content.js';
+
+export * from './team.js';

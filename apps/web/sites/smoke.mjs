@@ -114,7 +114,7 @@ assert.equal((await fetchSite('/assets/missing.js')).status, 404);
 
 assert.equal((await get('/readyz')).ok, true);
 assert.equal((await fetchSite('/api/admin/auth/me')).status, 401);
-assert.equal((await get('/api/admin/auth/me', owner)).role, 'admin');
+assert.equal((await get('/api/admin/auth/me', owner)).role, 'owner');
 assert.equal(
   (
     await fetchSite('/api/admin/services', {

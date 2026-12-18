@@ -1,19 +1,36 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { api, ApiError } from '@/api/client';
-import type { AdminUser } from '@molodost/shared';
+import { hasSection, type AdminUser, type TeamRole } from '@molodost/shared';
+type Profile = Omit<AdminUser, 'role'> & {
+  role: TeamRole;
+  galleryTitle?: string;
+  provider?: 'sites' | 'google';
+};
 
 export const useAuthStore = defineStore('auth', () => {
-  const user = ref<(AdminUser & { galleryTitle?: string }) | null>(null);
+  const user = ref<Profile | null>(null);
   const isAuthenticated = computed(() => user.value !== null);
 
   const accessDenied = ref(false);
 
-  async function check() {
-    accessDenied.value = false;
+  function canOpen(section: string) {
+    if (import.meta.env.MODE !== 'sites') return section !== 'team';
+    return !!user.value && hasSection(user.value.role, section);
+  }
+  let sequence = 0;
+  async function check(background = false) {
+    const id = ++sequence;
+    if (!background) accessDenied.value = false;
     try {
-      user.value = await api<AdminUser>('/admin/auth/me');
+      const next = await api<Profile>(background ? '/admin/auth/me?refresh=1' : '/admin/auth/me');
+      if (id === sequence) user.value = next;
     } catch (e) {
+      if (
+        id !== sequence ||
+        (background && !(e instanceof ApiError && [401, 403].includes(e.status)))
+      )
+        return;
       accessDenied.value = e instanceof ApiError && e.status === 403;
       user.value = null;
     }
@@ -60,6 +77,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     user,
     isAuthenticated,
+    canOpen,
     accessDenied,
     check,
     login,

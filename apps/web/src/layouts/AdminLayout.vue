@@ -8,7 +8,9 @@
  */
 import { X } from '@lucide/vue';
 import { ref, watch, onMounted, onUnmounted } from 'vue';
-import { RouterView, useRoute } from 'vue-router';
+import { teamStart } from '@molodost/shared';
+import { useAuthStore } from '@/stores/auth';
+import { RouterView, useRoute, useRouter } from 'vue-router';
 import AdminSidebar from '@/components/admin/AdminSidebar.vue';
 import AdminTopbar from '@/components/admin/AdminTopbar.vue';
 import { ConfirmDialog } from '@/components/ui';
@@ -16,6 +18,34 @@ import { ConfirmDialog } from '@/components/ui';
 const drawerOpen = ref(false);
 const isMobile = ref(false);
 const route = useRoute();
+const router = useRouter();
+const auth = useAuthStore();
+const hosted = import.meta.env.MODE === 'sites';
+let mounted = false;
+let checking = false;
+let timer: number | undefined;
+async function syncAccess() {
+  if (!mounted || checking || document.hidden || !route.meta.requiresAuth) return;
+  checking = true;
+  const before = auth.user?.id;
+  try {
+    await auth.check(true);
+    if (!mounted || !route.meta.requiresAuth) return;
+    if (!auth.user) {
+      await router.replace({ name: 'admin-login', query: { redirect: route.fullPath } });
+    } else if (before !== auth.user.id) {
+      // Never reuse another account's open drafts after switching in another tab.
+      window.location.replace(teamStart(auth.user.role));
+    } else if (!auth.canOpen(String(route.name).replace(/^admin-/, ''))) {
+      await router.replace(teamStart(auth.user.role));
+    }
+  } finally {
+    checking = false;
+  }
+}
+function changed(e: StorageEvent) {
+  if (e.key === 'molodost-team-auth') void syncAccess();
+}
 
 function closeDrawer() {
   drawerOpen.value = false;
@@ -27,10 +57,26 @@ function updateLayout() {
 }
 
 onMounted(() => {
+  mounted = true;
+  if (hosted) {
+    document.addEventListener('visibilitychange', syncAccess);
+    window.addEventListener('pageshow', syncAccess);
+    window.addEventListener('storage', changed);
+    window.addEventListener('team-refresh', syncAccess);
+    if (auth.user?.role !== 'owner') timer = window.setInterval(syncAccess, 60000);
+  }
   updateLayout();
   window.addEventListener('resize', updateLayout);
 });
-onUnmounted(() => window.removeEventListener('resize', updateLayout));
+onUnmounted(() => {
+  mounted = false;
+  window.clearInterval(timer);
+  document.removeEventListener('visibilitychange', syncAccess);
+  window.removeEventListener('pageshow', syncAccess);
+  window.removeEventListener('storage', changed);
+  window.removeEventListener('team-refresh', syncAccess);
+  window.removeEventListener('resize', updateLayout);
+});
 
 watch(
   () => route.fullPath,
@@ -57,7 +103,12 @@ watch(
     <!-- Mobile drawer -->
     <Teleport to="body">
       <Transition name="drawer">
-        <div v-if="drawerOpen" class="drawer-backdrop" @click.self="closeDrawer" @keydown.esc="closeDrawer">
+        <div
+          v-if="drawerOpen"
+          class="drawer-backdrop"
+          @click.self="closeDrawer"
+          @keydown.esc="closeDrawer"
+        >
           <div class="drawer">
             <button class="drawer-close" @click="closeDrawer" aria-label="Закрыть">
               <X :size="20" aria-hidden="true" />
@@ -96,17 +147,20 @@ watch(
   min-width: 0;
 }
 .admin-content {
-  width:100%; max-width:1320px; margin-inline:auto; padding: var(--space-8);
+  width: 100%;
+  max-width: 1320px;
+  margin-inline: auto;
+  padding: var(--space-8);
   flex: 1;
   min-width: 0;
 }
 
 @media (max-width: 900px) {
   .admin-layout {
-    grid-template-columns: minmax(0,1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .admin-content {
-    padding: clamp(.75rem, 3vw, 1.25rem);
+    padding: clamp(0.75rem, 3vw, 1.25rem);
   }
 }
 

@@ -60,6 +60,14 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
 
   const res = await fetch(url.toString(), init);
   if (!res.ok) {
+    if (
+      import.meta.env.MODE === 'sites' &&
+      path.startsWith('/admin/') &&
+      !path.startsWith('/admin/auth/') &&
+      [401, 403].includes(res.status)
+    ) {
+      window.dispatchEvent(new Event('team-refresh'));
+    }
     let payload: {
       error?: { code: string; message: string; details?: Record<string, unknown> };
     } | null = null;

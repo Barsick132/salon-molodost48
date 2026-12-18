@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useSiteStore } from '@/stores/site';
-import { nextTick, ref, watchEffect } from 'vue';
+import { nextTick, ref, watchEffect, onMounted, onBeforeUnmount } from 'vue';
 import { RouterView } from 'vue-router';
 import SiteHeader from '@/components/public/SiteHeader.vue';
 import SiteFooter from '@/components/public/SiteFooter.vue';
@@ -10,6 +10,13 @@ import { provideMeasurement } from '@/composables/useMeasurement';
 
 // Keep the booking widget off the admin entry point and out of the critical render path.
 const site = useSiteStore();
+function teamChange(e: StorageEvent) {
+  if (e.key !== 'molodost-team-auth') return;
+  site.settings.analyticsExcluded = true;
+  void site.fetch(true);
+}
+onMounted(() => window.addEventListener('storage', teamChange));
+onBeforeUnmount(() => window.removeEventListener('storage', teamChange));
 usePublicRefresh((newDay) => {
   if (newDay) void site.fetch(true);
 });

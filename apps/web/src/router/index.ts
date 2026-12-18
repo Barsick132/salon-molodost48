@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
+import { teamStart } from '@molodost/shared';
 import { canonicalPath } from '@/utils/publicRoutes';
 import PublicLayout from '@/layouts/PublicLayout.vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
@@ -37,6 +38,12 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   {
+    path: '/admin/invite',
+    name: 'admin-invite',
+    component: () => import('@/pages/admin/LoginPage.vue'),
+    meta: { layout: 'blank' },
+  },
+  {
     path: '/admin/login',
     name: 'admin-login',
     component: () => import('@/pages/admin/LoginPage.vue'),
@@ -48,6 +55,11 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true },
     children: [
       { path: '', redirect: '/admin/services' },
+      {
+        path: 'team',
+        name: 'admin-team',
+        component: () => import('@/pages/admin/TeamPage.vue'),
+      },
       {
         path: 'services',
         name: 'admin-services',
@@ -107,12 +119,15 @@ router.beforeEach(async (to) => {
   if (path !== to.path) return { path, query: to.query, hash: to.hash, replace: true };
   if (to.meta.requiresAuth) {
     const authStore = useAuthStore();
-    if (!authStore.isAuthenticated) {
+    if (!authStore.isAuthenticated || import.meta.env.MODE === 'sites') {
       await authStore.check();
     }
     if (!authStore.isAuthenticated) {
       return { name: 'admin-login', query: { redirect: to.fullPath } };
     }
+    const section = String(to.name).replace(/^admin-/, '');
+    if (!authStore.canOpen(section))
+      return { path: teamStart(authStore.user!.role), replace: true };
   }
   return true;
 });
