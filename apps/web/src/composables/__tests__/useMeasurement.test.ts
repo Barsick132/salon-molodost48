@@ -5,20 +5,23 @@ import { createPinia } from 'pinia';
 import { makeTestSiteSettings } from '@/__tests__/fixtures/site-settings';
 import PublicLayout from '@/layouts/PublicLayout.vue';
 import ContactsPage from '@/pages/public/ContactsPage.vue';
+import HomePage from '@/pages/public/HomePage.vue';
+import ServicesPage from '@/pages/public/ServicesPage.vue';
 import PromotionsPage from '@/pages/public/PromotionsPage.vue';
+import { api } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
 import { choiceKey } from '@/utils/measurement';
 import type { Measurement } from '@/types/analytics';
 
 const offerId = '3aca6c65-0515-4357-bc50-bf4b334f78ce';
 vi.mock('@/api/client', () => ({
-  api: async () => ({
+  api: vi.fn(async () => ({
     options: { title: 'Акции' },
     items: [{ id: offerId, title: 'Тестовая акция' }],
-  }),
+  })),
 }));
 
-async function visit(excluded = false, googleAnalyticsId?: string) {
+async function visit(excluded = false, googleAnalyticsId?: string, initial = '/contacts') {
   const events: Measurement[] = [];
   vi.spyOn(window, 'fetch').mockImplementation(async (resource, options) => {
     if (resource === '/api/measure') events.push(JSON.parse(String(options?.body)));
@@ -34,13 +37,13 @@ async function visit(excluded = false, googleAnalyticsId?: string) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/', redirect: '/contacts' },
+      { path: '/', component: HomePage, name: 'home' },
       { path: '/contacts', component: ContactsPage, name: 'contacts' },
       { path: '/promotions/:id?', component: PromotionsPage, name: 'promotions' },
-      { path: '/services', component: { template: '<div />' } },
+      { path: '/services', component: ServicesPage, name: 'services' },
     ],
   });
-  await router.push('/contacts');
+  await router.push(initial);
   const page = mount(PublicLayout, { global: { plugins: [pinia, router] } });
   await flushPromises();
   return { page, router, events };
@@ -89,6 +92,42 @@ it('uses the public consent controls, distinguishing page views, clicks and visi
     page.unmount();
   }
 });
+
+it.each([
+  ['/', 'home', '/blocks'],
+  ['/services', 'services', '/services'],
+] as const)(
+  'counts early header clicks on %s only after consent, with exactly one view',
+  async (url, name, endpoint) => {
+    let finish!: (data: unknown) => void;
+    const delayed = new Promise((resolve) => {
+      finish = resolve;
+    });
+    vi.mocked(api).mockImplementation(async (path) =>
+      path === endpoint ? delayed : { categories: [] },
+    );
+    const { page, events } = await visit(false, undefined, url);
+    try {
+      const booking = page.get('header .toolbar-cta');
+      booking.element.addEventListener('click', (event) => event.preventDefault());
+      await booking.trigger('click');
+      await page.get('aside .actions button:last-child').trigger('click');
+      expect(events).toHaveLength(0);
+      await booking.trigger('click');
+      expect(events.map((e) => [e.page, e.action, e.area])).toEqual([
+        [name, 'view', 'content'],
+        [name, 'book', 'header'],
+      ]);
+      document.dispatchEvent(new Event('visibilitychange'));
+      finish(name === 'home' ? { blocks: [] } : { categories: [] });
+      await flushPromises();
+      await booking.trigger('click');
+      expect(events.map((e) => e.action)).toEqual(['view', 'book', 'book']);
+    } finally {
+      page.unmount();
+    }
+  },
+);
 
 it('keeps the public site inert for a signed-in owner even after earlier visitor consent', async () => {
   localStorage.setItem(choiceKey, 'allow:G-ABC1234567');

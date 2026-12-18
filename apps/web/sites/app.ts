@@ -2,7 +2,7 @@ import { galleryRoute, publicGallery, readGallery } from './gallery';
 import { analyticsReport } from './analytics-report';
 import { excludeMeasurement, recordMeasurement } from './measure';
 import { chooseWorks } from '../src/utils/gallery';
-import type { Promotion, Work } from '@molodost/shared';
+import { settingSections, type Promotion, type Work } from '@molodost/shared';
 import {
   ensureModuleSlots,
   blocksRoute,
@@ -108,9 +108,25 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   if (path === '/api/settings' || /^\/api\/admin\/site(?:\/|$)/.test(path)) {
     return json(
-      await withSection(env.DB, 'settings', defaultSettings, !read, (settings) =>
-        settingsRoute(settings, url, method, body),
-      ),
+      await withSection(env.DB, 'settings', defaultSettings, !read, (settings, revision) => {
+        // Forms are independent. Saving the palette must not invalidate a contact draft.
+        const section = settingSections.find((key) => path === '/api/admin/site/' + key);
+        if (!section || read) return settingsRoute(settings, url, method, body);
+        const versions = (settings.sectionRevisions ??= {});
+        const expected = request.headers.get('if-match');
+        if (expected !== null && expected !== String(versions[section] ?? 0)) {
+          throw new HttpError(
+            409,
+            'conflict',
+            'Раздел изменился в другой вкладке. Скопируйте свои правки и обновите страницу.',
+          );
+        }
+        const result = settingsRoute(settings, url, method, body) as object;
+        versions[section] = revision + 1;
+        if (section === 'brand' && body && typeof body === 'object' && 'accentColor' in body)
+          versions.palettes = revision + 1;
+        return { ...result, sectionRevision: versions[section] };
+      }),
     );
   }
   if (path === '/api/blocks' || /^\/api\/admin\/blocks(?:\/|$)/.test(path)) {
@@ -172,9 +188,27 @@ async function route(request: Request, env: Env): Promise<Response> {
     const enabled =
       admin || (await readSection(env.DB, 'settings', defaultSettings)).data.pages.servicesEnabled;
     return json(
-      await withSection(env.DB, 'services', defaultCategories, !read, (categories) =>
-        servicesRoute(categories, url, method, body, enabled),
-      ),
+      await withSection(env.DB, 'services', defaultCategories, !read, (categories, revision) => {
+        if (!read) {
+          const expected = request.headers.get('if-match');
+          if (expected === null) {
+            throw new HttpError(
+              428,
+              'revision_required',
+              'Обновите страницу каталога перед сохранением.',
+            );
+          }
+          if (expected !== String(revision)) {
+            throw new HttpError(
+              409,
+              'conflict',
+              'Каталог изменился в другой вкладке. Проверьте актуальные данные.',
+            );
+          }
+        }
+        const result = servicesRoute(categories, url, method, body, enabled);
+        return admin ? { ...result, revision: read ? revision : revision + 1 } : result;
+      }),
     );
   }
   throw notFound();

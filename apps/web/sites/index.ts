@@ -1,5 +1,7 @@
 import { type Env, handleApi } from './app';
+import { canonicalPath } from '../src/utils/publicRoutes';
 import { paletteStyles } from '../src/utils/accent';
+import { excludeMeasurement } from './measure';
 import { escapeHtml } from './seo-content';
 import { headTags, pageInfo, sitemap } from './seo';
 
@@ -21,7 +23,14 @@ function renderDocument(html: string, info: Awaited<ReturnType<typeof pageInfo>>
     paletteStyles(site) +
     '</style>' +
     (seo.canonical ? initialStyles : '');
+  // Only filtered public payloads are embedded. Never serialize request headers or credentials.
+  const bootstrap = info.initial
+    ? '<script type="application/json" id="initial-page">' +
+      JSON.stringify(info.initial).replaceAll('<', '\\u003c') +
+      '</script>'
+    : '';
   return html
+    .replace('</body>', () => bootstrap + '</body>')
     .replace('</head>', () => extra + '</head>')
     .replace(/<title>.*?<\/title>/, () => '<title>' + escapeHtml(seo.title) + '</title>')
     .replace(
@@ -60,6 +69,8 @@ export default {
         'User-agent: *\nAllow: /\nSitemap: ' + origin + '/sitemap.xml\n',
         'text/plain; charset=utf-8',
       );
+    const canonical = canonicalPath(pathname);
+    if (canonical !== pathname) return Response.redirect(origin + canonical + url.search, 301);
     if (pathname === '/index.html') return Response.redirect(origin + '/' + url.search, 301);
     try {
       if (pathname === '/sitemap.xml')
@@ -77,7 +88,15 @@ export default {
           : undefined);
       if (!file) return new Response(null, { status: 404, headers: { 'X-Robots-Tag': 'noindex' } });
       if (file.type === 'text/html') {
-        const info = await pageInfo(env, origin, pathname);
+        const info = await pageInfo(env, origin, pathname, get);
+        if (info.initial) {
+          // The SEO reader is always anonymous. The actual browser may be the owner or opt out.
+          headers.set('Cache-Control', 'private, no-store');
+          if (excludeMeasurement(request, env)) {
+            info.initial.settings.analyticsExcluded = true;
+            delete info.initial.settings.googleAnalyticsId;
+          }
+        }
         if (!info.seo.canonical) headers.set('X-Robots-Tag', info.seo.robots);
         return reply(
           get ? renderDocument(file.body, info) : null,

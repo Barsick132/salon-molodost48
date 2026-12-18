@@ -135,7 +135,7 @@ async function switchModule() {
   );
 }
 
-function save(details: PromotionDetails) {
+function save(details: PromotionDetails | FormData) {
   const id = typeof editor.value === 'object' ? editor.value.id : '';
   return update(id ? '/' + id : '', details, id ? 'Изменения сохранены' : 'Акция добавлена');
 }

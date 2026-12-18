@@ -3,6 +3,7 @@ import { createPinia } from 'pinia';
 import App from './App.vue';
 import { router } from './router';
 import { useSiteStore } from './stores/site';
+import { initialPageKey, readInitialPage } from './utils/initialPage';
 import { installSeo } from './utils/seo';
 import { installTheme } from './utils/theme';
 import './styles/main.css';
@@ -15,7 +16,13 @@ app.use(router);
 
 const site = useSiteStore();
 app.onUnmount(installTheme());
-void site.fetch();
+let initial = readInitialPage();
+if (initial) {
+  site.settings = { ...initial.settings, loaded: true };
+  app.provide(initialPageKey, () => initial);
+} else {
+  void site.fetch();
+}
 
 // The initial HTML is server-rendered. Keep the open tab in sync with
 // edits too, including the case where the owner removes the icon.
@@ -37,4 +44,9 @@ watchEffect(() => {
   if (icon.getAttribute('href') !== faviconUrl) icon.href = faviconUrl;
 });
 
-app.mount('#app');
+// Preserve the server document during lazy route loading. The initial components
+// synchronously consume their public data. Later visits must fetch a fresh snapshot.
+void router.isReady().then(() => {
+  app.mount('#app');
+  initial = undefined;
+});

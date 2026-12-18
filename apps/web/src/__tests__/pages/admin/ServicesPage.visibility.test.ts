@@ -201,4 +201,47 @@ describe('admin services module', () => {
     expect(button('Сохранить').element.disabled).toBe(false);
     expect(site.settings.servicesSection.title).toBe(initial);
   });
+
+  it('never resubmits a stale service draft with the revision from a newer snapshot', async () => {
+    const category = { id: 'hair', name: 'Стрижки', slug: 'hair', isActive: true };
+    const snapshot = (revision: number, priceFrom: number) => ({
+      revision,
+      categories: [{ ...category, serviceCount: 1 }],
+      services: [
+        {
+          id: 'cut',
+          name: 'Стрижка',
+          category,
+          categoryId: category.id,
+          description: '',
+          isActive: true,
+          isPopular: false,
+          priceFrom,
+          priceTo: null,
+          durationMinutes: 60,
+        },
+      ],
+    });
+    mockedApi.mockResolvedValueOnce(snapshot(2, 1200));
+    const { page } = await mountAdminServices();
+    const edit = () => page.get('.data-row [title="Редактировать"]').trigger('click');
+    await edit();
+    const form = page.get('dialog[open] form');
+    await form.get('textarea').setValue('Черновик описания');
+    mockedApi
+      .mockRejectedValueOnce(new ApiError(409, 'conflict', 'Конфликт'))
+      .mockResolvedValueOnce(snapshot(3, 1800));
+    await form.trigger('submit');
+    await flushPromises();
+    expect(mockedApi).toHaveBeenNthCalledWith(1, '/admin/services/cut', {
+      method: 'PATCH',
+      headers: { 'If-Match': '2' },
+      body: { description: 'Черновик описания' },
+    });
+    expect(form.get('textarea').element.value).toBe('Черновик описания');
+    expect(form.get<HTMLButtonElement>('[type=submit]').element.disabled).toBe(true);
+    await form.trigger('submit');
+    expect(mockedApi).toHaveBeenCalledTimes(2);
+    expect(page.get('.data-row .col-price').text().replace(/\s/g, '')).toBe('1800₽');
+  });
 });

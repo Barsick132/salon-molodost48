@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch, onBeforeUnmount, type ObjectDirective } from 'vue';
+import {
+  inject,
+  computed,
+  onMounted,
+  ref,
+  watch,
+  onBeforeUnmount,
+  type ObjectDirective,
+} from 'vue';
 import { useSiteStore } from '@/stores/site';
 import { useBlocksStore, type BlockBase } from '@/stores/blocks';
 import { api } from '@/api/client';
@@ -14,6 +22,8 @@ import PromotionsDisplay from '@/components/public/PromotionsDisplay.vue';
 import { chooseWorks } from '@/utils/gallery';
 import { selectedPromotions } from '@/utils/promotions';
 import type { Gallery, Work, Promotion, Promotions } from '@molodost/shared';
+import { usePublicRefresh } from '@/composables/usePublicRefresh';
+import { initialPageKey } from '@/utils/initialPage';
 import { usePageMeasurement } from '@/composables/useMeasurement';
 
 const props = defineProps<{
@@ -24,11 +34,19 @@ const props = defineProps<{
 }>();
 const site = useSiteStore();
 const store = useBlocksStore();
-const loaded = ref(false);
-const measure = usePageMeasurement(() =>
-  !props.preview && loaded.value && !store.loading && !store.error ? { page: 'home' } : null,
+const initial = !props.preview ? inject(initialPageKey, undefined)?.() : undefined;
+const loaded = ref(!!initial?.home);
+if (initial?.home) void store.fetchPublic(initial.home);
+const measure = usePageMeasurement(
+  () =>
+    !props.preview && loaded.value && !store.loading && !store.error ? { page: 'home' } : null,
+  () => (!props.preview && !loaded.value && !store.error ? { page: 'home' } : null),
 );
-const categories = ref<ServiceCategorySummary[]>([]);
+if (!props.preview)
+  usePublicRefresh((newDay) => {
+    if (newDay || store.promotions.length) void store.fetchPublic();
+  });
+const categories = ref<ServiceCategorySummary[]>(initial?.categories ?? []);
 const catalogueError = ref(false);
 const previewEnabled = computed(
   () =>
@@ -146,14 +164,14 @@ async function loadCatalogue(signal?: AbortSignal) {
   }
 }
 onMounted(async () => {
-  if (props.preview) return;
+  if (props.preview || initial?.home) return;
   await store.fetchPublic();
   loaded.value = true;
 });
 watch(
   needCategories,
-  (visible, _, cleanup) => {
-    if (!visible) return;
+  (visible, previous, cleanup) => {
+    if (!visible || (previous === undefined && initial?.categories)) return;
     const controller = new AbortController();
     cleanup(() => controller.abort());
     void loadCatalogue(controller.signal);

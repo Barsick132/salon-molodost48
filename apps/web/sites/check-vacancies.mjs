@@ -163,10 +163,7 @@ export async function checkVacancies(admin, guest) {
   await modal.getByRole('radio', { name: 'Справа', exact: true }).check();
   const preview = modal.getByLabel('Предпросмотр вакансии');
   await expect(preview).toBeVisible();
-  await expect(preview.getByAltText(imageAlt)).toHaveAttribute(
-    'src',
-    /^\/api\/admin\/vacancies\/images\//,
-  );
+  await expect(preview.getByAltText(imageAlt)).toHaveAttribute('src', /^blob:/);
   await expect(preview.getByRole('listitem')).toHaveText([
     'Портфолио',
     'Опыт сложного окрашивания',
@@ -175,6 +172,10 @@ export async function checkVacancies(admin, guest) {
   await save();
   await expect(row).toBeVisible();
   await button('Редактировать', row).click();
+  await expect(preview.getByAltText(imageAlt)).toHaveAttribute(
+    'src',
+    /^\/api\/admin\/vacancies\/images\//,
+  );
   await expect(field('Описание фотографии')).toHaveValue(imageAlt);
   await expect(modal.getByRole('radio', { name: 'Справа', exact: true })).toBeChecked();
   await field('График').fill('Два через два');

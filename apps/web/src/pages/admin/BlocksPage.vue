@@ -50,6 +50,7 @@ import BlockArt from '@/components/admin/BlockArt.vue';
 
 const gallery = ref<Gallery>(emptyGallery());
 const galleryFailed = ref(false);
+const galleryLoading = ref(false);
 const promotions = ref<Promotions>({ options: PromotionOptions.parse({}), items: [] });
 const promotionsFailed = ref(false);
 const promotionsLoading = ref(false);
@@ -180,7 +181,7 @@ function enabled(b: BlockBase) {
 }
 function unavailable(type: BlockType) {
   return (
-    (type === 'gallery' && galleryFailed.value) ||
+    (type === 'gallery' && (galleryFailed.value || galleryLoading.value)) ||
     (type === 'promotions' && (promotionsFailed.value || promotionsLoading.value))
   );
 }
@@ -189,6 +190,7 @@ function reason(b: BlockBase) {
   if (b.type === 'catalogue' && !site.settings.pages.servicesEnabled)
     return 'Модуль услуг выключен';
   if (b.type === 'gallery') {
+    if (galleryLoading.value) return 'Загружаем работы…';
     if (galleryFailed.value) return 'Галерея недоступна';
     if (!gallery.value.options.enabled) return 'Модуль выключен';
     if (!chooseWorks(gallery.value.items, b.payload).length) return 'Нет работ для показа';
@@ -370,10 +372,7 @@ function populateForm(b: BlockBase) {
   motion.value = b.payload.motion !== false;
   if (b.type === 'promotions') promotionForm.value = PromotionBlock.parse(b.payload);
   if (b.type === 'gallery')
-    galleryForm.value = {
-      ...b.payload,
-      selection: b.payload.selection.filter((id) => gallery.value.items.some((i) => i.id === id)),
-    };
+    galleryForm.value = { ...b.payload, selection: [...b.payload.selection] };
   if (b.type === 'faq')
     faq.value = { title: b.payload.title, items: b.payload.items.map((i) => ({ ...i })) };
   if (b.type === 'hero') {
@@ -382,7 +381,11 @@ function populateForm(b: BlockBase) {
     heroForm.value = {
       ...HeroBlock.parse({}),
       ...b.payload,
-      title: heroTitle(b.payload, site.settings.brand.name),
+      // An explicitly cleared title follows the brand, including after a later edit.
+      title:
+        b.payload.titleBefore?.trim() || b.payload.titleAccent?.trim()
+          ? heroTitle(b.payload, site.settings.brand.name)
+          : (b.payload.title ?? ''),
       // PATCH merges fields, so clear both old parts in the draft before saving.
       titleBefore: '',
       titleAccent: '',
@@ -550,12 +553,16 @@ const summary = (b: BlockBase): string => {
 };
 
 async function getGallery() {
+  if (galleryLoading.value) return;
+  galleryLoading.value = true;
   galleryFailed.value = false;
   try {
     gallery.value = await api<Gallery>('/admin/gallery');
     site.galleryTitle = gallery.value.options.title;
   } catch {
     galleryFailed.value = true;
+  } finally {
+    galleryLoading.value = false;
   }
 }
 async function getPromotions() {

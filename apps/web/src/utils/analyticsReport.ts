@@ -183,7 +183,7 @@ export function analyticsCsv(data: AnalyticsReport) {
       actionLabels[row.action],
       pageLabels[row.page],
       areaLabels[row.area],
-      row.target,
+      row.targetId ? row.target + ' · ' + row.targetId : row.target,
       row.visitors,
       row.visits,
       '',

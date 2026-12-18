@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import ContentIcon from '@/components/ui/ContentIcon.vue';
 import { ChevronDown, Phone, Search, Star, X } from '@lucide/vue';
-import { computed, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, inject, onMounted, onBeforeUnmount, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import type { Service, ServiceCategory } from '@molodost/shared';
+import type { PublicCategory as CategoryWithServices } from '@molodost/shared';
+import { availableLink } from '@/utils/publicRoutes';
 import { api } from '@/api/client';
 import BookingLink from '@/components/public/BookingLink.vue';
 import { useSiteStore } from '@/stores/site';
 import { pickBookingPhone, phoneToTel } from '@/utils/phone';
 import { formatPrice, formatDuration, countServices } from '@/types/services';
+import { initialPageKey } from '@/utils/initialPage';
 import { usePageMeasurement } from '@/composables/useMeasurement';
 
 const site = useSiteStore();
@@ -24,9 +26,8 @@ const onlineBooking = computed(() => {
   return (
     showInCtaStripBlock &&
     label.trim() &&
-    url.trim() &&
-    url !== '#' &&
-    !/^\/services(?:[/?#]|$)/.test(url)
+    availableLink(url.trim(), site.settings, window.location.origin) &&
+    !/^\/services(?:[/?#]|$)/i.test(url)
   );
 });
 
@@ -36,18 +37,20 @@ watchEffect(() => {
   }
 });
 
-type CategoryWithServices = ServiceCategory & { services: Service[] };
-const categories = ref<CategoryWithServices[]>([]);
+const initial = inject(initialPageKey, undefined)?.()?.categories;
+const categories = ref<CategoryWithServices[]>(initial ?? []);
 const activeSlug = ref('');
 const categorySections = ref<HTMLElement[]>([]);
-const loading = ref(true);
+const loading = ref(!initial);
 const error = ref('');
 const query = ref('');
 const tabs = ref<HTMLElement>();
-const measure = usePageMeasurement(() =>
-  site.settings.pages.servicesEnabled && !loading.value && !error.value
-    ? { page: 'services' }
-    : null,
+const measure = usePageMeasurement(
+  () =>
+    site.settings.pages.servicesEnabled && !loading.value && !error.value
+      ? { page: 'services' }
+      : null,
+  () => (site.settings.pages.servicesEnabled && loading.value ? { page: 'services' } : null),
 );
 watch(query, (value, previous) => {
   if (value.trim() && !previous.trim()) measure('search', 'services');
@@ -99,7 +102,10 @@ async function load() {
     loading.value = false;
   }
 }
-onMounted(load);
+onMounted(() => {
+  if (!initial) void load();
+  else if (route.hash.startsWith('#cat-')) setActive(route.hash.slice(5));
+});
 
 // Home links resolve only after Vue has mounted the asynchronous list.
 watch(
@@ -110,20 +116,30 @@ watch(
   { flush: 'post' },
 );
 
+const viewportHeight = ref(0);
+function updateHeight() {
+  viewportHeight.value = window.innerHeight;
+}
+onMounted(() => {
+  updateHeight();
+  window.addEventListener('resize', updateHeight);
+});
+onBeforeUnmount(() => window.removeEventListener('resize', updateHeight));
+
 watch(
-  filtered,
-  (visible, _, onCleanup) => {
+  [filtered, viewportHeight],
+  ([visible, height], _, onCleanup) => {
     if (!visible.some((cat) => cat.slug === activeSlug.value)) {
       activeSlug.value = visible[0]?.slug ?? '';
     }
-    if (!visible.length || typeof IntersectionObserver === 'undefined') return;
+    if (!height || !visible.length || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) activeSlug.value = entry.target.id.slice(4);
         }
       },
-      { rootMargin: `-150px 0px -${Math.max(0, window.innerHeight - 220)}px 0px` },
+      { rootMargin: `-150px 0px -${Math.max(0, height - 220)}px 0px` },
     );
     for (const el of categorySections.value) observer.observe(el);
     onCleanup(() => observer.disconnect());

@@ -63,12 +63,17 @@ type ImageScope = 'media' | keyof typeof prefixes;
 const imageKey = (scope: ImageScope, name: string) =>
   scope === 'media' ? name : scope + '/' + name;
 
-export async function upload(request: Request, bucket: Bucket, scope: ImageScope = 'media') {
+export async function imageForm(request: Request) {
   if (Number(request.headers.get('content-length')) > maxBytes + 65536) {
     throw new HttpError(413, 'too_large', 'Максимальный размер файла 12 МБ');
   }
   const form = await request.formData().catch(() => null);
-  const file = form?.get('file');
+  if (!form) throw new HttpError(400, 'no_file', 'Выберите изображение');
+  return form;
+}
+
+export async function storeImage(form: FormData, bucket: Bucket, scope: ImageScope) {
+  const file = form.get('file');
   if (!file || typeof file === 'string' || !file.size) {
     throw new HttpError(400, 'no_file', 'Выберите изображение');
   }
@@ -90,14 +95,19 @@ export async function upload(request: Request, bucket: Bucket, scope: ImageScope
   const storedAs = crypto.randomUUID() + '.' + ext;
   const key = imageKey(scope, storedAs);
   await bucket.put(key, data, { httpMetadata: { contentType: file.type } });
-  if (scope !== 'media') return json({ url: prefixes[scope] + storedAs });
-  return json({
-    url: '/media/' + storedAs,
+  return {
+    url: (scope === 'media' ? '/media/' : prefixes[scope]) + storedAs,
+    key,
     storedAs,
     filename: file.name,
     size: file.size,
     mime: file.type,
-  });
+  };
+}
+
+export async function upload(request: Request, bucket: Bucket, scope: ImageScope = 'media') {
+  const { key: _, ...image } = await storeImage(await imageForm(request), bucket, scope);
+  return json(scope === 'media' ? image : { url: image.url });
 }
 
 export async function serveMedia(

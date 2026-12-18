@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 
 // Uses the isolated SQLite and in-memory image bucket from smoke.mjs.
-export async function checkSettings(page) {
+export async function checkSettings(page, hold) {
   const card = (name) =>
     page.locator('.admin-settings section.card').filter({
       has: page.getByRole('heading', { name, exact: true }),
@@ -18,6 +18,19 @@ export async function checkSettings(page) {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/admin/settings');
   const previousTitle = await page.title();
+  // Edits made after the PUT was serialized must not receive its success badge.
+  const releaseBrand = hold('/api/admin/site/brand');
+  const slogan = brand.getByLabel('Слоган');
+  await slogan.fill('Версия для отправки');
+  const submitted = page.waitForRequest('**/api/admin/site/brand');
+  await brand.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await submitted;
+  await slogan.fill('Новый черновик');
+  releaseBrand();
+  await expect(brand.locator('.flash--info')).toContainText('новые изменения');
+  await expect(brand.locator('.flash--ok')).toHaveCount(0);
+  await expect(slogan).toHaveValue('Новый черновик');
+
   await brand.getByLabel('SEO title').fill('Проверка заголовка');
   await brand.getByLabel('SEO description').fill('Описание салона');
   await brand.getByLabel('Слоган').fill('Наш салон');
@@ -123,6 +136,16 @@ export async function checkSettings(page) {
     'content',
     'Описание салона',
   );
+
+  // The other tab saw a newer palette but did not load this brand revision.
+  const staleBrand = otherAdmin
+    .locator('section.card')
+    .filter({ has: otherAdmin.getByRole('heading', { name: 'Бренд', exact: true }) });
+  await staleBrand.getByLabel('Слоган').fill('Черновик второй вкладки');
+  const staleSave = otherAdmin.waitForResponse('**/api/admin/site/brand');
+  await staleBrand.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  expect((await staleSave).status()).toBe(409);
+  await expect(staleBrand.getByLabel('Слоган')).toHaveValue('Черновик второй вкладки');
 
   // Saving the brand must not replace either of the saved palettes.
   await page.emulateMedia({ colorScheme: 'light' });

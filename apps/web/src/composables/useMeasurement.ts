@@ -20,8 +20,9 @@ import {
 import type { MetricArea } from '@/types/analytics';
 import { validGoogleId } from '@/utils/googleAnalytics';
 
+type PageContext = () => ViewedPage | null;
 interface Context {
-  open: (view: ViewedPage | null) => void;
+  open: (view: ViewedPage | null, pending?: PageContext) => void;
   act: MeasureAction;
 }
 const key: InjectionKey<Context> = Symbol('public-measurement');
@@ -32,6 +33,7 @@ export function provideMeasurement(guest: () => boolean, google: () => string | 
   const googleId = computed(() => validGoogleId(google()));
   const choice = ref<Choice>(null);
   let page: ViewedPage | null = null;
+  let pendingPage: PageContext | undefined;
   let tracker: ReturnType<typeof createMeasurement> | undefined;
   watch(
     [enabled, googleId],
@@ -41,7 +43,7 @@ export function provideMeasurement(guest: () => boolean, google: () => string | 
       tracker = instance;
       function sync() {
         choice.value = instance.readChoice();
-        if (choice.value === 'allow') instance.report(page);
+        if (page && choice.value === 'allow') instance.report(page);
       }
       function storage(event: StorageEvent) {
         if (!event.key || event.key === choiceKey) sync();
@@ -61,28 +63,30 @@ export function provideMeasurement(guest: () => boolean, google: () => string | 
     { immediate: true },
   );
   provide(key, {
-    open(view) {
+    open(view, pending) {
       page = view;
-      tracker?.report(view);
+      pendingPage = pending;
+      // An explicit action during loading may already have counted this view.
+      if (view || !pending) tracker?.report(view);
     },
     act(action, area, target) {
-      tracker?.report(page, action, area, target);
+      tracker?.report(page ?? pendingPage?.() ?? null, action, area, target);
     },
   });
   function choose(value: Exclude<Choice, null>) {
     if (!tracker) return;
     choice.value = tracker.choose(value);
-    if (choice.value === 'allow') tracker.report(page);
+    if (page && choice.value === 'allow') tracker.report(page);
   }
   return { enabled, googleId, choice, choose };
 }
 
-// Wait for real, visible page content. An invalid detail URL or an unavailable
-// module never registers a view, and the preview has no public context at all.
-export function usePageMeasurement(current: () => ViewedPage | null) {
+// Automatic views wait for content. Known routes may opt into early clicks
+// on the already visible header/footer. Never assume an unverified card exists.
+export function usePageMeasurement(current: PageContext, pending?: PageContext) {
   const context = inject(key, null);
   if (context) {
-    watchPostEffect(() => context.open(current()));
+    watchPostEffect(() => context.open(current(), pending));
     onBeforeUnmount(() => context.open(null));
   }
   return useMeasure();

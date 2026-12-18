@@ -89,6 +89,7 @@ export async function checkAnalyticsStorage({ fetchSite, owner, get, db }) {
     assert.equal(data.goals.find((row) => row.action === 'social').visits, 1);
     assert.equal(data.pages.find((row) => row.page === 'services').converted, 1);
     assert.equal(data.clicks.find((row) => row.action === 'category').target, cat.name);
+    assert.equal(data.clicks.find((row) => row.action === 'category').targetId, cat.id);
     assert.equal(data.devices.find((row) => row.label === 'Телефон').visits, 2);
     assert.equal(data.entries.find((row) => row.label === 'Главная').visits, 2);
     assert.equal(data.sources.find((row) => row.label === 'ВКонтакте').visits, 2);
@@ -106,6 +107,7 @@ export async function checkAnalyticsStorage({ fetchSite, owner, get, db }) {
     const today = await report('?days=1');
     const yesterday = today.previousTo;
     const copy = db.prepare(`INSERT INTO analytics_events
+      (id,recorded_at,day,hour,visitor,session,page,action,area,target,source,device)
       SELECT ?,recorded_at-86400000,?,hour,visitor,session,page,action,area,target,source,device FROM analytics_events WHERE action='view' LIMIT 1`);
     copy.run('previous', yesterday);
     copy.run('expired', '2001-01-01');
@@ -116,6 +118,7 @@ export async function checkAnalyticsStorage({ fetchSite, owner, get, db }) {
       db.prepare("SELECT COUNT(*) n FROM analytics_events WHERE id='expired'").get().n,
       0,
     );
+    await checkClickTargets(db, send, report);
     for (let i = 0; i < 92; i++) await send({ action: 'phone', area: 'footer' });
     assert.equal(
       db
@@ -127,6 +130,54 @@ export async function checkAnalyticsStorage({ fetchSite, owner, get, db }) {
     db.exec('ROLLBACK TO analytics_test; RELEASE analytics_test');
   }
   console.log('Analytics access, retention, deduplication, goals and periods passed.');
+}
+
+async function checkClickTargets(db, send, report) {
+  const title = 'Новогодняя скидка';
+  const first = { id: crypto.randomUUID(), title, startDate: '', endDate: '', archived: false };
+  const second = { ...first, id: crypto.randomUUID() };
+  const save = () =>
+    db
+      .prepare(
+        "INSERT OR REPLACE INTO promotions(section,document,revision) VALUES('promotions',?,1)",
+      )
+      .run(JSON.stringify({ options: { enabled: true }, items: [first, second] }));
+  save();
+  const open = (item) => send({ action: 'promotion', area: 'promotions', target: item.id });
+  assert.equal(await open(first), 204);
+  assert.equal(await open(second), 204);
+  // This is how old, label-only events look after the additive migration.
+  db.prepare(
+    `INSERT INTO analytics_events
+      (id,recorded_at,day,hour,visitor,session,page,action,area,target,source,device)
+      SELECT ?,recorded_at,day,hour,visitor,session,page,action,area,target,source,device
+      FROM analytics_events WHERE target_id = ? LIMIT 1`,
+  ).run('legacy', first.id);
+  const groups = async () => (await report()).clicks.filter((row) => row.action === 'promotion');
+  assert.deepEqual(
+    (await groups()).map((row) => row.targetId).sort(),
+    ['', first.id, second.id].sort(),
+  );
+  first.title = 'Зимняя скидка';
+  save();
+  assert.equal(await open(first), 204);
+  first.archived = true;
+  save();
+  const rows = await groups();
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].targetId, first.id);
+  assert.equal(rows[0].target, first.title);
+  assert.equal(rows[0].clicks, 2);
+  assert.equal(rows[0].visits, 1);
+  assert.equal(await open(first), 400);
+  const detail = { page: 'promotion', target: first.id };
+  assert.equal(await send(detail), 400);
+  assert.equal(await send({ ...detail, action: 'book', area: 'promotions' }), 400);
+  assert.equal(await send({ ...detail, action: 'book', area: 'header' }), 204);
+  assert.equal(await send({ ...detail, action: 'phone', area: 'footer' }), 204);
+  const globalClicks = (await report()).clicks.filter((row) => row.page === 'promotion');
+  assert.equal(globalClicks.length, 2);
+  assert.ok(globalClicks.every((row) => !row.target && !row.targetId));
 }
 
 export async function checkAnalytics(admin, guest, fetchSite, owner) {

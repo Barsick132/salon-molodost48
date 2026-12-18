@@ -8,6 +8,7 @@ import {
   type PromotionOptions,
 } from '@molodost/shared';
 import ModulePhoto from './ModulePhoto.vue';
+import { useListingPhoto } from './useListingPhoto';
 import { Btn, Field } from '@/components/ui';
 import PromotionDetailsView from '@/components/public/PromotionDetailsView.vue';
 
@@ -19,7 +20,7 @@ const props = defineProps<{
   error: string;
 }>();
 const emit = defineEmits<{
-  save: [details: PromotionDetails];
+  save: [details: PromotionDetails | FormData];
   configure: [options: PromotionOptions];
   close: [];
 }>();
@@ -43,9 +44,8 @@ if (typeof props.editing === 'object') {
   const { id, ...details } = props.editing;
   draft.value = details;
 }
-const uploading = ref(false);
+const { previewItem, replacePhoto, withPhoto } = useListingPhoto(draft);
 const preview = ref(false);
-const locked = computed(() => props.busy || uploading.value);
 const checked = computed(() => PromotionDetails.safeParse(draft.value));
 function dateError(field: 'startDate' | 'endDate') {
   const result = checked.value;
@@ -66,10 +66,10 @@ onMounted(() => dialog.value?.showModal());
 onBeforeUnmount(() => dialog.value?.close());
 
 function save() {
-  if (locked.value) return;
+  if (props.busy) return;
   if (configure) {
     if (settings.value.title.trim()) emit('configure', settings.value);
-  } else if (checked.value.success) emit('save', checked.value.data);
+  } else if (checked.value.success) emit('save', withPhoto(checked.value.data));
 }
 </script>
 
@@ -78,7 +78,7 @@ function save() {
     ref="dialog"
     :class="{ wide: !configure }"
     aria-labelledby="promotion-editor-title"
-    @cancel.prevent="!locked && emit('close')"
+    @cancel.prevent="!busy && emit('close')"
   >
     <form @submit.prevent="save">
       <header>
@@ -94,7 +94,7 @@ function save() {
         <button
           type="button"
           aria-label="Закрыть"
-          :disabled="locked"
+          :disabled="busy"
           class="close"
           @click="emit('close')"
         >
@@ -203,17 +203,16 @@ function save() {
             />
           </Field>
           <ModulePhoto
-            section="promotions"
             label="Фотография акции"
-            v-model:image-url="draft.imageUrl"
+            :image-url="previewItem.imageUrl"
             v-model:photo-focus="draft.photoFocus"
             v-model:alt="draft.alt"
-            v-model:uploading="uploading"
+            @replace="replacePhoto"
           />
         </fieldset>
         <aside aria-label="Предпросмотр акции">
           <h3><Eye :size="18" aria-hidden="true" /> Предпросмотр</h3>
-          <PromotionDetailsView v-if="draft.title.trim()" :item="draft" preview />
+          <PromotionDetailsView v-if="draft.title.trim()" :item="previewItem" preview />
           <p v-else class="preview-hint">
             Введите название акции, чтобы увидеть, как она будет выглядеть на сайте.
           </p>
@@ -230,12 +229,12 @@ function save() {
         >
           <Eye :size="16" aria-hidden="true" /> {{ preview ? 'Вернуться к форме' : 'Предпросмотр' }}
         </button>
-        <Btn :disabled="locked" @click="emit('close')">Отмена</Btn>
+        <Btn :disabled="busy" @click="emit('close')">Отмена</Btn>
         <Btn
           type="submit"
           variant="primary"
           :loading="busy"
-          :disabled="uploading || (configure ? !settings.title.trim() : !checked.success)"
+          :disabled="configure ? !settings.title.trim() : !checked.success"
           >Сохранить</Btn
         >
       </footer>

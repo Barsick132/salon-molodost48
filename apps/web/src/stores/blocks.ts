@@ -7,33 +7,26 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { api } from '@/api/client';
-import type {
-  Promotion,
-  Work,
+import {
+  BlockMeta,
   BlockPayloadByType,
-  BlockType as SharedBlockType,
+  type BlockBase,
+  type PublicBlock,
+  type PublicHome,
+  type Work,
+  type Promotion,
 } from '@molodost/shared';
+export type { BlockBase, BlockType } from '@molodost/shared';
 
-/**
- * Re-export the shared block-type discriminator so consumers can keep
- * importing it from this module.
- */
-export type BlockType = SharedBlockType;
-
-/**
- * Each block's payload is narrowed by its `type` (discriminated union).
- * TypeScript will only let you access a payload field once you've
- * narrowed `type` (e.g. `if (b.type === 'hero') b.payload.lead`).
- */
-export type BlockBase = {
-  [K in BlockType]: {
-    id: string;
-    type: K;
-    enabled: boolean;
-    order: number;
-    payload: BlockPayloadByType[K];
-  };
-}[BlockType];
+function normalize(row: PublicBlock): BlockBase {
+  const meta = BlockMeta.parse(row);
+  // Parsing the discriminator and its own schema restores the correlation across JSON.
+  return {
+    id: row.id,
+    ...meta,
+    payload: BlockPayloadByType[meta.type].parse(row.payload),
+  } as BlockBase;
+}
 
 export type HeroPayload = BlockPayloadByType['hero'];
 export type CtaStripPayload = BlockPayloadByType['cta-strip'];
@@ -53,7 +46,13 @@ export const useBlocksStore = defineStore('blocks', () => {
   let latestRequest = 0;
   let currentPath: string | undefined;
 
-  async function load(path: '/blocks' | '/admin/blocks') {
+  type BlockResponse = {
+    blocks: PublicBlock[];
+    works?: Work[];
+    promotions?: Promotion[];
+    revision?: number;
+  };
+  async function load(path: '/blocks' | '/admin/blocks', initial?: BlockResponse) {
     const request = ++latestRequest;
     if (currentPath && currentPath !== path) {
       blocks.value = [];
@@ -64,14 +63,9 @@ export const useBlocksStore = defineStore('blocks', () => {
     loading.value = true;
     error.value = null;
     try {
-      const res = await api<{
-        blocks: BlockBase[];
-        works?: Work[];
-        promotions?: Promotion[];
-        revision?: number;
-      }>(path);
+      const res = initial ?? (await api<BlockResponse>(path));
       if (request === latestRequest) {
-        blocks.value = res.blocks;
+        blocks.value = res.blocks.map(normalize);
         works.value = res.works ?? [];
         promotions.value = res.promotions ?? [];
         revision.value = res.revision ?? 0;
@@ -85,7 +79,7 @@ export const useBlocksStore = defineStore('blocks', () => {
     }
   }
 
-  const fetchPublic = () => load('/blocks');
+  const fetchPublic = (initial?: PublicHome) => load('/blocks', initial);
   const fetchAdmin = () => load('/admin/blocks');
 
   return { blocks, revision, works, promotions, loading, error, fetchPublic, fetchAdmin };

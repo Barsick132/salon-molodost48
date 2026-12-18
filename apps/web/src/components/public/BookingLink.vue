@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { availableLink } from '@/utils/publicRoutes';
 import { CalendarCheck } from '@lucide/vue';
 import { useSiteStore } from '@/stores/site';
 import { computed } from 'vue';
@@ -11,13 +12,7 @@ const site = useSiteStore();
 const cta = computed(() => site.settings.cta);
 const visible = computed(() => {
   const url = cta.value.url?.trim();
-  return (
-    cta.value.label?.trim() &&
-    url &&
-    url !== '#' &&
-    (!!site.settings.gallery || !/^\/gallery(?:[/?#]|$)/.test(url)) &&
-    (site.settings.pages.servicesEnabled || !/^\/services(?:[/?#]|$)/.test(url))
-  );
+  return cta.value.label?.trim() && availableLink(url, site.settings, window.location.origin);
 });
 </script>
 

@@ -152,9 +152,17 @@ export async function analyticsReport(
       query<MetricPageRow>(
         `SELECT page, ${totals} FROM events GROUP BY page ORDER BY views DESC, visits DESC, page`,
       ),
-      query<MetricClick>(`SELECT action, page, area, target, COUNT(*) AS clicks, ${counts}
-        FROM events WHERE action <> 'view' GROUP BY action, page, area, target
-        ORDER BY clicks DESC, visits DESC, action, page, area, target`),
+      // Take the most recently stored caption for each group. Legacy rows
+      // and static actions have no catalogue ID and retain their label grouping.
+      query<MetricClick>(`SELECT c.action, c.page, c.area, last.target, c.targetId,
+          c.clicks, c.visitors, c.visits
+        FROM (
+          SELECT action, page, area, target_id AS targetId, MAX(seq) AS lastSeq,
+            COUNT(*) AS clicks, ${counts}
+          FROM events WHERE action <> 'view'
+          GROUP BY action, page, area, target_id, CASE WHEN target_id = '' THEN target END
+        ) c JOIN analytics_events last ON last.rowid = c.lastSeq
+        ORDER BY c.clicks DESC, c.visits DESC, c.action, c.page, c.area, last.target, c.targetId`),
       segments('source', sourceLabels),
       segments('device', deviceLabels),
       segments('entry', pageLabels),

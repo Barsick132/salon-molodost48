@@ -54,8 +54,11 @@ const dialog = useDialog();
 
 const categories = ref<Category[]>([]);
 const services = ref<Service[]>([]);
+const catalogRevision = ref<number>();
+const draftRevision = ref<number>();
 const loading = ref(true);
 const error = ref('');
+const staleDraft = computed(() => draftRevision.value !== catalogRevision.value || !!error.value);
 const filterCategoryId = ref<string>('');
 const showInactive = ref(false);
 const reordering = ref(false);
@@ -64,6 +67,37 @@ const updating = ref(false);
 const orderDisabled = computed(
   () => loading.value || refreshing.value || updating.value || reordering.value || !!error.value,
 );
+
+// Keep the original revision with each open editor, including after a conflict.
+async function writeCatalog(
+  path: string,
+  method: 'POST' | 'PATCH' | 'DELETE',
+  body?: object,
+  revision = catalogRevision.value,
+) {
+  try {
+    const result = await api<{ revision?: number }>(path, {
+      method,
+      body,
+      headers: revision === undefined ? undefined : { 'If-Match': String(revision) },
+    });
+    catalogRevision.value = result.revision;
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'conflict') {
+      await loadCatalog();
+    }
+    throw e;
+  }
+}
+
+function changedFields<T extends object>(draft: T, saved: Partial<T> | undefined) {
+  if (!saved) return draft;
+  const changes: Partial<T> = {};
+  for (const key of Object.keys(draft) as (keyof T)[]) {
+    if (draft[key] !== saved[key]) changes[key] = draft[key];
+  }
+  return changes;
+}
 
 const enabled = computed(() => site.settings.pages.servicesEnabled);
 const moduleSaving = ref(false);
@@ -154,6 +188,7 @@ const editingError = ref('');
 const serviceDialog = ref<HTMLDialogElement>();
 
 async function openCreate() {
+  draftRevision.value = catalogRevision.value;
   editingService.value = {
     name: '',
     description: '',
@@ -169,6 +204,7 @@ async function openCreate() {
   serviceDialog.value?.showModal();
 }
 async function openEdit(svc: Service) {
+  draftRevision.value = catalogRevision.value;
   editingService.value = { ...svc };
   editingError.value = '';
   await nextTick();
@@ -181,11 +217,11 @@ function closeEdit() {
 }
 
 async function saveService() {
-  if (!editingService.value || editingSaving.value) return;
+  if (!editingService.value || editingSaving.value || staleDraft.value) return;
   editingSaving.value = true;
   editingError.value = '';
   try {
-    const body: Record<string, unknown> = {
+    const body = {
       name: editingService.value.name,
       description: editingService.value.description ?? '',
       priceFrom:
@@ -200,23 +236,31 @@ async function saveService() {
       isActive: editingService.value.isActive !== false,
       categoryId: editingService.value.categoryId,
     };
-    if (editingService.value.id) {
-      await api(`/admin/services/${editingService.value.id}`, { method: 'PATCH', body });
-    } else {
-      await api('/admin/services', { method: 'POST', body });
-    }
+    const id = editingService.value.id;
+    const saved = id ? services.value.find((row) => row.id === id) : undefined;
+    await writeCatalog(
+      '/admin/services' + (id ? '/' + id : ''),
+      id ? 'PATCH' : 'POST',
+      changedFields(body, saved),
+      draftRevision.value,
+    );
     if (filterCategoryId.value) filterCategoryId.value = editingService.value.categoryId ?? '';
     if (!editingService.value.isActive) showInactive.value = true;
     await loadCatalog();
     closeEdit();
   } catch (e) {
-    editingError.value = e instanceof ApiError ? e.message : 'Не удалось сохранить';
+    editingError.value = staleDraft.value
+      ? 'Каталог изменился. Скопируйте нужные правки и откройте услугу заново.'
+      : e instanceof ApiError
+        ? e.message
+        : 'Не удалось сохранить';
   } finally {
     editingSaving.value = false;
   }
 }
 
 async function deleteService(svc: Service) {
+  const revision = catalogRevision.value;
   const ok = await dialog.confirmDanger({
     title: 'Удалить услугу?',
     message: `«${svc.name}» будет удалена без возможности восстановления.`,
@@ -224,7 +268,7 @@ async function deleteService(svc: Service) {
   if (!ok || orderDisabled.value) return;
   updating.value = true;
   try {
-    await api(`/admin/services/${svc.id}`, { method: 'DELETE' });
+    await writeCatalog(`/admin/services/${svc.id}`, 'DELETE', undefined, revision);
     await loadCatalog();
   } catch (e) {
     void dialog.alert({
@@ -242,7 +286,7 @@ async function toggleActive(item: Service | Category, kind: 'category' | 'servic
   const isActive = !item.isActive;
   const base = kind === 'category' ? '/admin/services/categories' : '/admin/services';
   try {
-    await api(`${base}/${item.id}`, { method: 'PATCH', body: { isActive } });
+    await writeCatalog(`${base}/${item.id}`, 'PATCH', { isActive });
     clearOrder();
     item.isActive = isActive;
   } catch (e) {
@@ -297,17 +341,13 @@ async function saveOrder(orderedIds: string[], categoryId?: string, undo = false
   reordering.value = true;
   hideOrderSaved();
   try {
-    await api(path, {
-      method: 'POST',
-      body: categoryId ? { categoryId, orderedIds } : { orderedIds },
-    });
+    await writeCatalog(path, 'POST', categoryId ? { categoryId, orderedIds } : { orderedIds });
     await loadCatalog();
     if (!error.value) {
       previousOrder.value = undo ? undefined : { orderedIds: before, categoryId };
       showOrderSaved();
     }
   } catch (e) {
-    await loadCatalog();
     void dialog.alert({
       title: 'Не удалось изменить порядок',
       message: e instanceof ApiError ? e.message : 'Проверьте подключение и повторите попытку.',
@@ -330,6 +370,7 @@ const uploading = ref(false);
 const categoryError = ref('');
 
 async function openCategory(cat?: Category) {
+  draftRevision.value = catalogRevision.value;
   categoryError.value = '';
   categoryId.value = cat?.id ?? '';
   categoryForm.value = {
@@ -362,25 +403,33 @@ async function uploadCategoryPhoto(file: File) {
 }
 
 async function saveCategory() {
-  if (categorySaving.value || uploading.value || !categoryForm.value) return;
+  if (categorySaving.value || uploading.value || !categoryForm.value || staleDraft.value) return;
   categorySaving.value = true;
   categoryError.value = '';
   try {
     const id = categoryId.value;
-    await api('/admin/services/categories' + (id ? '/' + id : ''), {
-      method: id ? 'PATCH' : 'POST',
-      body: categoryForm.value,
-    });
+    const saved = id ? categories.value.find((row) => row.id === id) : undefined;
+    await writeCatalog(
+      '/admin/services/categories' + (id ? '/' + id : ''),
+      id ? 'PATCH' : 'POST',
+      changedFields(categoryForm.value, saved),
+      draftRevision.value,
+    );
     await loadCatalog();
     categoryDialog.value?.close();
   } catch (e) {
-    categoryError.value = e instanceof ApiError ? e.message : 'Не удалось сохранить категорию';
+    categoryError.value = staleDraft.value
+      ? 'Каталог изменился. Скопируйте нужные правки и откройте категорию заново.'
+      : e instanceof ApiError
+        ? e.message
+        : 'Не удалось сохранить категорию';
   } finally {
     categorySaving.value = false;
   }
 }
 
 async function deleteCategory(cat: Category) {
+  const revision = catalogRevision.value;
   const message =
     cat.serviceCount > 0
       ? `Удалить категорию «${cat.name}» и ${countServices(cat.serviceCount)} в ней?`
@@ -392,7 +441,7 @@ async function deleteCategory(cat: Category) {
   if (!ok || orderDisabled.value) return;
   updating.value = true;
   try {
-    await api(`/admin/services/categories/${cat.id}`, { method: 'DELETE' });
+    await writeCatalog(`/admin/services/categories/${cat.id}`, 'DELETE', undefined, revision);
     await loadCatalog();
   } catch (e) {
     void dialog.alert({
@@ -412,14 +461,19 @@ async function loadCatalog() {
   const request = ++lastLoad;
   refreshing.value = true;
   try {
-    const [groups, list] = await Promise.all([
-      api<{ categories: Category[] }>('/admin/services/categories'),
-      api<{ services: Service[] }>('/admin/services', { query: { includeInactive: true } }),
-    ]);
+    const list = await api<{ categories?: Category[]; services: Service[]; revision?: number }>(
+      '/admin/services',
+      { query: { includeInactive: true, includeCategories: true } },
+    );
+    // The standalone API predates the combined Sites snapshot.
+    const groups =
+      list.categories ??
+      (await api<{ categories: Category[] }>('/admin/services/categories')).categories;
     if (request !== lastLoad) return;
-    categories.value = groups.categories;
+    catalogRevision.value = list.revision;
+    categories.value = groups;
     services.value = list.services;
-    if (!groups.categories.some((cat) => cat.id === filterCategoryId.value)) {
+    if (!groups.some((cat) => cat.id === filterCategoryId.value)) {
       filterCategoryId.value = '';
     }
     error.value = '';
@@ -809,7 +863,11 @@ const filteredServices = computed(() =>
           >
             Отмена
           </button>
-          <button type="submit" class="btn btn--primary" :disabled="categorySaving || uploading">
+          <button
+            type="submit"
+            class="btn btn--primary"
+            :disabled="categorySaving || uploading || staleDraft"
+          >
             {{ categorySaving ? 'Сохраняем…' : categoryId ? 'Сохранить' : 'Создать' }}
           </button>
         </footer>
@@ -889,7 +947,7 @@ const filteredServices = computed(() =>
             <button type="button" class="btn" :disabled="editingSaving" @click="closeEdit">
               Отмена
             </button>
-            <button type="submit" class="btn btn--primary" :disabled="editingSaving">
+            <button type="submit" class="btn btn--primary" :disabled="editingSaving || staleDraft">
               {{ editingSaving ? 'Сохраняем…' : 'Сохранить' }}
             </button>
           </footer>

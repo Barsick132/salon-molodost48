@@ -1,4 +1,21 @@
-import { pageLabels, type Measurement, type MetricAction } from '@/types/analytics';
+import {
+  pageLabels,
+  type Measurement,
+  type MetricAction,
+  type MetricPage,
+} from '@/types/analytics';
+
+// Coarsen detail URLs without exposing an item ID, query string or hash.
+const paths: Record<MetricPage, string> = {
+  home: '/',
+  services: '/services',
+  contacts: '/contacts',
+  gallery: '/gallery',
+  promotions: '/promotions',
+  promotion: '/promotions',
+  vacancies: '/vacancies',
+  vacancy: '/vacancies',
+};
 
 const actions: Record<MetricAction, string> = {
   view: 'page_view',
@@ -30,7 +47,12 @@ type AnalyticsWindow = Window & {
   gtag?: Tag;
 };
 
-const tags = new WeakMap<Window, Promise<Tag>>();
+interface TagState {
+  attempts: number;
+  loading?: Promise<Tag | undefined>;
+}
+const tags = new WeakMap<Window, TagState>();
+const maxAttempts = 3;
 const consent = {
   ad_storage: 'denied',
   ad_user_data: 'denied',
@@ -46,25 +68,36 @@ export function validGoogleId(value?: string) {
 // Keep the Google queue free of events until loading has finished. This lets
 // a withdrawal during a slow download cancel everything still pending.
 function loadTag(win: AnalyticsWindow, id: string) {
-  const existing = tags.get(win);
-  if (existing) return existing;
-  const loading = new Promise<Tag>((resolve, reject) => {
+  const state: TagState = tags.get(win) ?? { attempts: 0 };
+  if (state.loading) return state.loading;
+  if (state.attempts >= maxAttempts) return;
+  tags.set(win, state);
+  state.attempts++;
+  state.loading = new Promise<Tag>((resolve, reject) => {
     const layer = (win.dataLayer ??= []);
     const tag: Tag = (win.gtag ??= function () {
       layer.push(arguments);
     });
-    tag('consent', 'default', consent);
-    tag('js', new Date());
+    if (state.attempts === 1) {
+      tag('consent', 'default', consent);
+      tag('js', new Date());
+    }
     const script = win.document.createElement('script');
     script.async = true;
     script.referrerPolicy = 'no-referrer';
     script.src = 'https://www.googletagmanager.com/gtag/js?id=' + id;
     script.onload = () => resolve(tag);
-    script.onerror = () => reject(new Error('Google Analytics unavailable'));
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('Google Analytics unavailable'));
+    };
     win.document.head.appendChild(script);
+  }).catch(() => {
+    // Retry only on a new consented event. No timer or replay of failed events.
+    state.loading = undefined;
+    return undefined;
   });
-  tags.set(win, loading);
-  return loading;
+  return state.loading;
 }
 
 export function createGoogleAnalytics(win: AnalyticsWindow, value?: string) {
@@ -93,17 +126,15 @@ export function createGoogleAnalytics(win: AnalyticsWindow, value?: string) {
 
   async function report({ page, action, area, source }: Measurement) {
     // Never pass the original measurement, IDs, link, raw URL or form values.
-    const path =
-      page === 'home' ? '' : page === 'promotion' || page === 'vacancy' ? page + 's' : page;
     const fields = {
-      page_location: win.location.origin + '/' + path,
+      page_location: win.location.origin + paths[page],
       page_title: pageLabels[page],
       page_referrer: '',
     };
     const session = (active ??= { configured: false });
     try {
       const tag = await loadTag(win, id);
-      if (active !== session) return;
+      if (!tag || active !== session) return;
       if (!session.configured) {
         Reflect.set(win, disable, false);
         tag('consent', 'update', { ...consent, analytics_storage: 'granted' });

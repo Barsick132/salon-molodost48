@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 
 // Called on the isolated Worker browser page. Even the reset only touches in-memory data.
-export async function checkBlocks(page) {
+export async function checkBlocks(page, hold) {
   const editUrl = '/admin/blocks';
   const rows = page.locator('.block-row');
   const hero = rows.filter({ has: page.locator('.tag--hero') });
@@ -22,8 +22,24 @@ export async function checkBlocks(page) {
   await expect(rows).toHaveCount(6);
   const initialTypes = await rows.locator('.tag').allTextContents();
   const initialVisibility = await rows.locator('.status-toggle').allTextContents();
+  const gallery = rows.filter({ has: page.locator('.tag--gallery') });
+  const releaseGallery = hold('/api/admin/gallery');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(gallery).toContainText('Загружаем работы');
+  await expect(button(gallery, 'Изменить')).toBeDisabled();
+  releaseGallery();
+  await expect(button(gallery, 'Изменить')).toBeEnabled();
+
   await button(hero, 'Изменить').click();
   await expect(title).toHaveValue('Молодость');
+  await title.fill('');
+  await save();
+  await button(hero, 'Изменить').click();
+  await expect(title).toHaveValue('');
+  await drawer.getByLabel('Текст над заголовком').fill('Обновлённая обложка');
+  await save();
+  await button(hero, 'Изменить').click();
+  await expect(title).toHaveValue('');
   await expect(drawer.getByLabel(/(Начало|Продолжение) заголовка/)).toHaveCount(0);
   const image = drawer.locator('.image-uploader img');
   const uploadPhoto = async () => {

@@ -10,8 +10,7 @@ import {
   type Vacancy,
   type Work,
 } from '@molodost/shared';
-import type { BlockBase } from '../src/stores/blocks';
-import type { SiteSettings } from '../src/stores/site';
+import { publicNavigation, availableLink } from '../src/utils/publicRoutes';
 import { formatDuration, formatPrice } from '../src/types/services';
 import { chooseWorks, isVideo, workUrl } from '../src/utils/gallery';
 import { phoneToTel } from '../src/utils/phone';
@@ -19,8 +18,8 @@ import { promotionPeriod, selectedPromotions } from '../src/utils/promotions';
 import { applicationLink } from '../src/utils/vacancies';
 import type { Category } from './services';
 
-export type Settings = Omit<SiteSettings, 'loaded'>;
-export type HomeData = { blocks: BlockBase[]; works: Work[]; promotions: Promotion[] };
+import type { PublicSettings as Settings, PublicHome as HomeData } from '@molodost/shared';
+export type { Settings, HomeData };
 export interface Page {
   title: string;
   description: string;
@@ -46,12 +45,10 @@ const picture = (url?: string, alt = '') =>
   url ? '<img loading="lazy" src="' + escapeHtml(url) + '" alt="' + escapeHtml(alt) + '">' : '';
 const join = (...items: (string | undefined)[]) => items.filter(Boolean).join(' · ');
 
-function booking(site: Settings) {
+function booking(site: Settings, origin: string) {
   const { url, label } = site.cta;
   if (!label || !/^(?:https:\/\/|tel:|mailto:|\/(?![\\/]))/i.test(url)) return '';
-  if (!site.pages.servicesEnabled && /^\/services(?:[/?#]|$)/.test(url)) return '';
-  if (!site.gallery && /^\/gallery(?:[/?#]|$)/.test(url)) return '';
-  return link(url, label);
+  return availableLink(url, site, origin) ? link(url, label) : '';
 }
 
 function contacts({ contact }: Settings) {
@@ -72,15 +69,10 @@ function contacts({ contact }: Settings) {
   );
 }
 
-export function renderPage(page: Page, site: Settings, path: string) {
+export function renderPage(page: Page, site: Settings, path: string, origin: string) {
   const links = [
-    link('/', site.brand.name),
-    site.pages.servicesEnabled && link('/services', 'Услуги'),
-    site.promotions && link('/promotions', site.promotions.title),
-    site.gallery?.inNav && link('/gallery', site.gallery.title),
-    site.vacancies && link('/vacancies', site.vacancies.title),
-    link('/contacts', 'Контакты'),
-    site.cta.showInToolbar && booking(site),
+    ...publicNavigation(site, site.brand.name).map(({ to, label }) => link(to, label)),
+    site.cta.showInToolbar && booking(site, origin),
   ].filter(Boolean);
   return (
     '<div class="container initial-page"><nav>' +
@@ -111,7 +103,12 @@ function itemLinks(path: string, items: (Promotion | Vacancy)[]) {
   return items.map((item) => '<p>' + link(path + '/' + item.id, item.title) + '</p>').join('');
 }
 
-export function homePage(site: Settings, data: HomeData, categories: Category[]): Page {
+export function homePage(
+  site: Settings,
+  data: HomeData,
+  categories: Category[],
+  origin: string,
+): Page {
   const { blocks } = data;
   const hero = blocks.find((b) => b.type === 'hero');
   return {
@@ -129,7 +126,7 @@ export function homePage(site: Settings, data: HomeData, categories: Category[])
                 p(b.payload.eyebrow) +
                 (hero === b ? heading(title) : section(title, '')) +
                 p(b.payload.lead) +
-                (site.cta.showInHero ? booking(site) : '') +
+                (site.cta.showInHero ? booking(site, origin) : '') +
                 picture(b.payload.imageUrl)
               );
             }
@@ -166,7 +163,7 @@ export function homePage(site: Settings, data: HomeData, categories: Category[])
             case 'cta-strip':
               return section(
                 b.payload.title,
-                p(b.payload.lead) + (site.cta.showInCtaStripBlock ? booking(site) : ''),
+                p(b.payload.lead) + (site.cta.showInCtaStripBlock ? booking(site, origin) : ''),
               );
             case 'promotions':
               return section(
@@ -249,6 +246,7 @@ export function listingPage(
   site: Settings,
   path: string,
   list: Vacancies | Promotions,
+  origin: string,
   id?: string,
 ): Page | undefined {
   const { options, items } = list;
@@ -278,7 +276,7 @@ export function listingPage(
         picture(item.imageUrl, item.alt) +
         p(item.description) +
         (item.conditions ? section('Условия', p(item.conditions)) : '');
-      if ('badge' in item) return story + booking(site);
+      if ('badge' in item) return story + booking(site, origin);
       const apply = applicationLink(item, site.contact);
       return (
         story +

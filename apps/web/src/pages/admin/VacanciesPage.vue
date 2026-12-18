@@ -101,7 +101,7 @@ async function switchModule() {
   );
 }
 
-function save(details: VacancyDetails) {
+function save(details: VacancyDetails | FormData) {
   const id = typeof editor.value === 'object' ? editor.value.id : '';
   return update(id ? '/' + id : '', details, id ? 'Изменения сохранены' : 'Вакансия добавлена');
 }

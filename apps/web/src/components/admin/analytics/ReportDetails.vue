@@ -71,6 +71,17 @@ const segments = computed(() => {
 });
 const actions = computed(() => [...new Set(props.report.clicks.map((row) => row.action))]);
 const pages = computed(() => [...new Set(props.report.clicks.map((row) => row.page))]);
+// Keep normal captions clean. Show an identifier when two different objects
+// share the same caption, including pre-migration rows with no recorded ID.
+const ambiguous = computed(() => {
+  const ids = new Map<string, string>();
+  const labels = new Set<string>();
+  for (const { target, targetId = '' } of props.report.clicks) {
+    if (ids.has(target) && ids.get(target) !== targetId) labels.add(target);
+    ids.set(target, targetId);
+  }
+  return labels;
+});
 const clicks = computed(() => {
   const q = search.value.trim().toLowerCase();
   return props.report.clicks
@@ -79,9 +90,13 @@ const clicks = computed(() => {
         (!pageFilter.value || pageFilter.value === row.page) &&
         (!action.value || action.value === row.action) &&
         (!q ||
-          [row.target, areaLabels[row.area], pageLabels[row.page], actionLabels[row.action]].some(
-            (label) => label.toLowerCase().includes(q),
-          )),
+          [
+            row.target,
+            row.targetId ?? '',
+            areaLabels[row.area],
+            pageLabels[row.page],
+            actionLabels[row.action],
+          ].some((label) => label.toLowerCase().includes(q))),
     )
     .sort((a, b) => b.clicks - a.clicks);
 });
@@ -147,7 +162,17 @@ const clicks = computed(() => {
           <tbody>
             <tr v-for="(row, index) in clicks.slice(0, limit)" :key="index">
               <th scope="row">
-                {{ actionLabels[row.action] }}<span v-if="row.target">{{ row.target }}</span>
+                {{ actionLabels[row.action]
+                }}<span v-if="row.target"
+                  >{{ row.target
+                  }}<template v-if="ambiguous.has(row.target)">
+                    ·
+                    <abbr v-if="row.targetId" :title="row.targetId">{{
+                      row.targetId.split('-').at(-1)
+                    }}</abbr>
+                    <template v-else>без ID</template>
+                  </template>
+                </span>
               </th>
               <td class="area">
                 {{ pageLabels[row.page] }}<span>{{ areaLabels[row.area] }}</span>

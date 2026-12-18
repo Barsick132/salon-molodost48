@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
+import NotFoundPage from '@/pages/NotFoundPage.vue';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
 import { isVideo } from '@/utils/gallery';
@@ -9,7 +9,9 @@ import type { ServiceCategorySummary } from '@/types/services';
 import WorksDisplay from '@/components/public/WorksDisplay.vue';
 import { usePageMeasurement } from '@/composables/useMeasurement';
 
-const router = useRouter();
+const missing = ref(false);
+let active: AbortController | undefined;
+onBeforeUnmount(() => active?.abort());
 const site = useSiteStore();
 const gallery = ref<Gallery>();
 const measure = usePageMeasurement(() => (gallery.value ? { page: 'gallery' } : null));
@@ -33,25 +35,31 @@ const visible = computed(() =>
   ),
 );
 async function load() {
+  active?.abort();
+  active = new AbortController();
+  const { signal } = active;
   failed.value = false;
   try {
-    gallery.value = await api<Gallery>('/gallery');
+    const result = await api<Gallery>('/gallery', { signal });
+    if (signal.aborted) return;
+    gallery.value = result;
     if (site.settings.pages.servicesEnabled && gallery.value.items.some((i) => i.categoryId)) {
-      const data = await api<{ categories: ServiceCategorySummary[] }>('/services').catch(
-        () => null,
-      );
-      categories.value = data?.categories ?? [];
+      const data = await api<{ categories: ServiceCategorySummary[] }>('/services', {
+        signal,
+      }).catch(() => null);
+      if (!signal.aborted) categories.value = data?.categories ?? [];
     }
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404)
-      await router.replace({ name: 'not-found', params: { catchAll: ['gallery'] } });
+    if (signal.aborted) return;
+    if (err instanceof ApiError && err.status === 404) missing.value = true;
     else failed.value = true;
   }
 }
 onMounted(load);
 </script>
 <template>
-  <div class="portfolio container">
+  <NotFoundPage v-if="missing" />
+  <div v-else class="portfolio container">
     <template v-if="gallery">
       <h1>{{ gallery.options.title }}</h1>
       <p v-if="gallery.options.description">{{ gallery.options.description }}</p>

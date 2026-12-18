@@ -157,6 +157,52 @@ it.each(['withdraw', 'exit', 'blocked'])(
   },
 );
 
+it('retries a failed tag on new activity without replaying events or leaking detail IDs', async () => {
+  const { tracker, script, appendChild, commands, win } = browser();
+  tracker.choose('allow');
+  tracker.report(home);
+  script.dispatchEvent(new Event('error'));
+  await flushPromises();
+  expect(appendChild).toHaveBeenCalledOnce();
+  const fresh = document.createElement('script');
+  win.document.createElement = () => fresh;
+  const job = { page: 'vacancy', target: webcrypto.randomUUID() } as const;
+  tracker.report(job);
+  tracker.report(job, 'apply', 'content');
+  expect(appendChild).toHaveBeenCalledTimes(2);
+  expect(fresh.src).toBe(scriptUrl);
+  fresh.dispatchEvent(new Event('load'));
+  await flushPromises();
+  tracker.report({ page: 'promotion', target: webcrypto.randomUUID() });
+  await flushPromises();
+  expect(commands('config')).toHaveLength(1);
+  expect(commands('event').map(([, name, fields]) => [name, fields.page_location])).toEqual([
+    ['page_view', 'https://salon.example/vacancies'],
+    ['application_click', 'https://salon.example/vacancies'],
+    ['page_view', 'https://salon.example/promotions'],
+  ]);
+  expect(win.fetch).toHaveBeenCalledTimes(4);
+});
+
+it('bounds repeated tag failures and skips retries after withdrawal', async () => {
+  const { tracker, script, appendChild, commands } = browser();
+  tracker.choose('allow');
+  tracker.report(home);
+  script.dispatchEvent(new Event('error'));
+  await flushPromises();
+  tracker.choose('deny');
+  tracker.report(home, 'book', 'header');
+  expect(appendChild).toHaveBeenCalledOnce();
+  tracker.choose('allow');
+  for (let i = 0; i < 5; i++) {
+    tracker.report(home, 'book', 'header');
+    script.dispatchEvent(new Event('error'));
+    await flushPromises();
+  }
+  expect(appendChild).toHaveBeenCalledTimes(3);
+  expect(commands('event')).toEqual([]);
+});
+
 it('keeps the salon report independent of absent, malformed or blocked GA tags', () => {
   localStorage.setItem(choiceKey, 'allow');
   for (const value of ['', 'UA-12345', 'G-1111111111&l=stream', 'G-123']) {
