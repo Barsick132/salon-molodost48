@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watchEffect } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import ListingLinks from '@/components/public/ListingLinks.vue';
 import type { Vacancies } from '@molodost/shared';
 import { api, ApiError } from '@/api/client';
-import { useSiteStore } from '@/stores/site';
 import VacancyFacts from '@/components/public/VacancyFacts.vue';
 import VacancyDetailsView from '@/components/public/VacancyDetailsView.vue';
 import NotFoundPage from '@/pages/NotFoundPage.vue';
 import { usePageMeasurement } from '@/composables/useMeasurement';
 
 const route = useRoute();
-const site = useSiteStore();
 const data = ref<Vacancies>();
 const state = ref<'loading' | 'ready' | 'missing' | 'failed'>('loading');
 const job = computed(() => data.value?.items.find((item) => item.id === route.params.id));
@@ -19,14 +17,6 @@ const measure = usePageMeasurement(() => {
   if (state.value !== 'ready') return null;
   if (!route.params.id) return { page: 'vacancies' };
   return job.value ? { page: 'vacancy', target: job.value.id } : null;
-});
-watchEffect((reset) => {
-  const title = job.value?.title || (!route.params.id && data.value?.options.title);
-  if (!title) return;
-  document.title = title + ' — ' + site.settings.brand.name;
-  reset(() => {
-    document.title = site.settings.seo.title || site.settings.brand.name;
-  });
 });
 
 async function load() {

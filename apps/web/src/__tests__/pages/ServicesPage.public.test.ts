@@ -73,7 +73,7 @@ describe('web/pages/public/ServicesPage \u2014 module gate', () => {
   it('redirects to not-found immediately when servicesEnabled=false (no API call)', async () => {
     const w = await mountServicesPage({ servicesEnabled: false });
     const replace = (w as unknown as { __replace: ReturnType<typeof vi.fn> }).__replace;
-    expect(replace).toHaveBeenCalledWith({ name: 'not-found' });
+    expect(replace).toHaveBeenCalledWith({ name: 'not-found', params: { catchAll: ['services'] } });
     // We should NOT have hit the API \u2014 the redirect wins.
     expect(mockedApi).not.toHaveBeenCalled();
   });
@@ -176,6 +176,6 @@ describe('web/pages/public/ServicesPage \u2014 module gate', () => {
     await flushPromises();
 
     const replace = (w as unknown as { __replace: ReturnType<typeof vi.fn> }).__replace;
-    expect(replace).toHaveBeenCalledWith({ name: 'not-found' });
+    expect(replace).toHaveBeenCalledWith({ name: 'not-found', params: { catchAll: ['services'] } });
   });
 });

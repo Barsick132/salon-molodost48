@@ -32,7 +32,7 @@ const onlineBooking = computed(() => {
 
 watchEffect(() => {
   if (site.settings.loaded && !site.settings.pages.servicesEnabled) {
-    router.replace({ name: 'not-found' });
+    router.replace({ name: 'not-found', params: { catchAll: ['services'] } });
   }
 });
 

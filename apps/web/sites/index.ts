@@ -1,94 +1,101 @@
 import { type Env, handleApi } from './app';
-import { defaultSettings } from './content';
 import { paletteStyles } from '../src/utils/accent';
-import { readSection } from './storage';
-import { promotionForShare } from './promotions';
-import { vacancyForShare } from './vacancies';
+import { escapeHtml } from './seo-content';
+import { headTags, pageInfo, sitemap } from './seo';
 
 type Asset = { body: string; type: string; binary: boolean };
 declare const __SITE_FILES__: Record<string, Asset>;
 const files = new Map(Object.entries(__SITE_FILES__));
 
-function escapeHtml(value: string) {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
+const initialStyles =
+  '<style>.initial-page{padding-block:2rem;overflow-wrap:anywhere}.initial-page nav{display:flex;gap:1rem;flex-wrap:wrap}.initial-page a{text-decoration:underline;text-underline-offset:.2em}.initial-page h1,.initial-page h2{font:500 clamp(2rem,5vw,4rem)/1.1 var(--display);margin:1em 0 .5em}.initial-page h2{font-size:1.8rem}.initial-page img{margin-block:1rem;max-height:55vh;object-fit:cover}.initial-page p{margin:.65em 0;white-space:pre-line}.initial-page footer{margin-top:2rem}</style>';
 
-async function renderDocument(html: string, env: Env, url: URL) {
-  const { data } = await readSection(env.DB, 'settings', defaultSettings);
-  const id = url.pathname.match(/^\/vacancies\/([a-f0-9-]{36})\/?$/)?.[1];
-  const job = id ? await vacancyForShare(env.DB, id) : undefined;
-  const offer = url.pathname.match(/^\/promotions(?:\/([a-f0-9-]{36}))?\/?$/);
-  const preview = job
-    ? {
-        title: job.title,
-        description: [job.salary, job.schedule, job.description].filter(Boolean).join(' · '),
-        imageUrl: job.imageUrl,
-      }
-    : offer && (await promotionForShare(env.DB, offer[1]));
-  const title = escapeHtml(
-    preview ? preview.title + ' — ' + data.brand.name : data.seo.title || data.brand.name,
-  );
-  const description = escapeHtml(
-    preview?.description.slice(0, 240) || data.seo.description || data.brand.tagline,
-  );
-  const share = preview
-    ? [
-        '<meta property="og:title" content="' + title + '">',
-        '<meta property="og:description" content="' + description + '">',
-        '<meta property="og:type" content="website">',
-        '<meta property="og:url" content="' + escapeHtml(url.origin + url.pathname) + '">',
-        preview.imageUrl
-          ? '<meta property="og:image" content="' + escapeHtml(url.origin + preview.imageUrl) + '">'
-          : '',
-      ].join('')
+function renderDocument(html: string, info: Awaited<ReturnType<typeof pageInfo>>) {
+  const { site, seo } = info;
+  const favicon = site.faviconUrl
+    ? '<link rel="icon" href="' + escapeHtml(site.faviconUrl) + '">'
     : '';
-  const favicon = data.faviconUrl ? `<link rel="icon" href="${escapeHtml(data.faviconUrl)}">` : '';
+  const extra =
+    headTags(seo) +
+    '<style id="site-palettes">' +
+    paletteStyles(site) +
+    '</style>' +
+    (seo.canonical ? initialStyles : '');
   return html
-    .replace(
-      '</head>',
-      () => `${share}<style id="site-palettes">${paletteStyles(data)}</style></head>`,
-    )
-    .replace(/<title>.*?<\/title>/, () => `<title>${title}</title>`)
+    .replace('</head>', () => extra + '</head>')
+    .replace(/<title>.*?<\/title>/, () => '<title>' + escapeHtml(seo.title) + '</title>')
     .replace(
       /<meta name="description"[^>]*>/,
-      () => `<meta name="description" content="${description}">`,
+      () => '<meta name="description" content="' + escapeHtml(seo.description) + '">',
     )
-    .replace(/<link rel="icon"[^>]*>/, () => favicon);
+    .replace(/<link rel="icon"[^>]*>/, () => favicon)
+    .replace('<div id="app"></div>', () => '<div id="app">' + info.body() + '</div>');
 }
 
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url);
-    const { pathname } = url;
-    if (/^\/(api|media|healthz|readyz)(\/|$)/.test(pathname)) return handleApi(request, env);
-    if (request.method !== 'GET' && request.method !== 'HEAD')
-      return new Response(null, { status: 405 });
-    const asset = files.get(pathname);
-    const file =
-      asset ??
-      (!pathname.startsWith('/assets/') && !pathname.includes('.')
-        ? files.get('/index.html')
-        : undefined);
-    if (!file) return new Response(null, { status: 404 });
-    let body: BodyInit | null = null;
-    if (request.method === 'GET') {
-      if (file.binary) body = Uint8Array.from(atob(file.body), (c) => c.charCodeAt(0));
-      else if (file.type === 'text/html') body = await renderDocument(file.body, env, url);
-      else body = file.body;
+    const { pathname, origin } = url;
+    const read = request.method === 'GET' || request.method === 'HEAD';
+    if (pathname !== '/api/seo' && /^\/(api|media|healthz|readyz)(\/|$)/.test(pathname)) {
+      const response = await handleApi(request, env);
+      // JSON APIs should not appear as results. Keep public images and video crawlable.
+      if (!response.ok || !/^(image|video)\//.test(response.headers.get('content-type') ?? ''))
+        response.headers.set('X-Robots-Tag', 'noindex');
+      return response;
     }
-    return new Response(body, {
-      headers: {
-        'Content-Type': file.binary ? file.type : file.type + '; charset=utf-8',
-        'Cache-Control': pathname.startsWith('/assets/')
-          ? 'private, max-age=31536000, immutable'
-          : 'private, no-cache',
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'strict-origin-when-cross-origin',
-      },
+    if (!read) return new Response(null, { status: 405 });
+    const get = request.method === 'GET';
+    const headers = new Headers({
+      'Cache-Control': 'private, no-cache',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
     });
+    const reply = (data: BodyInit | null, type: string, status = 200) => {
+      headers.set('Content-Type', type);
+      return new Response(get ? data : null, { status, headers });
+    };
+    if (pathname === '/robots.txt')
+      return reply(
+        'User-agent: *\nAllow: /\nSitemap: ' + origin + '/sitemap.xml\n',
+        'text/plain; charset=utf-8',
+      );
+    if (pathname === '/index.html') return Response.redirect(origin + '/' + url.search, 301);
+    try {
+      if (pathname === '/sitemap.xml')
+        return reply(get ? await sitemap(env, origin) : null, 'application/xml; charset=utf-8');
+      if (pathname === '/api/seo') {
+        const path = url.searchParams.get('path') ?? '/';
+        const { seo } = await pageInfo(env, origin, path);
+        headers.set('X-Robots-Tag', 'noindex');
+        return reply(JSON.stringify(seo), 'application/json; charset=utf-8');
+      }
+      const file =
+        files.get(pathname) ??
+        (!pathname.startsWith('/assets/') && !pathname.includes('.')
+          ? files.get('/index.html')
+          : undefined);
+      if (!file) return new Response(null, { status: 404, headers: { 'X-Robots-Tag': 'noindex' } });
+      if (file.type === 'text/html') {
+        const info = await pageInfo(env, origin, pathname);
+        if (!info.seo.canonical) headers.set('X-Robots-Tag', info.seo.robots);
+        return reply(
+          get ? renderDocument(file.body, info) : null,
+          'text/html; charset=utf-8',
+          info.status,
+        );
+      }
+      if (pathname.startsWith('/assets/'))
+        headers.set('Cache-Control', 'private, max-age=31536000, immutable');
+      if (file.binary)
+        return reply(
+          get ? Uint8Array.from(atob(file.body), (c) => c.charCodeAt(0)) : null,
+          file.type,
+        );
+      return reply(file.body, file.type + '; charset=utf-8');
+    } catch {
+      // A temporary data failure must never remove published URLs from the index.
+      return new Response(null, { status: 503, headers: { 'Retry-After': '60' } });
+    }
   },
 };

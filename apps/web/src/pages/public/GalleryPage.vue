@@ -44,7 +44,7 @@ async function load() {
     }
   } catch (err) {
     if (err instanceof ApiError && err.status === 404)
-      await router.replace({ name: 'not-found', params: { path: ['gallery'] } });
+      await router.replace({ name: 'not-found', params: { catchAll: ['gallery'] } });
     else failed.value = true;
   }
 }

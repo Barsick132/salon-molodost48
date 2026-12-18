@@ -76,6 +76,9 @@ export async function checkVacancyStorage({ fetchSite, owner, get, change }) {
   await write('', { ...stylist, imageUrl: list + '/images/' + crypto.randomUUID() + '.jpg' }, 400);
   const [first] = await write('', stylist);
   const shared = async () => (await fetchSite('/vacancies/' + first.id)).text();
+  const sitemap = async () => (await fetchSite('/sitemap.xml')).text();
+  const detailPath = '/vacancies/' + first.id;
+  assert.ok((await sitemap()).includes(owner.origin + detailPath));
   assert.match(await shared(), /property="og:title" content="Стилист — /);
   assert.ok(
     (await shared()).includes('property="og:image" content="https://example.org' + imageUrl),
@@ -94,6 +97,8 @@ export async function checkVacancyStorage({ fetchSite, owner, get, change }) {
   assert.deepEqual(await publicIds(), [first.id, second.id]);
   assert.deepEqual(await blockTypes(), initialBlocks);
   await write('/' + first.id, { ...stylist, archived: true });
+  assert.ok(!(await sitemap()).includes(first.id));
+  assert.equal((await fetchSite(detailPath)).status, 404);
   assert.ok(!(await shared()).includes(imageUrl));
   await checkPhoto(false);
   assert.deepEqual(await publicIds(), [second.id]);
@@ -210,6 +215,8 @@ export async function checkVacancies(admin, guest) {
   await expect(guest.locator('main')).not.toContainText('Визажист');
   await guest.locator('main a[href^="/vacancies/"]').first().click();
   await expect(guest.locator('h1')).toHaveText(title);
+  await expect(guest.locator('link[rel="canonical"]')).toHaveAttribute('href', guest.url());
+  await expect(guest).toHaveTitle(new RegExp(title));
   const detail = guest.url();
   await guest.reload();
   const details = guest.locator('main');

@@ -1,5 +1,6 @@
 import { networkForUrl, socialNetworks } from '@molodost/shared';
 import { pageLabels, sourceLabels } from '@/types/analytics';
+import { createGoogleAnalytics, validGoogleId } from './googleAnalytics';
 import type {
   Measurement,
   MetricAction,
@@ -160,7 +161,10 @@ function validVisit(raw: string | null, now: number) {
   }
 }
 
-export function createMeasurement(win: Window) {
+export function createMeasurement(win: Window, googleId?: string) {
+  const google = createGoogleAnalytics(win, googleId);
+  // A previous first-party opt-in cannot authorize sending data to a new recipient.
+  const grant = google ? 'allow:' + google.id : 'allow';
   let storage: Storage | undefined;
   try {
     storage = win.localStorage;
@@ -174,16 +178,20 @@ export function createMeasurement(win: Window) {
   let retry = false;
 
   function readChoice() {
+    const previous = choice;
     try {
       if (storage) {
         const stored = storage.getItem(choiceKey);
-        choice = stored === 'allow' || stored === 'deny' ? stored : null;
+        const includesLocal =
+          !google && stored?.startsWith('allow:') && validGoogleId(stored.slice(6));
+        choice = stored === grant || includesLocal ? 'allow' : stored === 'deny' ? 'deny' : null;
       }
     } catch {
       storage = undefined;
       choice = null;
     }
     if (choice !== 'allow') {
+      if (previous === 'allow') google?.revoke();
       memory = undefined;
       storageFull = false;
       lastView = undefined;
@@ -197,9 +205,10 @@ export function createMeasurement(win: Window) {
   }
 
   function choose(value: Exclude<Choice, null>) {
+    if (choice === 'allow' && value === 'deny') google?.revoke();
     choice = value;
     try {
-      storage?.setItem(choiceKey, value);
+      storage?.setItem(choiceKey, value === 'allow' ? grant : value);
     } catch {
       // A full store may reject new entries while still allowing removal.
       if (value === 'deny') {
@@ -304,6 +313,7 @@ export function createMeasurement(win: Window) {
         retry = false;
         lastView = event('view', 'content', view.target);
         void send(lastView, true);
+        void google?.report(lastView);
       } else if (retry) {
         retry = false;
         void send(lastView);
@@ -312,11 +322,13 @@ export function createMeasurement(win: Window) {
         const detail = ['book', 'phone', 'email', 'share', 'apply'].includes(action)
           ? view.target
           : undefined;
-        void send(event(action, area, target ?? detail));
+        const click = event(action, area, target ?? detail);
+        void send(click);
+        void google?.report(click);
       }
     } catch {
       /* Client restrictions must never interfere with navigation or booking. */
     }
   }
-  return { readChoice, choose, report };
+  return { readChoice, choose, report, stop: () => google?.pause() };
 }

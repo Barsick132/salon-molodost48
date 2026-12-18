@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watchEffect } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import type { Promotions } from '@molodost/shared';
 import { api, ApiError } from '@/api/client';
-import { useSiteStore } from '@/stores/site';
 import ListingLinks from '@/components/public/ListingLinks.vue';
 import PromotionDetailsView from '@/components/public/PromotionDetailsView.vue';
 import PromotionsDisplay from '@/components/public/PromotionsDisplay.vue';
@@ -11,7 +10,6 @@ import NotFoundPage from '@/pages/NotFoundPage.vue';
 import { usePageMeasurement } from '@/composables/useMeasurement';
 
 const route = useRoute();
-const site = useSiteStore();
 const data = ref<Promotions>();
 const state = ref<'loading' | 'ready' | 'missing' | 'failed'>('loading');
 const offer = computed(() => data.value?.items.find((item) => item.id === route.params.id));
@@ -20,14 +18,7 @@ usePageMeasurement(() => {
   if (!route.params.id) return { page: 'promotions' };
   return offer.value ? { page: 'promotion', target: offer.value.id } : null;
 });
-watchEffect((reset) => {
-  const title = route.params.id ? offer.value?.title : data.value?.options.title;
-  if (!title) return;
-  document.title = title + ' — ' + site.settings.brand.name;
-  reset(() => {
-    document.title = site.settings.seo.title || site.settings.brand.name;
-  });
-});
+
 async function load() {
   state.value = 'loading';
   try {

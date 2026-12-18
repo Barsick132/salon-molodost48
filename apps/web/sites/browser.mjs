@@ -7,11 +7,13 @@ import { checkSettings } from './check-settings.mjs';
 import { checkVacancies } from './check-vacancies.mjs';
 import { checkPromotions } from './check-promotions.mjs';
 import { checkAnalytics } from './check-analytics.mjs';
+import { checkSeo } from './check-seo.mjs';
+import { checkGoogle } from './check-google.mjs';
 import { chromium, expect } from '@playwright/test';
 
 // Run the shipped Vue app against the shipped Worker. Identity is injected only
 // here, at the same boundary where Sites normally supplies it.
-export async function checkBrowser(fetchSite, owner) {
+export async function checkBrowser(fetchSite, owner, env) {
   const browser = await chromium.launch();
   try {
     const baseURL = owner.origin;
@@ -100,6 +102,12 @@ export async function checkBrowser(fetchSite, owner) {
     const statsGuest = await createContext();
     await checkAnalytics(page, await statsGuest.newPage(), fetchSite, owner);
     await statsGuest.close();
+    const googleGuest = await createContext();
+    await checkGoogle(await googleGuest.newPage(), env);
+    await googleGuest.close();
+    const seoGuest = await createContext();
+    await checkSeo(page, await seoGuest.newPage());
+    await seoGuest.close();
     await page.goto('/admin/settings');
     const brand = page.getByLabel('Название', { exact: true });
     await expect(brand).toHaveValue('Молодость');
