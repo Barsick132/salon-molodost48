@@ -11,6 +11,7 @@ import {
 import { HttpError, json, readJson } from './http';
 import { type Bucket, serveMedia, upload } from './media';
 import { defaultCategories, servicesRoute } from './services';
+import { vacancyMenu, vacanciesRoute } from './vacancies';
 import { type Database, readSection, withSection } from './storage';
 
 export interface Env {
@@ -59,21 +60,28 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (method === 'DELETE' && path.startsWith('/api/admin/media/')) {
       return serveMedia(request, env.BUCKET, path.slice('/api/admin/media/'.length));
     }
-  } else if (method !== 'GET' && !(method === 'HEAD' && path.startsWith('/api/gallery/files/'))) {
+  } else if (
+    method !== 'GET' &&
+    !(method === 'HEAD' && /^\/api\/(?:gallery\/files|vacancies\/images)\//.test(path))
+  ) {
     throw new HttpError(405, 'method_not_allowed', 'Метод не поддерживается');
   }
 
   if (/^\/api\/(?:admin\/)?gallery(?:\/|$)/.test(path)) return galleryRoute(request, env, admin);
+  if (/^\/api\/(?:admin\/)?vacancies(?:\/|$)/.test(path))
+    return vacanciesRoute(request, env, admin);
   const body = read ? undefined : await readJson(request);
   if (path === '/api/settings' && method === 'GET') {
-    const [settings, gallery] = await Promise.all([
+    const [settings, gallery, vacancies] = await Promise.all([
       readSection(env.DB, 'settings', defaultSettings),
       readGallery(env),
+      vacancyMenu(env.DB),
     ]);
     const active = gallery.options.enabled && gallery.items.some((i) => !i.archived);
     return json({
       ...(settingsRoute(settings.data, url, method, body) as object),
       gallery: active ? { title: gallery.options.title, inNav: gallery.options.inNav } : null,
+      vacancies,
     });
   }
   if (path === '/api/settings' || /^\/api\/admin\/site(?:\/|$)/.test(path)) {

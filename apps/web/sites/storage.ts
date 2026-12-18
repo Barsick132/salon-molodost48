@@ -10,10 +10,11 @@ export interface Database {
   prepare(sql: string): Statement;
 }
 
-type Section = 'settings' | 'blocks' | 'services' | 'gallery';
+type Section = 'settings' | 'blocks' | 'services' | 'gallery' | 'vacancies';
 
 // The original content table only permits the three legacy section names.
-const table = (section: Section) => (section === 'gallery' ? 'gallery' : 'content');
+const table = (section: Section) =>
+  section === 'gallery' || section === 'vacancies' ? section : 'content';
 
 export async function readSection<T>(db: Database, section: Section, defaults: () => T) {
   const row = await db

@@ -5,7 +5,7 @@
  *
  * Emits `navigate` so the parent layout can close the drawer after a click.
  */
-import { House, Images, Scissors, Settings } from '@lucide/vue';
+import { BriefcaseBusiness, House, Images, Scissors, Settings } from '@lucide/vue';
 import FittedName from '@/components/public/FittedName.vue';
 import { useSiteStore } from '@/stores/site';
 import { RouterLink } from 'vue-router';
@@ -19,6 +19,7 @@ const items = [
   { to: '/admin/blocks', label: 'Главная страница', icon: House },
   { to: '/admin/services', label: 'Услуги и цены', icon: Scissors },
   { to: '/admin/gallery', label: 'Фото и видео', icon: Images },
+  { to: '/admin/vacancies', label: 'Вакансии', icon: BriefcaseBusiness },
   { to: '/admin/settings', label: 'Настройки', icon: Settings },
 ];
 </script>

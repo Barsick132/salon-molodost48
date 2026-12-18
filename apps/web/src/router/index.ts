@@ -19,6 +19,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/public/GalleryPage.vue'),
       },
       {
+        path: 'vacancies/:id?',
+        name: 'vacancies',
+        component: () => import('@/pages/public/VacanciesPage.vue'),
+      },
+      {
         path: 'contacts',
         name: 'contacts',
         component: () => import('@/pages/public/ContactsPage.vue'),
@@ -51,6 +56,11 @@ const routes: RouteRecordRaw[] = [
         path: 'gallery',
         name: 'admin-gallery',
         component: () => import('@/pages/admin/GalleryPage.vue'),
+      },
+      {
+        path: 'vacancies',
+        name: 'admin-vacancies',
+        component: () => import('@/pages/admin/VacanciesPage.vue'),
       },
       {
         path: 'settings',
