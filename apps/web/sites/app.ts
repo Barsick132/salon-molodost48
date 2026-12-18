@@ -21,6 +21,8 @@ export interface Env {
   DB: Database;
   BUCKET: Bucket;
   ADMIN_EMAIL?: string;
+  GOOGLE_ANALYTICS_ID?: string;
+  GOOGLE_SITE_VERIFICATION?: string;
 }
 
 function requireOwner(request: Request, env: Env) {
@@ -90,9 +92,15 @@ async function route(request: Request, env: Env): Promise<Response> {
       promotionMenu(env.DB),
     ]);
     const active = gallery.options.enabled && gallery.items.some((i) => !i.archived);
+    const analyticsExcluded = excludeMeasurement(request, env);
+    const googleId = env.GOOGLE_ANALYTICS_ID?.trim();
     return json({
       ...(settingsRoute(settings.data, url, method, body) as object),
-      analyticsExcluded: excludeMeasurement(request, env),
+      analyticsExcluded,
+      googleAnalyticsId:
+        !analyticsExcluded && googleId && /^G-[A-Z0-9]{6,20}$/.test(googleId)
+          ? googleId
+          : undefined,
       gallery: active ? { title: gallery.options.title, inNav: gallery.options.inNav } : null,
       vacancies,
       promotions,

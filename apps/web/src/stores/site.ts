@@ -73,6 +73,7 @@ export interface SiteVisibility {
 
 export interface SiteSettings {
   analyticsExcluded?: boolean;
+  googleAnalyticsId?: string;
   promotions?: { title: string } | null;
   vacancies?: { title: string } | null;
   gallery?: { title: string; inNav: boolean } | null;
@@ -174,6 +175,7 @@ export const useSiteStore = defineStore('site', () => {
         settings.value = {
           ...settings.value,
           ...data,
+          googleAnalyticsId: data.googleAnalyticsId,
           palettes: resolvePalettes(data),
           loaded: true,
         };

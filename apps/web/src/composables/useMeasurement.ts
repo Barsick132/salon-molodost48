@@ -18,6 +18,7 @@ import {
   type ViewedPage,
 } from '@/utils/measurement';
 import type { MetricArea } from '@/types/analytics';
+import { validGoogleId } from '@/utils/googleAnalytics';
 
 interface Context {
   open: (view: ViewedPage | null) => void;
@@ -26,16 +27,17 @@ interface Context {
 const key: InjectionKey<Context> = Symbol('public-measurement');
 
 // Only PublicLayout provides a counter. Cards in an editor or an iframe are inert.
-export function provideMeasurement(guest: () => boolean) {
+export function provideMeasurement(guest: () => boolean, google: () => string | undefined) {
   const enabled = computed(() => guest() && canMeasure(window));
+  const googleId = computed(() => validGoogleId(google()));
   const choice = ref<Choice>(null);
   let page: ViewedPage | null = null;
   let tracker: ReturnType<typeof createMeasurement> | undefined;
   watch(
-    enabled,
-    (active, _, cleanup) => {
+    [enabled, googleId],
+    ([active, id], _, cleanup) => {
       if (!active) return;
-      const instance = createMeasurement(window);
+      const instance = createMeasurement(window, id);
       tracker = instance;
       function sync() {
         choice.value = instance.readChoice();
@@ -49,6 +51,7 @@ export function provideMeasurement(guest: () => boolean) {
       window.addEventListener('pageshow', sync);
       document.addEventListener('visibilitychange', sync);
       cleanup(() => {
+        instance.stop();
         tracker = undefined;
         window.removeEventListener('storage', storage);
         window.removeEventListener('pageshow', sync);
@@ -71,7 +74,7 @@ export function provideMeasurement(guest: () => boolean) {
     choice.value = tracker.choose(value);
     if (choice.value === 'allow') tracker.report(page);
   }
-  return { enabled, choice, choose };
+  return { enabled, googleId, choice, choose };
 }
 
 // Wait for real, visible page content. An invalid detail URL or an unavailable

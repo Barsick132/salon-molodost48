@@ -18,7 +18,7 @@ vi.mock('@/api/client', () => ({
   }),
 }));
 
-async function visit(excluded = false) {
+async function visit(excluded = false, googleAnalyticsId?: string) {
   const events: Measurement[] = [];
   vi.spyOn(window, 'fetch').mockImplementation(async (resource, options) => {
     if (resource === '/api/measure') events.push(JSON.parse(String(options?.body)));
@@ -27,6 +27,7 @@ async function visit(excluded = false) {
   const pinia = createPinia();
   const settings = makeTestSiteSettings();
   settings.analyticsExcluded = excluded;
+  settings.googleAnalyticsId = googleAnalyticsId;
   settings.map.hidden = true;
   settings.cta.url = 'https://booking.example/salon';
   useSiteStore(pinia).settings = settings;
@@ -90,11 +91,42 @@ it('uses the public consent controls, distinguishing page views, clicks and visi
 });
 
 it('keeps the public site inert for a signed-in owner even after earlier visitor consent', async () => {
-  localStorage.setItem(choiceKey, 'allow');
-  const { page, events } = await visit(true);
+  localStorage.setItem(choiceKey, 'allow:G-ABC1234567');
+  const { page, events } = await visit(true, 'G-ABC1234567');
   expect(page.find('aside').exists()).toBe(false);
   expect(page.find('.preferences').exists()).toBe(false);
   await page.get('header .burger').trigger('click');
   page.unmount();
   expect(events).toHaveLength(0);
+});
+
+it('explains Google sharing and stops both counters after withdrawal from another tab', async () => {
+  const id = 'G-ABC1234567';
+  const append = document.head.appendChild.bind(document.head);
+  vi.spyOn(document.head, 'appendChild').mockImplementation((node) => {
+    if (node instanceof HTMLScriptElement && node.src.includes('googletagmanager.com')) {
+      queueMicrotask(() => node.dispatchEvent(new Event('load')));
+      return node;
+    }
+    return append(node);
+  });
+  localStorage.setItem(choiceKey, 'allow');
+  const { page, events } = await visit(false, id);
+  try {
+    expect(page.get('aside strong').text()).toContain('Google Analytics');
+    expect(events).toHaveLength(0);
+    await page.get('aside .actions button:last-child').trigger('click');
+    await flushPromises();
+    expect(events).toHaveLength(1);
+    expect(Reflect.get(window, 'ga-disable-' + id)).toBe(false);
+    localStorage.setItem(choiceKey, 'deny');
+    window.dispatchEvent(new StorageEvent('storage', { key: choiceKey, newValue: 'deny' }));
+    expect(Reflect.get(window, 'ga-disable-' + id)).toBe(true);
+    await page.get('header .burger').trigger('click');
+    expect(events).toHaveLength(1);
+  } finally {
+    page.unmount();
+    for (const key of ['gtag', 'dataLayer', 'ga-disable-' + id])
+      Reflect.deleteProperty(window, key);
+  }
 });

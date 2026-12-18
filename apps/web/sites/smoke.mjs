@@ -5,6 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { checkVacancyStorage } from './check-vacancies.mjs';
 import { checkPromotionStorage } from './check-promotions.mjs';
 import { checkAnalyticsStorage } from './check-analytics.mjs';
+import { checkSeoStorage } from './check-seo.mjs';
+import { checkGoogleSettings } from './check-google.mjs';
 
 const dist = new URL('../../../dist/', import.meta.url);
 const { default: worker } = await import(new URL('server/index.js', dist));
@@ -79,9 +81,11 @@ const change = (path, method, body, headers = owner) =>
   });
 
 await checkAnalyticsStorage({ fetchSite, owner, get, db });
+await checkGoogleSettings({ get, owner, env });
+await checkSeoStorage({ fetchSite, get, owner, env });
 if (process.argv.includes('--browser')) {
   const { checkBrowser } = await import('./browser.mjs');
-  await checkBrowser(fetchSite, owner);
+  await checkBrowser(fetchSite, owner, env);
 }
 for (const asset of ['/images/cover.webp', '/images/mark.svg']) {
   const photo = await fetchSite(asset);
@@ -101,7 +105,7 @@ for (const page of [
   '/admin/analytics',
   '/admin/login',
 ]) {
-  assert.equal(await (await fetchSite(page)).text(), html);
+  assert.match(await (await fetchSite(page)).text(), /<div id="app">/);
 }
 const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)];
 assert.ok(assets.length > 0);
@@ -366,7 +370,7 @@ const meta = await change('site/brand', 'PUT', {
   faviconUrl: '/media/test.png',
 });
 assert.equal(meta.status, 200);
-const document = await (await fetchSite('/services')).text();
+const document = await (await fetchSite('/')).text();
 assert.ok(document.includes('<title>Салон &lt;тест&gt;</title>'));
 assert.ok(document.includes('content="&quot;Тест&quot; &amp; уход"'));
 assert.ok(document.includes('rel="icon" href="/media/test.png"'));

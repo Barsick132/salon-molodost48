@@ -9,8 +9,9 @@ import { provideMeasurement } from '@/composables/useMeasurement';
 
 // Keep the booking widget off the admin entry point and out of the critical render path.
 const site = useSiteStore();
-const { enabled, choice, choose } = provideMeasurement(
+const { enabled, googleId, choice, choose } = provideMeasurement(
   () => site.settings.loaded && !site.error && site.settings.analyticsExcluded === false,
+  () => site.settings.googleAnalyticsId,
 );
 const settings = ref<HTMLDialogElement>();
 const showingSettings = ref(false);
@@ -38,7 +39,7 @@ watchEffect(() => {
   </div>
   <template v-else-if="site.settings.loaded">
     <SiteHeader />
-    <AnalyticsConsent v-if="enabled && !choice" @choose="choose" />
+    <AnalyticsConsent v-if="enabled && !choice" :google="!!googleId" @choose="choose" />
     <main>
       <RouterView />
     </main>
@@ -55,6 +56,7 @@ watchEffect(() => {
       @close="showingSettings = false"
     >
       <AnalyticsConsent
+        :google="!!googleId"
         :choice="choice"
         @choose="
           choose($event);

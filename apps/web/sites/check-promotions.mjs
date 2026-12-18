@@ -57,6 +57,11 @@ export async function checkPromotionStorage({ fetchSite, owner, get, change }) {
   assert.equal((await menu()).title, options.title);
   assert.equal((await fetchSite(imageUrl, { method: 'HEAD' })).status, 200);
   const share = async () => (await fetchSite('/promotions/' + first.id)).text();
+  const sitemap = async () => (await fetchSite('/sitemap.xml')).text();
+  const detailPath = '/promotions/' + first.id;
+  assert.ok((await sitemap()).includes(owner.origin + detailPath));
+  assert.ok(!(await sitemap()).includes(future.id));
+  assert.ok(!(await sitemap()).includes(past.id));
   assert.match(await share(), /property="og:title" content="Тон &amp; блеск — /);
   assert.ok((await share()).includes(imageUrl));
   const selection = [future.id, first.id, past.id, second.id];
@@ -85,6 +90,8 @@ export async function checkPromotionStorage({ fetchSite, owner, get, change }) {
   assert.deepEqual(await publicIds(), ids.slice(0, 3));
   assert.deepEqual(await selectedIds(), [first.id, second.id]);
   await write('/' + first.id, { ...details, archived: true });
+  assert.ok(!(await sitemap()).includes(first.id));
+  assert.equal((await fetchSite(detailPath)).status, 404);
   assert.deepEqual(await selectedIds(), [second.id]);
   assert.equal((await fetchSite(imageUrl)).status, 404);
   assert.ok(!(await share()).includes(imageUrl));
@@ -179,6 +186,8 @@ export async function checkPromotions(admin, guest) {
   for (const width of [320, 390, 768, 971, 1280]) await fit(guest, width);
   await guest.getByRole('link', { name: title, exact: true }).click();
   await expect(guest.locator('main')).toContainText('Для новых гостей салона');
+  await expect(guest.locator('link[rel="canonical"]')).toHaveAttribute('href', guest.url());
+  await expect(guest).toHaveTitle(new RegExp(title));
   await expect(guest.locator('main .site-action')).toHaveAttribute('href', /^https:\/\//);
   await expect
     .poll(() => guest.getByAltText('Медные локоны').evaluate((img) => img.naturalWidth))

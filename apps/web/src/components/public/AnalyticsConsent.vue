@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Choice } from '@/utils/measurement';
 
-defineProps<{ choice?: Choice }>();
+defineProps<{ choice?: Choice; google?: boolean }>();
 defineEmits<{ choose: [value: Exclude<Choice, null>] }>();
 </script>
 
@@ -9,13 +9,22 @@ defineEmits<{ choose: [value: Exclude<Choice, null>] }>();
   <aside aria-label="Аналитика сайта" class="consent">
     <div class="container">
       <div>
-        <p><strong>Можно учитывать просмотры и клики для статистики салона?</strong></p>
+        <p>
+          <strong v-if="google"
+            >Можно учитывать просмотры и клики в статистике салона и Google Analytics?</strong
+          >
+          <strong v-else>Можно учитывать просмотры и клики для статистики салона?</strong>
+        </p>
         <details>
           <summary>Какие данные мы сохраняем</summary>
           <p>
             С вашего разрешения сохраним в браузере случайный код на 180 дней, чтобы отличать
             повторные визиты. Учтём разделы сайта, нажатия на кнопки, источник перехода и тип
             устройства. Введённый текст и контакты в статистику не попадают.
+          </p>
+          <p v-if="google">
+            Google Analytics получит сведения о посещениях и действиях на сайте и сохранит файлы
+            cookie в этом браузере. Рекламная персонализация отключена.
           </p>
           <p>Чтобы изменить выбор, откройте «Настройки аналитики» внизу страницы.</p>
         </details>
