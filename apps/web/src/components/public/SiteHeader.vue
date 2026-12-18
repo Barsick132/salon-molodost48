@@ -41,6 +41,7 @@ function closeMenu() {
     :class="{
       extended: site.settings.gallery?.inNav || site.settings.vacancies,
       full: links.length > 4,
+      'vacancy-open': route.name === 'vacancies',
     }"
     @keydown.esc="closeMenu"
   >
@@ -179,7 +180,7 @@ nav a,
   position: relative;
 }
 nav a.router-link-exact-active::after,
-nav a[href='/vacancies'].router-link-active::after {
+.vacancy-open nav a[href='/vacancies']::after {
   content: '';
   position: absolute;
   bottom: 0.3rem;

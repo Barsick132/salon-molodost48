@@ -1,14 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import {
-  Archive,
-  ArchiveRestore,
-  ArrowUpRight,
-  BriefcaseBusiness,
-  Pencil,
-  Plus,
-  Undo2,
-} from '@lucide/vue';
+import { Archive, ArchiveRestore, Eye, BriefcaseBusiness, Pencil, Plus, Undo2 } from '@lucide/vue';
 import {
   MAX_VACANCIES,
   VacancyOptions,
@@ -164,7 +156,7 @@ function move(row: Vacancy, destination: -1 | 1 | string) {
         >
         <template v-if="published" #links>
           <RouterLink class="btn" to="/vacancies" target="_blank"
-            >Открыть раздел <ArrowUpRight :size="17" aria-hidden="true"
+            >Открыть раздел <Eye :size="17" aria-hidden="true"
           /></RouterLink>
         </template>
       </ModuleHeader>
@@ -253,7 +245,7 @@ function move(row: Vacancy, destination: -1 | 1 | string) {
                 title="Открыть вакансию на сайте"
               >
                 {{ item.title }}
-                <ArrowUpRight :size="17" aria-hidden="true" />
+                <Eye :size="17" aria-hidden="true" />
               </RouterLink>
               <template v-else>{{ item.title }}</template>
             </h2>

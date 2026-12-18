@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRoute } from 'vue-router';
-import { ArrowLeft, ArrowUpRight, Check, Link2 } from '@lucide/vue';
+import { Check, Link2, List } from '@lucide/vue';
 import type { Vacancies } from '@molodost/shared';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
@@ -64,7 +64,7 @@ onMounted(load);
     <template v-else-if="job">
       <div class="tools">
         <RouterLink to="/vacancies">
-          <ArrowLeft :size="19" aria-hidden="true" />Все вакансии
+          <List :size="19" aria-hidden="true" />Все вакансии
         </RouterLink>
         <button type="button" @click="copyLink" aria-live="polite">
           <component :is="share === 'copied' ? Check : Link2" :size="19" aria-hidden="true" />
@@ -107,13 +107,9 @@ onMounted(load);
               <h2 :id="'role-' + item.id">{{ item.title }}</h2>
               <VacancyFacts :item="item" />
               <p>{{ item.description }}</p>
-              <span v-if="index === 0 && item.imageUrl" class="site-action">
-                Подробнее <ArrowUpRight :size="20" aria-hidden="true" />
-              </span>
+              <span v-if="index === 0 && item.imageUrl" class="site-action"> Подробнее </span>
             </div>
-            <span v-if="index || !item.imageUrl" class="arrow" aria-hidden="true">
-              <ArrowUpRight :size="26" />
-            </span>
+            <span v-if="index || !item.imageUrl" class="more" aria-hidden="true"> Подробнее </span>
           </RouterLink>
         </li>
       </ul>
@@ -231,26 +227,20 @@ h2 {
   justify-self: start;
   margin-top: 0.65rem;
 }
-.arrow {
-  display: grid;
-  width: 3.8rem;
-  aspect-ratio: 1;
-  place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--color-border-strong);
-  transition:
-    background-color 0.2s,
-    color 0.2s,
-    transform 0.28s var(--ease-out);
+.more {
+  justify-self: start;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.4em;
+  text-decoration-color: var(--color-border-strong);
+  transition: color 0.2s;
 }
 .opening:is(:hover, :focus-visible) .photo img {
   transform: scale(1.055);
 }
-.opening:is(:hover, :focus-visible) .arrow {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: transparent;
-  transform: rotate(10deg);
+.opening:is(:hover, :focus-visible) .more {
+  color: var(--color-link);
+  text-decoration-color: currentColor;
 }
 .opening:is(:hover, :focus-visible) .site-action {
   background: var(--color-accent-hover);
@@ -302,19 +292,13 @@ h2 {
     font-size: clamp(2rem, 8vw, 3.4rem);
   }
   .opening:not(.cover) {
-    grid-template-columns: minmax(0, 1fr) 2.5rem;
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
     gap: 1.15rem;
   }
   .opening:not(.cover) .photo {
     grid-column: 1 / -1;
     aspect-ratio: 2;
-  }
-  .arrow {
-    width: 2.5rem;
-  }
-  .summary p {
-    grid-column: 1 / -1;
   }
   .tools {
     gap: 0 0.5rem;

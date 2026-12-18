@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ArrowUpRight, Mail, MapPin, Phone } from '@lucide/vue';
+import { Globe, Mail, MapPin, Phone } from '@lucide/vue';
 import type { VacancyDetails } from '@molodost/shared';
 import { useSiteStore } from '@/stores/site';
 import { applicationLink, vacancyLines } from '@/utils/vacancies';
@@ -49,13 +49,7 @@ const sections = computed(() =>
                 :aria-disabled="preview || undefined"
               >
                 <component
-                  :is="
-                    contact.type === 'phone'
-                      ? Phone
-                      : contact.type === 'email'
-                        ? Mail
-                        : ArrowUpRight
-                  "
+                  :is="contact.type === 'phone' ? Phone : contact.type === 'email' ? Mail : Globe"
                   :size="19"
                   aria-hidden="true"
                 />
