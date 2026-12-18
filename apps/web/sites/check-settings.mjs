@@ -134,9 +134,37 @@ export async function checkSettings(page) {
   await contacts.getByLabel('Открытие в рабочие дни').fill('09:30');
   await contacts.getByLabel('Закрытие в рабочие дни').fill('17:45');
   await contacts.getByRole('button', { name: 'Применить' }).click();
-  await contacts.getByRole('button', { name: 'Добавить соцсеть' }).click();
-  await contacts.getByLabel('Название сети').fill('VK');
-  await contacts.getByLabel('Ссылка на профиль').fill('https://vk.com/example');
+  const addNetwork = contacts.getByRole('button', { name: 'Добавить соцсеть' });
+  const networks = contacts.getByRole('combobox', { name: 'Соцсеть' });
+  const profiles = contacts.getByLabel('Ссылка на профиль');
+  const option = (name) => contacts.getByRole('option', { name, exact: true });
+  const vk = 'https://vk.ru/salon_molodost48';
+  const telegram = 'https://t.me/example';
+  await addNetwork.click();
+  await expect(networks).toHaveText('ВКонтакте');
+  await networks.click();
+  await expect(option('Telegram').locator('svg')).toBeVisible();
+  await option('Telegram').click();
+  await expect(networks).toHaveText('Telegram');
+  await expect(networks.locator('svg:not(.lookup__arrow)')).toBeVisible();
+  await profiles.fill(vk);
+  await contacts.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(contacts.locator('.flash--error')).toBeVisible();
+  await networks.click();
+  await option('ВКонтакте').click();
+  await profiles.fill(vk);
+  await addNetwork.click();
+  await expect(networks).toHaveText(['ВКонтакте', 'Telegram']);
+  await page.setViewportSize({ width: 320, height: 870 });
+  await networks.last().click();
+  await expect(contacts.getByRole('listbox')).toBeVisible();
+  await expect(option('ВКонтакте')).toHaveCount(0);
+  await expect(option('Telegram')).toHaveAttribute('aria-selected', 'true');
+  const socialRows = contacts.locator('.socials-list');
+  expect(await socialRows.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.keyboard.press('Escape');
+  await profiles.last().fill(telegram);
+  await page.setViewportSize({ width: 1280, height: 870 });
   await save(contacts);
   await map.getByRole('combobox').selectOption('yandex');
   await map.getByLabel('Масштаб').fill('17');
@@ -158,7 +186,18 @@ export async function checkSettings(page) {
   await expect(info.locator('.phones a').first()).toHaveAttribute('href', 'tel:+79001234567');
   await expect(info.locator('.email')).toHaveAttribute('href', 'mailto:test@example.org');
   await expect(info.locator('.working-hours')).toHaveText('пн–сб 09:30–17:45, вс выходной');
-  await expect(info.getByText('VK')).toHaveAttribute('href', 'https://vk.com/example');
+  const footerSocials = page.locator('footer .footer-socials');
+  for (const group of [info.locator('.socials'), footerSocials]) {
+    await expect(group.getByRole('link')).toHaveCount(2);
+    for (const [name, href] of [
+      ['ВКонтакте', vk],
+      ['Telegram', telegram],
+    ]) {
+      const profile = group.getByRole('link', { name });
+      await expect(profile).toHaveAttribute('href', href);
+      await expect(profile.locator('svg')).toBeVisible();
+    }
+  }
   await expect(page.locator('.map-wrap iframe')).toHaveAttribute('src', /[?&]z=17/);
   await info.getByRole('button', { name: 'Как проехать?' }).click();
   await page.getByLabel('Откуда вы поедете?').fill('Вокзал');
@@ -179,7 +218,11 @@ export async function checkSettings(page) {
 
   await page.goto('/admin/settings');
   await expect(contacts.getByLabel('Для записи на услуги').first()).toBeChecked();
-  await contacts.getByRole('button', { name: 'Удалить сеть VK' }).click();
+  await expect(networks).toHaveText(['ВКонтакте', 'Telegram']);
+  await expect(profiles.first()).toHaveValue(vk);
+  await expect(profiles.last()).toHaveValue(telegram);
+  await contacts.getByRole('button', { name: 'Удалить сеть ВКонтакте' }).click();
+  await contacts.getByRole('button', { name: 'Удалить сеть Telegram' }).click();
   await contacts.getByText('Ежедневно одинаково').click();
   await contacts.getByLabel('Email').fill('');
   const deletePhone = contacts.getByRole('button', { name: 'Удалить телефон' });
@@ -201,6 +244,7 @@ export async function checkSettings(page) {
     'https://maps.example.org/test',
   );
   await expect(info.locator('.phones, .email, .socials')).toHaveCount(0);
+  await expect(footerSocials.getByRole('link')).toHaveCount(0);
   await expect(info.locator('.working-hours')).toHaveText('Ежедневно 09:30–17:45');
   await expect(page.locator('header img')).toHaveCount(0);
   await expect(page.locator('a[href="tel:"]')).toHaveCount(0);

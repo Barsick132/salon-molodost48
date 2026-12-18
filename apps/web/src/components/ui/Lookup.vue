@@ -3,7 +3,12 @@ import { Check, ChevronDown } from '@lucide/vue';
 import { computed, nextTick, ref, useId, watch, type Component } from 'vue';
 
 type Choice = { key: string; label: string; icon?: Component };
-const props = defineProps<{ label: string; options: readonly Choice[]; searchable?: boolean }>();
+const props = defineProps<{
+  label: string;
+  options: readonly Choice[];
+  searchable?: boolean;
+  placeholder?: string;
+}>();
 const value = defineModel<string>({ required: true });
 const id = useId();
 const trigger = ref<HTMLButtonElement>();
@@ -101,7 +106,7 @@ watch(
       @click="open ? close() : show()"
     >
       <component v-if="selected?.icon" :is="selected.icon" :size="19" aria-hidden="true" />
-      <span>{{ selected?.label }}</span>
+      <span>{{ selected?.label ?? placeholder }}</span>
       <ChevronDown class="lookup__arrow" :size="18" aria-hidden="true" />
     </button>
     <div v-if="open" class="lookup__popup" :class="{ above }" @mousedown.prevent>

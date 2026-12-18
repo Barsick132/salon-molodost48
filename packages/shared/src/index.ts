@@ -8,6 +8,7 @@ export * from './blocks.js';
 export * from './constants.js';
 export * from './service.js';
 export * from './site.js';
+export * from './socials.js';
 export * from './working-hours.js';
 export * from './admin.js';
 export * from './api-responses.js';

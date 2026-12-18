@@ -3,11 +3,13 @@ import { MapPin } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { mapEmbedUrl, useSiteStore } from '@/stores/site';
 import { phoneToTel } from '@/utils/phone';
+import { publicProfiles } from '@/utils/socials';
+import SocialLinks from '@/components/public/SocialLinks.vue';
 
 const site = useSiteStore();
 const contact = computed(() => site.settings.contact);
 const phones = computed(() => contact.value.phones.filter(phoneToTel));
-const networks = computed(() => Object.entries(contact.value.socials).filter(([, url]) => url));
+const networks = computed(() => publicProfiles(contact.value.socials));
 const mapIframeSrc = computed(() =>
   mapEmbedUrl(site.settings.map, site.settings.brand.name, contact.value.address),
 );
@@ -55,11 +57,7 @@ const routeUrl = computed(() => {
         </section>
         <section v-if="networks.length">
           <h2>Мы в соцсетях</h2>
-          <ul class="socials">
-            <li v-for="[key, url] in networks" :key="key">
-              <a :href="url" target="_blank" rel="noopener noreferrer">{{ key }}</a>
-            </li>
-          </ul>
+          <SocialLinks class="socials" :profiles="networks" />
         </section>
       </div>
       <div v-if="mapIframeSrc" class="map-wrap">
@@ -141,14 +139,14 @@ h1 {
   margin-bottom: 0.5rem;
 }
 .contact-card p,
-.contact-card ul,
+.contact-card .phones,
 .contact-card a {
   font-size: clamp(1.125rem, 1.55vw, 1.4rem);
   font-weight: 550;
   letter-spacing: -0.025em;
   line-height: 1.45;
 }
-.contact-card ul {
+.contact-card .phones {
   display: flex;
   gap: 0 1.35rem;
   flex-wrap: wrap;

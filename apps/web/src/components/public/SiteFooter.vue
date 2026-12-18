@@ -4,6 +4,8 @@ import BookingLink from './BookingLink.vue';
 import { computed } from 'vue';
 import { useSiteStore } from '@/stores/site';
 import FittedName from './FittedName.vue';
+import { publicProfiles } from '@/utils/socials';
+import SocialLinks from './SocialLinks.vue';
 import { DEFAULT_WORKING_HOURS, formatWorkingHours } from '@molodost/shared';
 
 const site = useSiteStore();
@@ -20,10 +22,7 @@ const hours = computed(() => {
     return site.settings.contact.workingHours;
   return formatWorkingHours(site.settings.contact.workingHours ?? DEFAULT_WORKING_HOURS);
 });
-const socials = computed(() => {
-  const raw = site.settings.contact.socials || {};
-  return Object.entries(raw).filter(([, url]) => !!url);
-});
+const socials = computed(() => publicProfiles(site.settings.contact.socials));
 </script>
 
 <template>
@@ -64,18 +63,7 @@ const socials = computed(() => {
               >{{ site.settings.contact.email }}</a
             >
           </div>
-          <div v-if="socials.length" class="footer-socials">
-            <a
-              v-for="[key, url] in socials"
-              :key="key"
-              :href="url"
-              target="_blank"
-              rel="noopener"
-              class="footer-social"
-              :aria-label="key"
-              >{{ key }}</a
-            >
-          </div>
+          <SocialLinks v-if="socials.length" class="footer-socials" :profiles="socials" compact />
         </div>
 
         <div class="footer-col">
@@ -157,18 +145,12 @@ const socials = computed(() => {
   display: grid;
   justify-items: start;
 }
-.footer-socials {
-  display: flex;
-  gap: 0 1rem;
-  flex-wrap: wrap;
-}
 .footer-tag,
 .footer-bottom {
   color: var(--color-footer-muted);
 }
 .footer-link,
-.footer-addr,
-.footer-social {
+.footer-addr {
   display: inline-flex;
   align-items: center;
   min-height: 2.25rem;
@@ -177,8 +159,7 @@ const socials = computed(() => {
   text-underline-offset: 0.22em;
 }
 .footer-addr:hover,
-.footer-link:hover,
-.footer-social:hover {
+.footer-link:hover {
   color: var(--on-footer);
   text-decoration: underline;
   text-decoration-color: var(--accent);
@@ -199,8 +180,7 @@ const socials = computed(() => {
 }
 @media (pointer: coarse) {
   .footer-link,
-  .footer-addr,
-  .footer-social {
+  .footer-addr {
     min-height: 44px;
   }
 }

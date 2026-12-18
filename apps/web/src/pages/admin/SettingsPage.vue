@@ -4,6 +4,8 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { mapEmbedUrl, useSiteStore, type SiteSettings } from '@/stores/site';
 import PaletteEditor from '@/components/admin/PaletteEditor.vue';
+import Lookup from '@/components/ui/Lookup.vue';
+import { networkOptions, socialRows } from '@/utils/socials';
 import {
   Btn,
   Field,
@@ -28,6 +30,7 @@ import {
   makeDefaultWeekly,
   WorkingHours,
   ContactDto,
+  networkForUrl,
 } from '@molodost/shared';
 
 const site = useSiteStore();
@@ -87,8 +90,33 @@ const contact = ref({
   servicesPhoneIndex: -1,
   email: '',
   workingHours: structuredClone(DEFAULT_WORKING_HOURS) as WorkingHours,
-  socials: [] as { name: string; url: string }[],
+  socials: [] as { key: string; url: string }[],
 });
+
+const unusedNetworks = computed(() =>
+  networkOptions.filter(({ key }) => !contact.value.socials.some((row) => row.key === key)),
+);
+const networkFields = computed(() =>
+  contact.value.socials.map((row, i, rows) => {
+    const { key, url } = row;
+    const selected = networkOptions.find((option) => option.key === key);
+    const options = networkOptions.filter(
+      (option) => option === selected || unusedNetworks.value.includes(option),
+    );
+    let issue = '';
+    if (!selected) issue = 'Выберите соцсеть из списка или удалите эту ссылку.';
+    else if (rows.some((row, j) => j < i && row.key === key)) issue = 'Эта соцсеть уже добавлена.';
+    else if (networkForUrl(url)?.key !== key)
+      issue =
+        'Укажите ссылку на профиль в сети «' + selected.label + '». Например, ' + selected.example;
+    return { row, selected, options, issue };
+  }),
+);
+const showNetworkErrors = ref(false);
+function addNetwork() {
+  const first = unusedNetworks.value[0];
+  if (first) contact.value.socials.push({ key: first.key, url: '' });
+}
 
 const map_ = ref({
   provider: 'yandex' as 'yandex' | 'custom' | 'hidden',
@@ -157,7 +185,7 @@ async function loadAll() {
       email,
       workingHours:
         typeof workingHours === 'object' ? workingHours : structuredClone(DEFAULT_WORKING_HOURS),
-      socials: Object.entries(socials).map(([name, url]) => ({ name, url })),
+      socials: socialRows(socials),
     };
     map_.value = {
       provider: pub.map.hidden ? 'hidden' : pub.map.provider,
@@ -219,26 +247,16 @@ function saveContact() {
   }
   const cleaned = phones.map((phone) => phone.trim()).filter(Boolean);
   const selected = phones[servicesPhoneIndex]?.trim();
-  const links: Record<string, string> = Object.create(null);
-  const seen = new Set<string>();
-  for (const item of socials) {
-    const name = item.name.trim();
-    const url = item.url.trim();
-    if (!name && !url) continue;
-    if (!name || name === '__proto__' || !/^https:\/\//i.test(url)) {
-      return showError('contact', 'Укажите название и ссылку с https:// для каждой соцсети.');
-    }
-    if (seen.has(name.toLowerCase())) return showError('contact', 'Название соцсети повторяется.');
-    seen.add(name.toLowerCase());
-    links[name] = url;
-  }
+  const invalid = networkFields.value.find(({ issue }) => issue);
+  showNetworkErrors.value = !!invalid;
+  if (invalid) return showError('contact', invalid.issue);
   const body = ContactDto.safeParse({
     address: address.trim(),
     phones: cleaned,
     servicesPhone: selected || cleaned[0] || '',
     email: email.trim(),
     workingHours,
-    socials: links,
+    socials: Object.fromEntries(socials.map(({ key, url }) => [key, url])),
   });
   if (!body.success) {
     const field = body.error.issues[0]?.path[0];
@@ -443,7 +461,7 @@ onMounted(loadAll);
       </section>
 
       <!-- ====== CONTACT ====== -->
-      <section class="card">
+      <section class="card contacts-settings">
         <header class="card__head">
           <div>
             <h2>Контакты</h2>
@@ -627,31 +645,49 @@ onMounted(loadAll);
           <div class="field field--full">
             <span class="field__label">Соцсети</span>
             <div class="socials-list">
-              <div v-for="(social, i) in contact.socials" :key="i" class="socials-list__row">
-                <Field label="Название сети">
-                  <input class="field__input" v-model.trim="social.name" maxlength="40" />
+              <div v-for="(field, i) in networkFields" :key="i" class="socials-list__row">
+                <Field label="Соцсеть" as="div">
+                  <Lookup
+                    v-model="field.row.key"
+                    label="Соцсеть"
+                    placeholder="Выберите сеть"
+                    :options="field.options"
+                  />
                 </Field>
                 <Field label="Ссылка на профиль">
                   <input
                     class="field__input"
                     type="url"
-                    v-model.trim="social.url"
-                    placeholder="https://"
+                    v-model.trim="field.row.url"
+                    :placeholder="field.selected?.example ?? 'https://'"
+                    :aria-invalid="showNetworkErrors && !!field.issue"
+                    :aria-describedby="
+                      showNetworkErrors && field.issue ? 'social-error-' + i : undefined
+                    "
+                    maxlength="2048"
                   />
                 </Field>
                 <IconBtn
                   danger
-                  :aria-label="`Удалить сеть ${social.name || i + 1}`"
+                  :aria-label="`Удалить сеть ${field.selected?.label || i + 1}`"
                   title="Удалить сеть"
                   @click="contact.socials.splice(i, 1)"
                 >
                   <Trash2 :size="18" aria-hidden="true" />
                 </IconBtn>
+                <p
+                  v-if="showNetworkErrors && field.issue"
+                  :id="'social-error-' + i"
+                  class="social-error"
+                >
+                  {{ field.issue }}
+                </p>
               </div>
               <button
+                v-if="unusedNetworks.length"
                 type="button"
                 class="link-btn"
-                @click="contact.socials.push({ name: '', url: '' })"
+                @click="addNetwork"
               >
                 <Plus :size="16" aria-hidden="true" />
                 Добавить соцсеть
@@ -852,8 +888,7 @@ onMounted(loadAll);
   width: 44px;
   height: 44px;
 }
-.phones__row,
-.socials-list__row {
+.phones__row {
   display: flex;
   gap: 0.4rem;
   align-items: center;
@@ -863,11 +898,43 @@ onMounted(loadAll);
 .field__input {
   min-width: 0;
 }
-.socials-list__row {
-  align-items: flex-end;
+.contacts-settings {
+  overflow: visible;
 }
-.phones__row .field__input,
-.socials-list__row .field {
+.contacts-settings .card__head {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.socials-list {
+  container-type: inline-size;
+  gap: 0.85rem;
+}
+.socials-list__row {
+  display: grid;
+  grid-template-columns: minmax(14rem, 32%) minmax(0, 1fr) 44px;
+  align-items: end;
+  gap: 0.5rem;
+}
+.socials-list__row .field__input {
+  min-height: 44px;
+}
+.social-error {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  color: var(--color-danger);
+  font-size: 0.875rem;
+}
+@container (max-width: 33rem) {
+  .socials-list__row {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  .socials-list__row .icon-btn {
+    grid-area: 1 / 2;
+  }
+  .socials-list__row .field:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+}
+.phones__row .field__input {
   flex: 1 1 180px;
   min-width: 0;
 }

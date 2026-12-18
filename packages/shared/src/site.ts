@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SocialProfiles } from './socials.js';
 import {
   DEFAULT_ADDRESS,
   DEFAULT_BOOKING_LABEL,
@@ -54,9 +55,7 @@ export const ContactDto = z.object({
    * a short Russian string for the public site.
    */
   workingHours: WorkingHours.optional(),
-  socials: z
-    .record(z.string().trim().min(1).max(40), z.string().trim().url().or(z.literal('')))
-    .optional(),
+  socials: SocialProfiles.optional(),
 });
 export type ContactDto = z.infer<typeof ContactDto>;
 
