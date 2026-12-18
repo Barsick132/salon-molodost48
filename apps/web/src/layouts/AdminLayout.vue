@@ -140,6 +140,9 @@ watch(
   overflow: hidden;
 }
 .admin-main {
+  /* CSS can reflow before Vue mounts the desktop sidebar after a resize. */
+  grid-column: -2 / -1;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
   background: var(--color-bg);
@@ -156,6 +159,9 @@ watch(
 }
 
 @media (max-width: 900px) {
+  .admin-sidebar-wrap {
+    display: none;
+  }
   .admin-layout {
     grid-template-columns: minmax(0, 1fr);
   }
