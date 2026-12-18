@@ -2,25 +2,21 @@
 /**
  * AdminServicesPage — управление категориями и услугами.
  *
- * Layout:
- *   - Tab toggle: Категории | Услуги
- *   - Categories tab: список с inline edit, кнопки reorder, добавление
- *   - Services tab: таблица с фильтром по категории, inline status toggle,
- *     кнопки reorder, modal для create/edit
- *
  * Использует /api/admin/services/* (auth required).
  */
-import { ref, onMounted, computed, nextTick } from 'vue';
-import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from '@lucide/vue';
+import { ref, onMounted, computed, nextTick, watch } from 'vue';
+import { Pencil, Plus, Trash2, X } from '@lucide/vue';
 import ContentIconField from '@/components/admin/ContentIconField.vue';
+import OrderControls from '@/components/admin/OrderControls.vue';
 import ContentIcon from '@/components/ui/ContentIcon.vue';
 import SwitchTrack from '@/components/ui/SwitchTrack.vue';
 import { useTimeout } from '@vueuse/core';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
 import { useDialog } from '@/composables/useDialog';
+import { useRowDrag } from '@/composables/useRowDrag';
 import ModuleHeader from '@/components/admin/ModuleHeader.vue';
-import { Field, Btn, Flash, ImageUploader } from '@/components/ui';
+import { Field, Btn, Flash, ImageUploader, NativeSelect } from '@/components/ui';
 import { orderedIdsAfterMove, serviceOrderAfterMove } from '@/utils/reorder';
 
 import { countServices, formatPrice, formatDuration } from '@/types/services';
@@ -64,9 +60,9 @@ const filterCategoryId = ref<string>('');
 const showInactive = ref(false);
 const reordering = ref(false);
 const refreshing = ref(false);
-const toggling = ref(false);
+const updating = ref(false);
 const orderDisabled = computed(
-  () => loading.value || refreshing.value || toggling.value || reordering.value || !!error.value,
+  () => loading.value || refreshing.value || updating.value || reordering.value || !!error.value,
 );
 
 const enabled = computed(() => site.settings.pages.servicesEnabled);
@@ -225,7 +221,8 @@ async function deleteService(svc: Service) {
     title: 'Удалить услугу?',
     message: `«${svc.name}» будет удалена без возможности восстановления.`,
   });
-  if (!ok) return;
+  if (!ok || orderDisabled.value) return;
+  updating.value = true;
   try {
     await api(`/admin/services/${svc.id}`, { method: 'DELETE' });
     await loadCatalog();
@@ -234,16 +231,19 @@ async function deleteService(svc: Service) {
       title: 'Не удалось удалить',
       message: e instanceof ApiError ? e.message : 'Неизвестная ошибка',
     });
+  } finally {
+    updating.value = false;
   }
 }
 
 async function toggleActive(item: Service | Category, kind: 'category' | 'service') {
   if (orderDisabled.value) return;
-  toggling.value = true;
+  updating.value = true;
   const isActive = !item.isActive;
   const base = kind === 'category' ? '/admin/services/categories' : '/admin/services';
   try {
     await api(`${base}/${item.id}`, { method: 'PATCH', body: { isActive } });
+    clearOrder();
     item.isActive = isActive;
   } catch (e) {
     void dialog.alert({
@@ -251,38 +251,70 @@ async function toggleActive(item: Service | Category, kind: 'category' | 'servic
       message: e instanceof ApiError ? e.message : 'Проверьте подключение и повторите попытку.',
     });
   } finally {
-    toggling.value = false;
+    updating.value = false;
   }
 }
 
+type CatalogRow = Service | Category;
+const groupOf = (row: CatalogRow) => ('categoryId' in row ? row.categoryId : undefined);
+const { startDrag, dragOver, endDrag, dropOn, dragClasses } = useRowDrag(
+  moveRow,
+  (from, to) => groupOf(from) === groupOf(to),
+);
+const previousOrder = ref<{ orderedIds: string[]; categoryId?: string }>();
+const {
+  isPending: orderSaved,
+  start: showOrderSaved,
+  stop: hideOrderSaved,
+} = useTimeout(4000, {
+  controls: true,
+  immediate: false,
+});
+
+function clearOrder() {
+  previousOrder.value = undefined;
+  hideOrderSaved();
+  endDrag();
+}
+watch([tab, filterCategoryId, showInactive], clearOrder);
+
+function moveRow(row: CatalogRow, destination: -1 | 1 | string) {
+  const ids =
+    'categoryId' in row
+      ? serviceOrderAfterMove(services.value, row, destination, showInactive.value)
+      : orderedIdsAfterMove(categories.value, row.id, destination);
+  if (ids) void saveOrder(ids, groupOf(row));
+}
+
 // The API expects complete lists, even when the table hides some services.
-async function saveOrder(path: string, orderedIds: string[] | null, categoryId?: string) {
-  if (orderDisabled.value || !orderedIds) return;
+async function saveOrder(orderedIds: string[], categoryId?: string, undo = false) {
+  if (orderDisabled.value) return;
+  const path = categoryId ? '/admin/services/reorder' : '/admin/services/categories/reorder';
+  const rows = categoryId
+    ? services.value.filter((s) => s.categoryId === categoryId)
+    : categories.value;
+  const before = rows.map((row) => row.id);
   reordering.value = true;
+  hideOrderSaved();
   try {
     await api(path, {
       method: 'POST',
       body: categoryId ? { categoryId, orderedIds } : { orderedIds },
     });
+    await loadCatalog();
+    if (!error.value) {
+      previousOrder.value = undo ? undefined : { orderedIds: before, categoryId };
+      showOrderSaved();
+    }
   } catch (e) {
+    await loadCatalog();
     void dialog.alert({
       title: 'Не удалось изменить порядок',
       message: e instanceof ApiError ? e.message : 'Проверьте подключение и повторите попытку.',
     });
   } finally {
-    await loadCatalog();
     reordering.value = false;
   }
-}
-
-function moveService(svc: Service, direction: -1 | 1) {
-  const ids = serviceOrderAfterMove(services.value, svc, direction, showInactive.value);
-  return saveOrder('/admin/services/reorder', ids, svc.categoryId);
-}
-
-function moveCategory(cat: Category, direction: -1 | 1) {
-  const ids = orderedIdsAfterMove(categories.value, cat.id, direction);
-  return saveOrder('/admin/services/categories/reorder', ids);
 }
 
 // ====== Categories ======
@@ -357,7 +389,8 @@ async function deleteCategory(cat: Category) {
     title: 'Удалить категорию?',
     message,
   });
-  if (!ok) return;
+  if (!ok || orderDisabled.value) return;
+  updating.value = true;
   try {
     await api(`/admin/services/categories/${cat.id}`, { method: 'DELETE' });
     await loadCatalog();
@@ -366,6 +399,8 @@ async function deleteCategory(cat: Category) {
       title: 'Не удалось удалить',
       message: e instanceof ApiError ? e.message : 'Неизвестная ошибка',
     });
+  } finally {
+    updating.value = false;
   }
 }
 
@@ -373,6 +408,7 @@ async function deleteCategory(cat: Category) {
 // drops inactive IDs from a reorder request or races a slower filter request.
 let lastLoad = 0;
 async function loadCatalog() {
+  clearOrder();
   const request = ++lastLoad;
   refreshing.value = true;
   try {
@@ -493,6 +529,7 @@ const filteredServices = computed(() =>
       <div class="tab-switch">
         <button
           :class="['tab-btn', { 'tab-btn--active': tab === 'services' }]"
+          :disabled="reordering"
           :aria-pressed="tab === 'services'"
           @click="tab = 'services'"
         >
@@ -500,15 +537,29 @@ const filteredServices = computed(() =>
         </button>
         <button
           :class="['tab-btn', { 'tab-btn--active': tab === 'categories' }]"
+          :disabled="reordering"
           :aria-pressed="tab === 'categories'"
           @click="tab = 'categories'"
         >
           Категории
         </button>
       </div>
-      <p class="page-sub">Категорий — {{ categories.length }}, услуг — {{ services.length }}</p>
+      <button
+        v-if="previousOrder"
+        class="link-btn"
+        :disabled="orderDisabled"
+        @click="saveOrder(previousOrder.orderedIds, previousOrder.categoryId, true)"
+      >
+        Отменить перенос
+      </button>
+      <p v-else class="page-sub">
+        Категорий — {{ categories.length }}, услуг — {{ services.length }}
+      </p>
     </div>
 
+    <Flash v-if="orderSaved" type="ok" class="order-flash">
+      {{ previousOrder ? 'Порядок сохранён' : 'Порядок восстановлен' }}
+    </Flash>
     <div v-if="error" class="alert alert--error">
       {{ error }}
       <button class="btn" :disabled="refreshing" @click="loadCatalog">Повторить</button>
@@ -521,19 +572,24 @@ const filteredServices = computed(() =>
         <div class="filters">
           <label class="filter">
             <span>Категория</span>
-            <select v-model="filterCategoryId">
+            <NativeSelect v-model="filterCategoryId" :disabled="reordering">
               <option value="">Все</option>
               <option v-for="c in categories" :key="c.id" :value="c.id">
                 {{ c.name }}{{ c.isActive ? '' : ' (скрыта)' }}
               </option>
-            </select>
+            </NativeSelect>
           </label>
           <label class="filter filter--check">
-            <input type="checkbox" v-model="showInactive" />
+            <input type="checkbox" v-model="showInactive" :disabled="reordering" />
             <span>Показывать неактивные</span>
           </label>
         </div>
-        <button v-if="categories.length" class="btn btn--primary" @click="openCreate">
+        <button
+          v-if="categories.length"
+          class="btn btn--primary"
+          :disabled="orderDisabled"
+          @click="openCreate"
+        >
           <Plus :size="18" aria-hidden="true" /> Добавить услугу
         </button>
       </div>
@@ -546,7 +602,7 @@ const filteredServices = computed(() =>
       <table v-else class="data-table">
         <thead>
           <tr>
-            <th class="col-order">#</th>
+            <th class="col-order" aria-label="Порядок">#</th>
             <th class="col-name">Название</th>
             <th class="col-cat">Категория</th>
             <th class="col-duration">Время</th>
@@ -559,31 +615,22 @@ const filteredServices = computed(() =>
           <tr
             v-for="(svc, idx) in filteredServices"
             :key="svc.id"
-            :class="['data-row', { 'data-row--inactive': !svc.isActive }]"
+            class="data-row"
+            :class="[dragClasses(svc), { 'data-row--inactive': !svc.isActive }]"
+            @dragover="dragOver($event, svc)"
+            @drop.prevent="dropOn(svc)"
           >
             <td class="col-order">
-              <div class="order-controls">
-                <button
-                  :disabled="
-                    orderDisabled || filteredServices[idx - 1]?.categoryId !== svc.categoryId
-                  "
-                  @click="moveService(svc, -1)"
-                  :aria-label="'Переместить выше «' + svc.name + '»'"
-                  title="Выше"
-                >
-                  <ArrowUp :size="18" aria-hidden="true" />
-                </button>
-                <button
-                  :disabled="
-                    orderDisabled || filteredServices[idx + 1]?.categoryId !== svc.categoryId
-                  "
-                  @click="moveService(svc, 1)"
-                  :aria-label="'Переместить ниже «' + svc.name + '»'"
-                  title="Ниже"
-                >
-                  <ArrowDown :size="18" aria-hidden="true" />
-                </button>
-              </div>
+              <OrderControls
+                handle-title="Перетащить услугу внутри категории"
+                :name="svc.name"
+                :disabled="orderDisabled"
+                :first="filteredServices[idx - 1]?.categoryId !== svc.categoryId"
+                :last="filteredServices[idx + 1]?.categoryId !== svc.categoryId"
+                @move="moveRow(svc, $event)"
+                @dragstart="startDrag($event, svc)"
+                @dragend="endDrag"
+              />
             </td>
             <td class="col-name">
               <div class="svc-name">
@@ -611,6 +658,7 @@ const filteredServices = computed(() =>
             <td class="col-actions">
               <button
                 class="icon-btn"
+                :disabled="orderDisabled"
                 @click="openEdit(svc)"
                 :aria-label="'Редактировать «' + svc.name + '»'"
                 title="Редактировать"
@@ -619,6 +667,7 @@ const filteredServices = computed(() =>
               </button>
               <button
                 class="icon-btn icon-btn--danger"
+                :disabled="orderDisabled"
                 @click="deleteService(svc)"
                 :aria-label="'Удалить «' + svc.name + '»'"
                 title="Удалить"
@@ -635,7 +684,7 @@ const filteredServices = computed(() =>
     <section v-if="!loading && tab === 'categories'" class="categories-tab">
       <div class="toolbar">
         <p>На сайте видны активные категории хотя бы с одной активной услугой.</p>
-        <button class="btn btn--primary" @click="openCategory()">
+        <button class="btn btn--primary" :disabled="orderDisabled" @click="openCategory()">
           <Plus :size="18" aria-hidden="true" /> Добавить категорию
         </button>
       </div>
@@ -644,10 +693,22 @@ const filteredServices = computed(() =>
           v-for="(cat, idx) in categories"
           :key="cat.id"
           class="cat-card"
-          :class="{ 'cat-card--inactive': !cat.isActive }"
+          :class="[dragClasses(cat), { 'cat-card--inactive': !cat.isActive }]"
+          @dragover="dragOver($event, cat)"
+          @drop.prevent="dropOn(cat)"
         >
+          <OrderControls
+            handle-title="Перетащить категорию"
+            :name="cat.name"
+            :disabled="orderDisabled"
+            :first="idx === 0"
+            :last="idx === categories.length - 1"
+            @move="moveRow(cat, $event)"
+            @dragstart="startDrag($event, cat)"
+            @dragend="endDrag"
+          />
           <div class="cat-card__icon">
-            <img v-if="cat.imageUrl" :src="cat.imageUrl" alt="" />
+            <img v-if="cat.imageUrl" :src="cat.imageUrl" alt="" draggable="false" />
             <ContentIcon v-else-if="cat.icon" :name="cat.icon" />
             <span v-else aria-hidden="true">{{ cat.name[0] }}</span>
           </div>
@@ -663,24 +724,6 @@ const filteredServices = computed(() =>
           </div>
           <div class="cat-card__actions">
             <button
-              class="icon-btn"
-              :disabled="orderDisabled || idx === 0"
-              @click="moveCategory(cat, -1)"
-              :aria-label="'Переместить выше «' + cat.name + '»'"
-              title="Выше"
-            >
-              <ArrowUp :size="18" aria-hidden="true" />
-            </button>
-            <button
-              class="icon-btn"
-              :disabled="orderDisabled || idx === categories.length - 1"
-              @click="moveCategory(cat, 1)"
-              :aria-label="'Переместить ниже «' + cat.name + '»'"
-              title="Ниже"
-            >
-              <ArrowDown :size="18" aria-hidden="true" />
-            </button>
-            <button
               class="status-toggle"
               role="switch"
               :aria-label="'Активность категории «' + cat.name + '»'"
@@ -693,6 +736,7 @@ const filteredServices = computed(() =>
             </button>
             <button
               class="icon-btn"
+              :disabled="orderDisabled"
               @click="openCategory(cat)"
               :aria-label="'Редактировать «' + cat.name + '»'"
               title="Редактировать"
@@ -701,6 +745,7 @@ const filteredServices = computed(() =>
             </button>
             <button
               class="icon-btn icon-btn--danger"
+              :disabled="orderDisabled"
               @click="deleteCategory(cat)"
               :aria-label="'Удалить «' + cat.name + '»'"
               title="Удалить"
@@ -801,11 +846,11 @@ const filteredServices = computed(() =>
 
           <label class="field">
             <span>Категория *</span>
-            <select v-model="editingService.categoryId" required>
+            <NativeSelect v-model="editingService.categoryId" required>
               <option v-for="c in categories" :key="c.id" :value="c.id">
                 {{ c.name }}{{ c.isActive ? '' : ' (скрыта)' }}
               </option>
-            </select>
+            </NativeSelect>
           </label>
 
           <label class="field">
@@ -859,6 +904,21 @@ const filteredServices = computed(() =>
 .flash {
   margin: 0 0 1.3rem;
 }
+.order-flash {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  margin: 0;
+  background: var(--color-text-primary);
+  color: var(--color-surface-1);
+  border: none;
+  box-shadow: var(--shadow-lg);
+  width: max-content;
+  max-width: 90vw;
+  pointer-events: none;
+}
 .catalog-head {
   display: flex;
   align-items: center;
@@ -909,9 +969,16 @@ const filteredServices = computed(() =>
   margin-bottom: 1rem;
   flex-wrap: wrap;
 }
+.services-tab {
+  container-type: inline-size;
+}
+.services-tab .toolbar,
+.filters {
+  align-items: flex-end;
+}
 .filters {
   display: flex;
-  gap: 1rem;
+  gap: 0.5rem 1rem;
   flex-wrap: wrap;
 }
 .filter {
@@ -921,20 +988,20 @@ const filteredServices = computed(() =>
   font-size: 0.875rem;
   color: var(--color-text-secondary);
 }
-.filter select,
-.filter input {
-  background: var(--color-surface-1);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 0.4rem 0.6rem;
-  color: var(--color-text-primary);
-  font-family: inherit;
-  font-size: 0.875rem;
+.filter--check,
+.filter :deep(select) {
+  min-height: 44px;
+}
+.filter :deep(select) {
+  padding-block: 0.4rem;
 }
 .filter--check {
-  gap: 0.4rem;
+  cursor: pointer;
 }
 .filter--check input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
   accent-color: var(--color-accent);
 }
 
@@ -962,6 +1029,14 @@ const filteredServices = computed(() =>
   cursor: not-allowed;
 }
 
+.is-dragging {
+  opacity: 0.55;
+}
+.drop-target {
+  background: var(--color-surface-3);
+  outline: 1px solid var(--color-accent);
+  outline-offset: -1px;
+}
 .data-table {
   width: 100%;
   border-collapse: collapse;
@@ -1017,24 +1092,6 @@ const filteredServices = computed(() =>
   white-space: nowrap;
   text-align: right;
   width: 108px;
-}
-
-.order-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-.order-controls button {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 28px;
-  color: var(--color-text-secondary);
-  border-radius: var(--radius-sm);
-}
-.order-controls button:hover:enabled {
-  background: var(--color-surface-2);
-  color: var(--color-accent);
 }
 
 .svc-name {
@@ -1098,7 +1155,6 @@ const filteredServices = computed(() =>
   color: var(--color-danger);
   background: rgba(239, 68, 68, 0.1);
 }
-.order-controls button:disabled,
 .icon-btn:disabled {
   opacity: 0.3;
   cursor: not-allowed;
@@ -1120,13 +1176,17 @@ const filteredServices = computed(() =>
 }
 .cat-card {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-  gap: 1rem;
+  grid-template-columns: auto 36px minmax(0, 1fr) auto;
+  gap: 0.45rem 0.75rem;
   align-items: center;
-  padding: 0.875rem 1rem;
-  background: var(--color-surface-1);
+  padding: 0.65rem 1rem 0.65rem 0.55rem;
+  background-color: var(--color-surface-1);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-sm);
+}
+.cat-card.drop-target {
+  background: var(--color-surface-3);
 }
 .cat-card--inactive .cat-card__title {
   color: var(--color-text-muted);
@@ -1247,7 +1307,6 @@ const filteredServices = computed(() =>
   color: var(--color-text-secondary);
 }
 .field input,
-.field select,
 .field textarea {
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
@@ -1258,7 +1317,6 @@ const filteredServices = computed(() =>
   font-size: 0.95rem;
 }
 .field input:focus,
-.field select:focus,
 .field textarea:focus {
   outline: none;
   border-color: var(--color-accent);
@@ -1276,8 +1334,7 @@ const filteredServices = computed(() =>
   grid-template-columns: 1fr auto;
 }
 .filters,
-.filter,
-.filter select {
+.filter {
   min-width: 0;
   max-width: 100%;
 }
@@ -1287,50 +1344,53 @@ const filteredServices = computed(() =>
   overflow-wrap: anywhere;
 }
 @media (max-width: 700px) {
-  .data-table {
-    font-size: 0.8rem;
-  }
-  .data-table th,
-  .data-row td {
-    padding: 0.6rem 0.5rem;
-  }
-  .col-cat,
-  .col-duration {
-    display: none;
-  }
   .field-row {
     grid-template-columns: 1fr;
   }
 }
 @media (max-width: 540px) {
-  /* On phones the toolbar stacks the filter row above the CTA so the
-     "Add" button doesn't get cramped on its own line. */
   .toolbar {
     flex-direction: column;
-    align-items: stretch;
     gap: 0.65rem;
   }
-  .filters {
-    width: 100%;
-  }
+  .filters,
   .toolbar > .btn {
     width: 100%;
   }
+  .filter:not(.filter--check) {
+    width: 100%;
+  }
 }
-@container (max-width: 590px) {
+@container (max-width: 30rem) {
   .cat-card {
-    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-columns: auto 36px minmax(0, 1fr);
+    gap: 0.45rem;
+    padding: 0.8rem 0.55rem 0.35rem 0.3rem;
+  }
+  .cat-card .order-controls {
+    grid-row: 1 / 3;
   }
   .cat-card__actions {
-    grid-column: 1 / -1;
-    justify-content: space-between;
-    gap: 0;
+    grid-column: 2 / -1;
+    justify-content: flex-end;
   }
   .cat-card__actions .status-toggle {
-    margin: 0;
+    margin: 0 auto 0 0;
   }
 }
 @media (max-width: 1160px) {
+  .icon-btn {
+    width: 44px;
+  }
+  .filter:not(.filter--check) {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .field-row:last-of-type {
+    grid-template-columns: 1fr;
+  }
+}
+@container (max-width: 54rem) {
   .data-table,
   .data-table tbody {
     display: block;
@@ -1344,23 +1404,25 @@ const filteredServices = computed(() =>
   }
   .data-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: 'name name name' 'cat cat cat' 'time price price' 'order status actions';
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas:
+      'order name name status actions'
+      'order cat cat status actions'
+      'order time price status actions';
     border-bottom: 1px solid var(--color-border);
-    padding: 0.65rem;
+    padding: 0.65rem 1rem 0.65rem 0.55rem;
     align-items: center;
+    column-gap: 0.75rem;
+  }
+  .data-row:last-child {
+    border-bottom: none;
   }
   .data-row td {
-    width: auto;
     display: block;
+    width: auto;
     border: none;
-    padding: 0.3rem;
+    padding: 0;
     min-width: 0;
-  }
-  .data-row .col-order,
-  .data-row .col-actions,
-  .data-row .col-status {
-    padding-inline: 0;
   }
   .col-order {
     grid-area: order;
@@ -1373,11 +1435,13 @@ const filteredServices = computed(() =>
   }
   .col-duration {
     grid-area: time;
+    white-space: normal;
   }
   .col-price {
     grid-area: price;
     text-align: right;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
   .data-row .col-status {
     grid-area: status;
@@ -1387,28 +1451,20 @@ const filteredServices = computed(() =>
     grid-area: actions;
     display: flex;
   }
-  .order-controls {
-    flex-direction: row;
-  }
-  .order-controls button,
-  .icon-btn {
-    width: 44px;
-    height: 44px;
-  }
-  .col-duration {
-    white-space: normal;
-  }
-  .filter:not(.filter--check) {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .field-row:last-of-type {
-    grid-template-columns: 1fr;
-  }
 }
-@media (max-width: 360px) {
-  .cat-card {
-    padding-inline: 0.65rem;
+@container (max-width: 32rem) {
+  .data-row {
+    padding: 0.8rem 0.55rem 0.35rem 0.3rem;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'order name name'
+      'order cat cat'
+      'order time price'
+      'order status actions';
+    gap: 0.45rem;
+  }
+  .data-row .col-status {
+    text-align: left;
   }
 }
 </style>

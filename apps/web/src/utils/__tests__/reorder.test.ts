@@ -15,6 +15,14 @@ describe('orderedIdsAfterMove', () => {
     expect(orderedIdsAfterMove(rows, 'a', -1)).toBeNull();
     expect(orderedIdsAfterMove(rows, 'd', 1)).toBeNull();
   });
+
+  it('inserts at the target position in both drag directions', () => {
+    expect(orderedIdsAfterMove(rows, 'b', 'd')).toEqual(['a', 'c', 'd', 'b']);
+    expect(orderedIdsAfterMove(rows, 'd', 'b')).toEqual(['a', 'd', 'b', 'c']);
+    expect(orderedIdsAfterMove(rows, 'a', 'a')).toBeNull();
+    expect(orderedIdsAfterMove(rows, 'a', 'missing')).toBeNull();
+    expect(rows.map((row) => row.id)).toEqual(['a', 'b', 'c', 'd']);
+  });
 });
 
 describe('serviceOrderAfterMove', () => {
@@ -34,5 +42,14 @@ describe('serviceOrderAfterMove', () => {
   it('does not cross a category boundary in the unfiltered table', () => {
     expect(serviceOrderAfterMove(services, last, 1, true)).toBeNull();
     expect(serviceOrderAfterMove(services, other, -1, false)).toBeNull();
+    expect(serviceOrderAfterMove(services, first, other.id, true)).toBeNull();
+  });
+
+  it('drags between visible services, keeping hidden slots fixed until explicitly shown', () => {
+    const rows = [...services, { ...first, id: 'e' }];
+    expect(serviceOrderAfterMove(rows, first, 'e', false)).toEqual(['c', 'b', 'e', 'a']);
+    expect(serviceOrderAfterMove(rows, first, 'e', true)).toEqual(['b', 'c', 'e', 'a']);
+    expect(serviceOrderAfterMove(rows, first, hidden.id, false)).toBeNull();
+    expect(serviceOrderAfterMove(rows, hidden, first.id, false)).toBeNull();
   });
 });

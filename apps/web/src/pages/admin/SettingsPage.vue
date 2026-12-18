@@ -4,7 +4,16 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { mapEmbedUrl, useSiteStore, type SiteSettings } from '@/stores/site';
 import PaletteEditor from '@/components/admin/PaletteEditor.vue';
-import { Btn, Field, Flash, IconBtn, ImageUploader, Radio, Checkbox } from '@/components/ui';
+import {
+  Btn,
+  Field,
+  Flash,
+  IconBtn,
+  ImageUploader,
+  Radio,
+  Checkbox,
+  NativeSelect,
+} from '@/components/ui';
 import {
   DEFAULT_DIKIDI_URL,
   DEFAULT_BOOKING_LABEL,
@@ -353,7 +362,8 @@ onMounted(loadAll);
           <div>
             <h2>Дизайн</h2>
             <p>
-              Здесь настраиваются цвета сайта для всех посетителей. Свою тему для сайта и админки можно выбрать в верхней панели.
+              Здесь настраиваются цвета сайта для всех посетителей. Свою тему для сайта и админки
+              можно выбрать в верхней панели.
             </p>
           </div>
           <Btn
@@ -668,11 +678,11 @@ onMounted(loadAll);
 
         <div class="grid">
           <Field label="Провайдер">
-            <select v-model="map_.provider" class="field__input">
+            <NativeSelect v-model="map_.provider">
               <option value="yandex">Яндекс Карты по адресу</option>
               <option value="custom">Своя карта</option>
               <option value="hidden">Скрыть карту</option>
-            </select>
+            </NativeSelect>
           </Field>
           <Field v-if="map_.provider === 'yandex'" label="Масштаб">
             <input v-model.number="map_.zoom" type="number" min="1" max="21" class="field__input" />
@@ -912,15 +922,16 @@ onMounted(loadAll);
   }
 }
 .hours-week {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
 }
 .hours-week__row {
   display: grid;
-  grid-template-columns: 36px auto 1fr;
+  grid-template-columns: auto 1fr;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.35rem 0.6rem;
   padding: 0.4rem 0.5rem;
   border-radius: var(--radius-sm, 6px);
   background: var(--color-surface-2);
@@ -938,24 +949,33 @@ onMounted(loadAll);
   letter-spacing: 0.04em;
 }
 .hours-week__times {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
   gap: 0.5rem;
 }
 .hours-week__times .field__input:disabled {
   opacity: 0.35;
   cursor: not-allowed;
 }
-@media (max-width: 600px) {
+@container (min-width: 28rem) {
   .hours-week__row {
-    grid-template-columns: 1fr;
-    gap: 0.4rem;
+    grid-template-columns: 2.25rem auto repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto;
   }
-  .hours-week__day {
-    text-align: left;
+  /* Keep the weekday and checkbox on the input row, below the time labels. */
+  .hours-week__day,
+  .hours-week__row > .check {
+    grid-row: 2;
   }
   .hours-week__times {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+    display: contents;
+  }
+  .hours-week__times > .field {
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
+    align-self: stretch;
   }
 }
 .hours-bulk {
@@ -982,18 +1002,16 @@ onMounted(loadAll);
   color: var(--color-text-muted);
   padding-bottom: 0.4rem;
 }
-.check {
+.cta-toggles .check {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
   font-size: 0.875rem;
   padding-top: 0.4rem;
-}
-.cta-toggles .check {
   cursor: pointer;
   min-height: 44px;
 }
-.check input {
+.cta-toggles .check input {
   width: 18px;
   height: 18px;
   accent-color: var(--color-accent);

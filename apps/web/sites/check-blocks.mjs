@@ -120,11 +120,44 @@ export async function checkBlocks(page) {
 
   await create('advantages');
   await drawer.getByLabel('Заголовок блока').fill('Наша команда');
-  await drawer.getByLabel('Значок').selectOption('scissors');
+  const icons = drawer.getByRole('combobox', { name: 'Значок', exact: true });
+  const option = (name) => drawer.getByRole('option', { name, exact: true });
+  await icons.click();
+  await expect(drawer.getByRole('searchbox')).toHaveCount(0);
+  await expect(option('Ножницы').locator('.lucide-scissors')).toBeVisible();
+  await option('Ножницы').click();
+  await expect(icons).toHaveText('Ножницы');
+  await expect(icons.locator('.lucide-scissors')).toBeVisible();
+  await icons.press('ArrowDown');
+  await expect(option('Ножницы')).toHaveAttribute('aria-selected', 'true');
+  await icons.press('Escape');
+  await expect(icons).toBeFocused();
+  await expect(drawer.getByRole('listbox')).toHaveCount(0);
+  const viewport = page.viewportSize();
+  for (const width of [320, 956, 1280]) {
+    await page.setViewportSize({ width, height: 870 });
+    const layout = await icons.evaluate((button) => {
+      const label = button.querySelector('span');
+      const arrow = button.querySelector('.lucide-chevron-down');
+      return {
+        overflow: button.closest('form').scrollWidth - button.closest('form').clientWidth,
+        inset: button.getBoundingClientRect().right - arrow.getBoundingClientRect().right,
+        clipped: label.scrollWidth > label.clientWidth,
+        lines: Math.round(label.offsetHeight / parseFloat(getComputedStyle(label).lineHeight)),
+      };
+    });
+    expect(layout.overflow, 'Form width at ' + width).toBeLessThanOrEqual(1);
+    expect(layout.inset, 'Icon arrow at ' + width).toBeGreaterThanOrEqual(10);
+    expect(layout.clipped).toBe(false);
+    expect(layout.lines).toBe(1);
+  }
+  await page.setViewportSize(viewport);
   await drawer.getByLabel('Название преимущества').fill('Подбор стрижки');
   await drawer.getByLabel('Описание преимущества').fill('Вместе с мастером');
   await button(drawer, 'Добавить преимущество').click();
-  await drawer.getByLabel('Значок').last().selectOption('custom');
+  await icons.last().press('Enter');
+  await icons.last().press('End');
+  await icons.last().press('Enter');
   await drawer.getByLabel('Свой символ', { exact: true }).fill('✦');
   await drawer.getByLabel('Название преимущества').last().fill('Выбор цвета');
   await button(drawer, 'Добавить преимущество').click();

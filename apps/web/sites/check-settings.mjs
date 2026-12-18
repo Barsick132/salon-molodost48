@@ -106,6 +106,30 @@ export async function checkSettings(page) {
   await contacts.getByLabel('Телефон 3', { exact: true }).fill('+7 900 999 00 99');
   await contacts.getByLabel('Для записи на услуги').nth(1).check();
   await contacts.getByText('По дням недели').click();
+  const monday = contacts.locator('.hours-week__row').first();
+  for (const width of [320, 390, 956, 1280]) {
+    await page.setViewportSize({ width, height: 870 });
+    await expect(monday).toBeVisible();
+    // Read the entire row in one frame so scroll anchoring during resize can't skew the comparison.
+    const { day, checkbox, times, overflow } = await monday.evaluate((row) => {
+      function center(el) {
+        const { top, height } = el.getBoundingClientRect();
+        return top + height / 2;
+      }
+      return {
+        day: center(row.querySelector('.hours-week__day')),
+        checkbox: center(row.querySelector('.check__control')),
+        times: Array.from(row.querySelectorAll('input[type=time]'), center),
+        overflow: row.scrollWidth - row.clientWidth,
+      };
+    });
+    expect(Math.abs(checkbox - day), 'Weekday checkbox at ' + width).toBeLessThan(1);
+    if (width >= 956) {
+      expect(times).toHaveLength(2);
+      for (const y of times) expect(Math.abs(y - day), 'Time input at ' + width).toBeLessThan(1);
+    }
+    expect(overflow).toBeLessThanOrEqual(1);
+  }
   await contacts.getByText('выходной', { exact: true }).last().click();
   await contacts.getByLabel('Открытие в рабочие дни').fill('09:30');
   await contacts.getByLabel('Закрытие в рабочие дни').fill('17:45');

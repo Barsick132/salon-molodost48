@@ -1,5 +1,11 @@
 import { expect } from '@playwright/test';
 
+const typography = (locator) =>
+  locator.evaluate((el) => {
+    const { fontFamily, fontStyle, fontWeight, textTransform } = getComputedStyle(el);
+    return { fontFamily, fontStyle, fontWeight, textTransform };
+  });
+
 async function checkServicesModule(page) {
   const master = page.getByRole('switch', { name: 'Включить модуль' });
   const priceList = page.getByRole('link', { name: 'Открыть прайс' });
@@ -71,8 +77,13 @@ async function checkServicesModule(page) {
   await page.goto('/services');
   await expect(page.locator('.hero-title')).toHaveText('Прайс для проверки');
   await expect(page.locator('header a[href="/services"]')).toBeVisible();
+  const heading = await typography(page.locator('.hero-title'));
+  const wordmark = await typography(page.locator('header .site-wordmark'));
 
   await page.goto('/admin/services');
+  await expect(page.locator('.admin-sidebar .site-wordmark')).toBeVisible();
+  expect(await typography(page.locator('.admin-sidebar .site-wordmark'))).toEqual(wordmark);
+  expect(await typography(page.locator('.page-head h1'))).toEqual(heading);
   await blockLink.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await toggle.click();
@@ -98,14 +109,31 @@ export async function checkCatalog(page) {
   await page.goto('/admin/services');
   await expect(rows).toHaveCount(66);
   await checkServicesModule(page);
+  await page.setViewportSize({ width: 956, height: 870 });
+  const difference = await page.locator('.filters').evaluate((filters) => {
+    const filter = filters.querySelector('select').getBoundingClientRect();
+    const check = filters.querySelector('input[type=checkbox]').getBoundingClientRect();
+    return Math.abs(filter.y + filter.height / 2 - check.y - check.height / 2);
+  });
+  expect(difference).toBeLessThan(1);
+  const undo = button('Отменить перенос');
+  await expect(rows.first().getByTitle('Выше')).toBeDisabled();
+  await expect(rows.nth(29).getByTitle('Ниже')).toBeDisabled();
+  await expect(rows.nth(30).getByTitle('Выше')).toBeDisabled();
   await button('Категории').click();
   await button('Добавить категорию').click();
   await form.getByLabel('Название').fill('Тестовый раздел');
-  await form.getByRole('combobox', { name: 'Значок', exact: true }).selectOption('scissors');
-  await expect(form.locator('.lucide-scissors')).toBeVisible();
+  const icon = form.getByRole('combobox', { name: 'Значок', exact: true });
+  await icon.click();
+  const scissors = form.getByRole('option', { name: 'Ножницы', exact: true });
+  await expect(scissors.locator('.lucide-scissors')).toBeVisible();
+  await scissors.click();
+  await expect(icon.locator('.lucide-scissors')).toBeVisible();
+  await expect(icon).toContainText('Ножницы');
   await form.getByLabel('Адрес категории').fill('salon-test');
   await save();
   await category.getByTitle('Редактировать').click();
+  await expect(icon).toContainText('Ножницы');
   await form.getByLabel('Описание').fill('Описание категории');
   await form.locator('input[type=file]').setInputFiles({
     name: 'test.svg',
@@ -116,6 +144,10 @@ export async function checkCatalog(page) {
   });
   await expect(form.locator('img')).toHaveAttribute('src', /^\/media\//);
   await save();
+  await category.locator('.grip').dragTo(categories.nth(2));
+  await expect(categories.nth(2)).toContainText('Тестовый раздел');
+  await undo.click();
+  await expect(categories.last()).toContainText('Тестовый раздел');
   await category.getByTitle('Выше').click();
   await expect(categories.nth(3)).toContainText('Тестовый раздел');
   const categorySwitch = category.getByRole('switch', {
@@ -138,8 +170,15 @@ export async function checkCatalog(page) {
     await save();
   }
   await expect(service).toContainText('0 ₽');
+  await service.locator('.grip').dragTo(rows.first());
+  await expect(rows.first()).toContainText('Тестовая услуга');
+  await undo.click();
+  await expect(rows.first()).toContainText('Первая');
+  await page.setViewportSize({ width: 320, height: 760 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await service.getByTitle('Выше').click();
   await expect(rows.first()).toContainText('Тестовая услуга');
+  await page.setViewportSize({ width: 1280, height: 900 });
   await service.getByTitle('Редактировать').click();
   await form.getByLabel('Описание').fill('Уход за волосами');
   await form.getByLabel('Цена от').fill('700');

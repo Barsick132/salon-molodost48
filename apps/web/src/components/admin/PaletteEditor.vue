@@ -9,6 +9,7 @@ import {
   type ThemePalettes,
 } from '@molodost/shared';
 import { useSiteStore } from '@/stores/site';
+import FittedName from '@/components/public/FittedName.vue';
 
 defineProps<{ disabled: boolean; error: string | null }>();
 const palettes = defineModel<ThemePalettes>({ required: true });
@@ -101,7 +102,7 @@ function resetBoth() {
         <figcaption>Предпросмотр</figcaption>
         <div class="sample" :style="{ backgroundColor: sample.background, color: sample.text }">
           <div class="sample-main">
-            <strong>{{ site.settings.brand.name }}</strong>
+            <FittedName :text="site.settings.brand.name" class="site-wordmark" />
             <span v-if="site.settings.brand.tagline">{{ site.settings.brand.tagline }}</span>
             <span
               class="sample-action"
@@ -227,13 +228,10 @@ figcaption,
 }
 .sample-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   padding: 1.25rem 0.75rem;
   gap: 0.4rem;
-}
-.sample strong {
-  font: 600 2.45rem/1 var(--display);
-  letter-spacing: -0.04em;
 }
 .sample-action {
   font-weight: 600;

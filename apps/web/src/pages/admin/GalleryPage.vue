@@ -17,7 +17,7 @@ import { useSiteStore } from '@/stores/site';
 import { useDialog } from '@/composables/useDialog';
 import type { ServiceCategorySummary } from '@/types/services';
 import type { BlockBase } from '@/stores/blocks';
-import { Field } from '@/components/ui';
+import { Field, NativeSelect } from '@/components/ui';
 import ModuleHeader from '@/components/admin/ModuleHeader.vue';
 import WorkThumb from '@/components/public/WorkThumb.vue';
 
@@ -411,7 +411,7 @@ async function upload(files?: FileList | null) {
               ><input class="field__input" maxlength="200" v-model="draft.alt"
             /></Field>
             <Field v-if="categories.length" label="Ссылка на категорию в прайсе">
-              <select class="field__input" v-model="draft.categoryId">
+              <NativeSelect v-model="draft.categoryId">
                 <option value="">Без ссылки</option>
                 <option
                   v-if="draft.categoryId && !categories.some((c) => c.id === draft?.categoryId)"
@@ -422,7 +422,7 @@ async function upload(files?: FileList | null) {
                 <option v-for="cat in categories" :key="cat.id" :value="cat.id">
                   {{ cat.name }}
                 </option>
-              </select>
+              </NativeSelect>
             </Field>
             <p>Скрытые здесь подписи не появятся ни в одной подборке.</p>
           </template>

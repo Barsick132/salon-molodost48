@@ -6,6 +6,7 @@
  */
 export { default as Btn } from './Btn.vue';
 export { default as Field } from './Field.vue';
+export { default as NativeSelect } from './NativeSelect.vue';
 export { default as Flash } from './Flash.vue';
 export { default as IconBtn } from './IconBtn.vue';
 export { default as ImageUploader } from './ImageUploader.vue';

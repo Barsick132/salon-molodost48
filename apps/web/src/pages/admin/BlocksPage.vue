@@ -7,7 +7,8 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  GripVertical,
+  Eye,
+  Pencil,
   Plus,
   Trash2,
   X,
@@ -31,8 +32,10 @@ import {
   type AdvantageItem,
   type CtaStripPayload,
 } from '@/stores/blocks';
-import { Field, ImageUploader } from '@/components/ui';
+import { Field, ImageUploader, NativeSelect } from '@/components/ui';
 import { orderedIdsAfterMove } from '@/utils/reorder';
+import { useRowDrag } from '@/composables/useRowDrag';
+import OrderControls from '@/components/admin/OrderControls.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useMediaQuery } from '@vueuse/core';
 import { emptyGallery, chooseWorks } from '@/utils/gallery';
@@ -50,8 +53,6 @@ const wide = useMediaQuery('(min-width: 1171px)');
 const wideEditor = useMediaQuery('(min-width: 941px)');
 const showMobilePreview = ref(false);
 const mobilePreview = ref<HTMLDialogElement>();
-const dragId = ref('');
-const overId = ref('');
 const activeId = ref('');
 const galleryForm = ref<GalleryBlock>(GalleryBlock.parse({}));
 const blankFaq = (): BlockPayloadByType['faq'] => ({
@@ -228,21 +229,13 @@ function openDrawer() {
   nextTick(() => drawer.value?.showModal());
 }
 
-async function moveBlock(block: BlockBase, direction: -1 | 1) {
+const { startDrag, dragOver, endDrag, dropOn, dragClasses } = useRowDrag(moveBlock);
+async function moveBlock(block: BlockBase, destination: -1 | 1 | string) {
   if (busy.value || store.error) return;
-  const orderedIds = orderedIdsAfterMove(sortedBlocks.value, block.id, direction);
+  const orderedIds = orderedIdsAfterMove(sortedBlocks.value, block.id, destination);
   if (orderedIds) await reorder(orderedIds, block.id);
 }
 const previousOrder = ref<string[]>();
-function drop(idx: number) {
-  const ids = sortedBlocks.value.map((b) => b.id);
-  const from = ids.indexOf(dragId.value);
-  const moved = dragId.value;
-  dragId.value = overId.value = '';
-  if (from < 0 || from === idx) return;
-  ids.splice(idx, 0, ...ids.splice(from, 1));
-  void reorder(ids, moved);
-}
 async function reorder(orderedIds: string[], id: string, undo = false) {
   if (busy.value || store.error) return;
   changing.value = true;
@@ -617,45 +610,20 @@ onMounted(async () => {
             v-for="(b, idx) in sortedBlocks"
             :key="b.id"
             class="block-row"
-            :class="{
-              'block-row--off': !enabled(b) || reason(b),
-              'is-dragging': dragId === b.id,
-              'drop-target': dragId && overId === b.id && dragId !== b.id,
-            }"
-            @dragover.prevent="overId = b.id"
-            @drop.prevent="drop(idx)"
+            :class="[dragClasses(b), { 'block-row--off': !enabled(b) || reason(b) }]"
+            @dragover="dragOver($event, b)"
+            @drop.prevent="dropOn(b)"
           >
-            <div class="block-row__order">
-              <span
-                class="grip"
-                :draggable="!busy"
-                title="Перетащить блок"
-                aria-hidden="true"
-                @dragstart="
-                  dragId = b.id;
-                  $event.dataTransfer?.setData('text/plain', b.id);
-                "
-                @dragend="dragId = overId = ''"
-              >
-                <GripVertical :size="20" aria-hidden="true" />
-              </span>
-              <button
-                :disabled="busy || idx === 0"
-                @click="moveBlock(b, -1)"
-                title="Выше"
-                aria-label="Переместить выше"
-              >
-                <ArrowUp :size="18" aria-hidden="true" />
-              </button>
-              <button
-                :disabled="busy || idx === sortedBlocks.length - 1"
-                @click="moveBlock(b, 1)"
-                title="Ниже"
-                aria-label="Переместить ниже"
-              >
-                <ArrowDown :size="18" aria-hidden="true" />
-              </button>
-            </div>
+            <OrderControls
+              class="block-row__order"
+              handle-title="Перетащить блок"
+              :disabled="busy"
+              :first="idx === 0"
+              :last="idx === sortedBlocks.length - 1"
+              @move="moveBlock(b, $event)"
+              @dragstart="startDrag($event, b)"
+              @dragend="endDrag"
+            />
             <button
               type="button"
               class="block-row__main"
@@ -801,8 +769,14 @@ onMounted(async () => {
           >
             <header class="drawer__head">
               <h2 id="block-title">{{ TYPE_LABEL[editType] }}</h2>
-              <button type="button" class="btn compact" @click="compactPreview = !compactPreview">
-                {{ compactPreview ? 'К форме' : 'Предпросмотр' }}
+              <button
+                type="button"
+                class="btn compact"
+                :aria-label="compactPreview ? 'К форме' : 'Предпросмотр'"
+                @click="compactPreview = !compactPreview"
+              >
+                <component :is="compactPreview ? Pencil : Eye" :size="20" aria-hidden="true" />
+                <span>{{ compactPreview ? 'К форме' : 'Предпросмотр' }}</span>
               </button>
               <button
                 type="button"
@@ -965,26 +939,26 @@ onMounted(async () => {
                 <div class="row">
                   <label class="field">
                     <span class="field__label">Расположение по вертикали</span>
-                    <select v-model="heroForm.textAlign" class="field__input">
+                    <NativeSelect v-model="heroForm.textAlign">
                       <option value="top">Сверху</option>
                       <option value="center">По центру</option>
                       <option value="bottom">Снизу</option>
-                    </select>
+                    </NativeSelect>
                   </label>
                   <label class="field">
                     <span class="field__label">Расположение по горизонтали</span>
-                    <select v-model="heroForm.textAlignHorizontal" class="field__input">
+                    <NativeSelect v-model="heroForm.textAlignHorizontal">
                       <option value="left">Слева</option>
                       <option value="center">По центру</option>
                       <option value="right">Справа</option>
-                    </select>
+                    </NativeSelect>
                   </label>
                   <label class="field">
                     <span class="field__label">Прокрутка вниз</span>
-                    <select v-model="heroForm.showScrollCue" class="field__input">
+                    <NativeSelect v-model="heroForm.showScrollCue">
                       <option :value="true">Показывать</option>
                       <option :value="false">Скрыть</option>
-                    </select>
+                    </NativeSelect>
                   </label>
                   <label class="field field--toggle">
                     <input
@@ -1115,7 +1089,7 @@ onMounted(async () => {
                     />
                   </Field>
                 </div>
-                <div class="repeater">
+                <div class="repeater repeater--advantages">
                   <div v-for="(a, i) in advForm" :key="i" class="repeater__row repeater__row--3">
                     <ContentIconField v-model="a.icon" :maxlength="20" />
                     <Field label="Название преимущества"
@@ -1333,32 +1307,7 @@ onMounted(async () => {
 }
 .block-row__order {
   align-self: stretch;
-  display: grid;
   grid-row: 1/3;
-  align-content: center;
-  justify-items: center;
-  color: var(--color-text-secondary);
-}
-.block-row__order button {
-  display: grid;
-  place-items: center;
-  width: 2.3rem;
-  height: 2.2rem;
-  border-radius: 0.45rem;
-}
-.block-row__order button:hover:enabled,
-.grip:hover {
-  background: var(--color-surface-3);
-}
-.grip {
-  cursor: grab;
-  padding: 0.15rem 0.5rem;
-  display: grid;
-  place-items: center;
-  border-radius: 0.4rem;
-}
-.grip:active {
-  cursor: grabbing;
 }
 button:disabled {
   opacity: 0.4;
@@ -1543,6 +1492,10 @@ dialog {
 .drawer__head h2 {
   font-size: 1.25rem;
   margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.drawer__head .compact svg {
+  display: none;
 }
 .drawer__head .icon-btn {
   width: 44px;
@@ -1641,6 +1594,18 @@ dialog {
     font-size: 1.05rem;
   }
 }
+@media (max-width: 390px) {
+  .drawer__head .compact {
+    width: 44px;
+    flex: none;
+  }
+  .drawer__head .compact svg {
+    display: block;
+  }
+  .drawer__head .compact span {
+    display: none;
+  }
+}
 @media (max-width: 600px) {
   .choices {
     grid-template-columns: minmax(0, 1fr);
@@ -1664,13 +1629,6 @@ dialog {
   }
   .block-row .art {
     width: 3.15rem;
-  }
-  .block-row__order button {
-    height: 44px;
-    width: 38px;
-  }
-  .grip {
-    display: none;
   }
   .page-actions {
     width: 100%;
@@ -1807,17 +1765,20 @@ dialog {
   border-top: 1px solid var(--color-border);
   padding-top: 0.75rem;
 }
-.repeater__row--3 {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+.repeater--advantages {
+  container: advantages / inline-size;
 }
-.repeater__row--3 .field:last-of-type {
+.repeater__row--3 {
+  grid-template-columns: minmax(12.5rem, 1fr) minmax(0, 1.25fr) auto;
+}
+.repeater__row--3 > .field:last-of-type {
   grid-column: 1 / -1;
 }
-.repeater__row--3 button {
+.repeater__row--3 > button {
   grid-column: 3;
   grid-row: 1;
 }
-.repeater__row button {
+.repeater__row > button {
   justify-self: end;
   width: 44px;
   height: 44px;
@@ -1826,13 +1787,19 @@ dialog {
   .row {
     grid-template-columns: 1fr;
   }
-  .repeater__row,
-  .repeater__row--3 {
+  .repeater__row:not(.repeater__row--3) {
     grid-template-columns: 1fr;
   }
-  .repeater__row--3 button {
-    grid-column: auto;
-    grid-row: auto;
+}
+@container advantages (max-width: 28rem) {
+  .repeater__row--3 {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .repeater__row--3 > .field {
+    grid-column: 1 / -1;
+  }
+  .repeater__row--3 > button {
+    grid-column: 2;
   }
 }
 </style>

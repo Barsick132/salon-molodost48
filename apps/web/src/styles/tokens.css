@@ -24,8 +24,7 @@
   --color-danger: #b11834;
   --font-base: 'Manrope Variable', system-ui, sans-serif;
   --font-brand: 'Cormorant Garamond Variable', Georgia, serif;
-  --display: var(--font-brand);
-  --font-display: var(--display);
+  --display: 'Oswald Variable', 'Arial Narrow', sans-serif;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-base: 1rem;
