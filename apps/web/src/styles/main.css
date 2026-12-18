@@ -24,6 +24,12 @@
   padding: 0;
 }
 
+:where(.lucide) {
+  flex-shrink: 0;
+  vertical-align: middle;
+  stroke-width: 1.8;
+}
+
 html,
 body {
   height: 100%;

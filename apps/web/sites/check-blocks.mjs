@@ -120,11 +120,12 @@ export async function checkBlocks(page) {
 
   await create('advantages');
   await drawer.getByLabel('Заголовок блока').fill('Наша команда');
-  await drawer.getByLabel('Значок').fill('scissors');
+  await drawer.getByLabel('Значок').selectOption('scissors');
   await drawer.getByLabel('Название преимущества').fill('Подбор стрижки');
   await drawer.getByLabel('Описание преимущества').fill('Вместе с мастером');
   await button(drawer, 'Добавить преимущество').click();
-  await drawer.getByLabel('Значок').last().fill('✦');
+  await drawer.getByLabel('Значок').last().selectOption('custom');
+  await drawer.getByLabel('Свой символ', { exact: true }).fill('✦');
   await drawer.getByLabel('Название преимущества').last().fill('Выбор цвета');
   await button(drawer, 'Добавить преимущество').click();
   await button(drawer, 'Удалить преимущество').last().click();

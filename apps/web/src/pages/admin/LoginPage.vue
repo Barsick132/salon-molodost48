@@ -9,6 +9,7 @@
  * - Server-side rate limit is 8 attempts/min/IP — we surface server errors
  *   verbatim.
  */
+import { Check, CircleAlert, Eye, EyeOff } from '@lucide/vue';
 import { ref, computed } from 'vue';
 import ThemePicker from '@/components/public/ThemePicker.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -97,33 +98,8 @@ async function submit() {
             @click="showPassword = !showPassword"
             :aria-label="showPassword ? 'Скрыть пароль' : 'Показать пароль'"
           >
-            <svg
-              v-if="showPassword"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-            >
-              <path
-                d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.1A10.4 10.4 0 0112 5c5.4 0 9.5 4.5 10.5 6.5a10.7 10.7 0 01-3 4M6.6 6.6C4.1 8.3 2.4 11.5 1.5 13.5a16.2 16.2 0 003.3 4.7"
-              />
-            </svg>
-            <svg
-              v-else
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-            >
-              <path
-                d="M1.5 12C2.5 9.5 6.5 5 12 5s9.5 4.5 10.5 7c-1 2.5-5 7-10.5 7s-9.5-4.5-10.5-7z"
-              />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
+            <EyeOff v-if="showPassword" :size="18" aria-hidden="true" />
+            <Eye v-else :size="18" aria-hidden="true" />
           </button>
         </div>
       </label>
@@ -131,15 +107,7 @@ async function submit() {
       <label class="remember">
         <input type="checkbox" v-model="remember" />
         <span class="remember__box">
-          <svg v-if="remember" width="11" height="11" viewBox="0 0 12 12" fill="none">
-            <path
-              d="M2 6.5l2.5 2.5L10 3.5"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
+          <Check v-if="remember" :size="16" aria-hidden="true" />
         </span>
         <span class="remember__text">
           Запомнить меня
@@ -157,18 +125,7 @@ async function submit() {
       </button>
 
       <p v-if="error" class="error" role="alert">
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-        >
-          <circle cx="12" cy="12" r="10" />
-          <line x1="12" y1="8" x2="12" y2="12" />
-          <line x1="12" y1="16" x2="12.01" y2="16" />
-        </svg>
+        <CircleAlert :size="16" aria-hidden="true" />
         {{ error }}
       </p>
     </form>
@@ -297,15 +254,15 @@ h1 {
 }
 .field__password input {
   width: 100%;
-  padding-right: 2.6rem;
+  padding-right: 3rem;
 }
 .field__toggle {
   position: absolute;
   top: 50%;
-  right: 0.6rem;
+  right: 1px;
   transform: translateY(-50%);
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-sm);
   background: transparent;
   border: 1px solid transparent;

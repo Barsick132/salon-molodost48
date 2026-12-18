@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SwitchTrack from '@/components/ui/SwitchTrack.vue';
+
 defineProps<{
   label: string;
   title: string;
@@ -28,7 +30,7 @@ defineEmits<{ configure: []; toggle: [] }>();
           :disabled="busy"
           @click="$emit('toggle')"
         >
-          <span></span>{{ enabled ? 'Включён' : 'Выключен' }}
+          <SwitchTrack :checked="enabled" />{{ enabled ? 'Включён' : 'Выключен' }}
         </button>
       </div>
     </header>
@@ -87,27 +89,6 @@ defineEmits<{ configure: []; toggle: [] }>();
   font-weight: 650;
   padding: 0 0.4rem;
   flex-wrap: nowrap;
-}
-.switch span {
-  width: 44px;
-  height: 26px;
-  display: flex;
-  padding: 3px;
-  background: var(--color-border-strong);
-  border-radius: 2rem;
-}
-.switch span::after {
-  content: '';
-  background: var(--on-accent);
-  border-radius: 100%;
-  width: 20px;
-  transition: transform 0.2s;
-}
-.switch[aria-checked='true'] span {
-  background: var(--accent);
-}
-.switch[aria-checked='true'] span::after {
-  transform: translateX(18px);
 }
 @media (max-width: 550px) {
   .actions {

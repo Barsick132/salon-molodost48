@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, nextTick } from 'vue';
+import { ImagePlus, X } from '@lucide/vue';
 import {
   GalleryOptions,
   galleryFormats,
@@ -281,20 +282,7 @@ async function upload(files?: FileList | null) {
         @dragleave="dragging = false"
         @drop.prevent="upload($event.dataTransfer?.files)"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="32"
-          height="32"
-          stroke="currentColor"
-          stroke-width="1.5"
-          fill="none"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-          aria-hidden="true"
-        >
-          <path d="M2 5h13v14H2z M2 16l4-4 3 3 2-2 4 4M18 9h5m-2.5-2.5v5" />
-          <circle cx="10" cy="9" r="1" />
-        </svg>
+        <ImagePlus :size="32" aria-hidden="true" />
         <span
           ><strong>{{
             progress ||
@@ -387,7 +375,7 @@ async function upload(files?: FileList | null) {
             class="close"
             @click="modal?.close()"
           >
-            ×
+            <X :size="20" aria-hidden="true" />
           </button>
         </header>
         <fieldset :disabled="busy">
@@ -635,10 +623,10 @@ article .btn {
 }
 .close {
   margin-left: auto;
-  width: 38px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
-  font-size: 1.65rem;
 }
 dialog {
   position: fixed;

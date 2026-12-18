@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Menu, Phone, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useSiteStore } from '@/stores/site';
@@ -58,18 +59,7 @@ function closeMenu() {
         <RouterLink v-for="link in links" :key="link.to" :to="link.to">{{ link.label }}</RouterLink>
       </nav>
       <a v-if="phone" :href="phoneToTel(phone)" class="phone" :aria-label="'Позвонить ' + phone">
-        <svg
-          width="19"
-          height="19"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M7 3H4C1 3 3 11 8 16s13 7 13 4v-3l-5-2-2 2a18 18 0 0 1-7-7l2-2z" />
-        </svg>
+        <Phone :size="18" aria-hidden="true" />
         <span>{{ phone }}</span>
       </a>
       <ThemePicker :key="route.fullPath" @open="menuOpen = false" />
@@ -82,18 +72,7 @@ function closeMenu() {
         aria-controls="mobile-nav"
         @click="menuOpen = !menuOpen"
       >
-        <svg
-          width="28"
-          height="28"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          aria-hidden="true"
-        >
-          <path :d="menuOpen ? 'M5 5l14 14M5 19L19 5' : 'M3 6h18M3 12h18M3 18h18'" />
-        </svg>
+        <component :is="menuOpen ? X : Menu" :size="20" aria-hidden="true" />
       </button>
     </div>
     <nav v-if="menuOpen" id="mobile-nav" class="mobile-menu container" aria-label="Мобильное меню">
@@ -255,8 +234,8 @@ nav a.router-link-exact-active::after {
     gap: 0.5rem;
   }
   .phone svg {
-    width: 23px;
-    height: 23px;
+    width: 20px;
+    height: 20px;
   }
 }
 @media (max-width: 650px) {

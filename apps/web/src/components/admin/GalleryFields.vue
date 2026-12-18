@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { ArrowDown, ArrowUp, X } from '@lucide/vue';
 import { MAX_SELECTION, type Gallery, type GalleryBlock } from '@molodost/shared';
 import { activeWorks, isVideo } from '@/utils/gallery';
 import WorkThumb from '@/components/public/WorkThumb.vue';
@@ -126,23 +127,31 @@ function move(from: number, to: number) {
             >{{ item ? item.title || (isVideo(item) ? 'Видео' : 'Фото') + ' ' + (i + 1) : 'Удалено'
             }}<small v-if="item?.archived">В архиве · место сохранено</small></span
           >
-          <button type="button" aria-label="Раньше" :disabled="!i" @click="move(i, i - 1)">
-            ⌃
+          <button
+            type="button"
+            aria-label="Раньше"
+            title="Раньше"
+            :disabled="!i"
+            @click="move(i, i - 1)"
+          >
+            <ArrowUp :size="18" aria-hidden="true" />
           </button>
           <button
             type="button"
             aria-label="Позже"
+            title="Позже"
             :disabled="i === selected.length - 1"
             @click="move(i, i + 1)"
           >
-            ⌄
+            <ArrowDown :size="18" aria-hidden="true" />
           </button>
           <button
             type="button"
             aria-label="Убрать из подборки"
+            title="Убрать из подборки"
             @click="model.selection.splice(i, 1)"
           >
-            ×
+            <X :size="18" aria-hidden="true" />
           </button>
         </li>
       </ul>
@@ -313,9 +322,14 @@ small {
   color: var(--color-warning);
 }
 .sequence button {
+  display: grid;
+  place-items: center;
   flex: none;
-  font-size: 1.4rem;
-  width: 36px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+}
+.sequence button:hover:enabled {
+  background: var(--color-surface-3);
 }
 </style>

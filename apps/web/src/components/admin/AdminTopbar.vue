@@ -6,6 +6,7 @@
  * logout button always reachable (the email often overflows on a
  * 360px window and the logout falls off the right edge otherwise).
  */
+import { Menu } from '@lucide/vue';
 import ThemePicker from '@/components/public/ThemePicker.vue';
 import { useAuthStore } from '@/stores/auth';
 
@@ -23,14 +24,7 @@ const auth = useAuthStore();
 <template>
   <header class="admin-topbar">
     <button v-if="showBurger" class="burger" @click="$emit('openDrawer')" aria-label="Открыть меню">
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-        <path
-          d="M3 5h14M3 10h14M3 15h14"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-        />
-      </svg>
+      <Menu :size="20" aria-hidden="true" />
     </button>
     <a class="brand-mini" href="/" target="_blank" rel="noopener">Открыть сайт</a>
     <div class="grow" />

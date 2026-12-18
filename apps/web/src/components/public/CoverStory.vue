@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronDown, ChevronLeft, ChevronRight, MapPin } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import { heroTitle } from '@molodost/shared';
 import type { HeroPayload } from '@/stores/blocks';
@@ -124,19 +125,7 @@ function scrollNext(event: MouseEvent) {
     </div>
     <div class="container cover-base">
       <RouterLink v-if="site.settings.contact.address" to="/contacts" class="hero__meta">
-        <svg
-          width="19"
-          height="19"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.65"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z" />
-          <circle cx="12" cy="10" r="2.9" />
-        </svg>
+        <MapPin :size="18" aria-hidden="true" />
         {{ site.settings.contact.address }}
       </RouterLink>
       <button
@@ -146,17 +135,7 @@ function scrollNext(event: MouseEvent) {
         aria-label="Прокрутить вниз"
         @click="scrollNext"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="22"
-          height="22"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          aria-hidden="true"
-        >
-          <path d="m5 9 7 7 7-7" />
-        </svg>
+        <ChevronDown :size="20" aria-hidden="true" />
       </button>
       <div
         v-if="active && available.length > 1"
@@ -178,30 +157,10 @@ function scrollNext(event: MouseEvent) {
           <span class="sr"> из </span><span>0{{ available.length }}</span>
         </span>
         <button type="button" aria-label="Предыдущее фото" @click="turn(-1)">
-          <svg
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            aria-hidden="true"
-          >
-            <path d="m15 5-7 7 7 7" />
-          </svg>
+          <ChevronLeft :size="20" aria-hidden="true" />
         </button>
         <button type="button" aria-label="Следующее фото" @click="turn(1)">
-          <svg
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            aria-hidden="true"
-          >
-            <path d="m9 5 7 7-7 7" />
-          </svg>
+          <ChevronRight :size="20" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -393,9 +352,6 @@ function scrollNext(event: MouseEvent) {
   font-weight: 550;
   gap: 0.5rem;
   min-height: 44px;
-}
-.hero__meta svg {
-  flex-shrink: 0;
 }
 .gallery {
   gap: 0.6rem;

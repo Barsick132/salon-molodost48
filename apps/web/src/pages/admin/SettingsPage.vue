@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Plus, Trash2 } from '@lucide/vue';
 import { ref, computed, onMounted, watch } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { mapEmbedUrl, useSiteStore, type SiteSettings } from '@/stores/site';
@@ -479,7 +480,14 @@ onMounted(loadAll);
                   />
                   <span>Для записи на услуги</span>
                 </label>
-                <IconBtn danger aria-label="Удалить телефон" @click="removePhone(i)">✕</IconBtn>
+                <IconBtn
+                  danger
+                  :aria-label="`Удалить телефон ${i + 1}`"
+                  title="Удалить телефон"
+                  @click="removePhone(i)"
+                >
+                  <Trash2 :size="18" aria-hidden="true" />
+                </IconBtn>
               </div>
               <button
                 type="button"
@@ -487,7 +495,8 @@ onMounted(loadAll);
                 v-if="contact.phones.length < 10"
                 @click="contact.phones.push('')"
               >
-                + телефон
+                <Plus :size="16" aria-hidden="true" />
+                Добавить телефон
               </button>
               <span class="field__hint">
                 На странице услуг показывается выбранный номер. По умолчанию используется первый.
@@ -622,16 +631,19 @@ onMounted(loadAll);
                 </Field>
                 <IconBtn
                   danger
-                  :aria-label="`Удалить сеть ${social.name}`"
+                  :aria-label="`Удалить сеть ${social.name || i + 1}`"
+                  title="Удалить сеть"
                   @click="contact.socials.splice(i, 1)"
-                  >✕</IconBtn
                 >
+                  <Trash2 :size="18" aria-hidden="true" />
+                </IconBtn>
               </div>
               <button
                 type="button"
                 class="link-btn"
                 @click="contact.socials.push({ name: '', url: '' })"
               >
+                <Plus :size="16" aria-hidden="true" />
                 Добавить соцсеть
               </button>
             </div>
@@ -818,6 +830,18 @@ onMounted(loadAll);
   flex-direction: column;
   gap: 0.5rem;
 }
+.phones .link-btn,
+.socials-list .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+}
+.phones .icon-btn,
+.socials-list .icon-btn {
+  width: 44px;
+  height: 44px;
+}
 .phones__row,
 .socials-list__row {
   display: flex;
@@ -839,7 +863,7 @@ onMounted(loadAll);
 }
 /* Inline label/radio that marks a phone as the booking phone for the
    public Services module. Sits between the input and the delete icon,
-   wraps below on narrow viewports so it never pushes the X off-screen. */
+   wraps below on narrow viewports to keep the delete button reachable. */
 .phones__booking {
   display: inline-flex;
   align-items: center;

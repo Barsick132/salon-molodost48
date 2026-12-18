@@ -102,7 +102,7 @@ export async function checkSettings(page) {
   await contacts.getByLabel('Email').fill('test@example.org');
   await contacts.getByLabel('Телефон 1', { exact: true }).fill('');
   await contacts.getByLabel('Телефон 2', { exact: true }).fill('8 (900) 123-45-67');
-  await contacts.getByRole('button', { name: '+ телефон' }).click();
+  await contacts.getByRole('button', { name: 'Добавить телефон' }).click();
   await contacts.getByLabel('Телефон 3', { exact: true }).fill('+7 900 999 00 99');
   await contacts.getByLabel('Для записи на услуги').nth(1).check();
   await contacts.getByText('По дням недели').click();
