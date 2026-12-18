@@ -1322,7 +1322,7 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 .block-row__main:hover strong {
-  color: var(--accent);
+  color: var(--color-link);
 }
 .block-copy {
   min-width: 0;
@@ -1383,7 +1383,7 @@ button:disabled {
 .reset {
   font-size: 0.9rem;
   font-weight: 650;
-  color: var(--accent);
+  color: var(--color-link);
   min-height: 36px;
   display: inline-flex;
   align-items: center;

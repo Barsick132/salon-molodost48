@@ -62,11 +62,15 @@ describe('First-paint palette CSS', () => {
             '--color-text-secondary',
             '--color-text-muted',
             '--color-link',
+            '--color-success',
+            '--color-warning',
+            '--color-danger',
           ])
             expect(contrast(tokens[bg], tokens[token])).toBeGreaterThanOrEqual(4.5);
         }
         for (const [bg, ink] of [
           ['--color-accent', '--on-accent'],
+          ['--color-danger', '--on-danger'],
           ['--color-accent-hover', '--on-accent'],
           ['--color-footer', '--color-footer-muted'],
           ['--color-footer', '--on-footer'],

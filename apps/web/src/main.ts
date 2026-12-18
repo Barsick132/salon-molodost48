@@ -12,7 +12,7 @@ app.use(createPinia());
 app.use(router);
 
 const site = useSiteStore();
-app.onUnmount(installTheme(router));
+app.onUnmount(installTheme());
 void site.fetch();
 
 // The initial HTML is server-rendered. Keep the open tab in sync with

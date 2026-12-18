@@ -68,7 +68,7 @@ defineEmits<{ configure: []; toggle: [] }>();
 .label {
   font-size: 0.875rem;
   font-weight: 650;
-  color: var(--accent);
+  color: var(--color-link);
 }
 .module {
   padding: 1.15rem 1.35rem;

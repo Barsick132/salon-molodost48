@@ -15,6 +15,7 @@ export async function checkSettings(page) {
   const contacts = card('Контакты');
   const map = card('Карта');
   const booking = card('Кнопка «Записаться онлайн»');
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/admin/settings');
   const previousTitle = await page.title();
   await brand.getByLabel('SEO title').fill('Проверка заголовка');
@@ -23,15 +24,59 @@ export async function checkSettings(page) {
   const action = (name) => design.getByRole('button', { name, exact: true });
   const accent = design.getByLabel('Акцент HEX');
   const background = design.getByLabel('Фон сайта HEX');
-  const lightDefault = await accent.inputValue();
+  const surface = design.getByLabel('Фон блоков HEX');
+  const text = design.getByLabel('Текст HEX');
+  const readPalette = async () => ({
+    accent: await accent.inputValue(),
+    background: await background.inputValue(),
+    surface: await surface.inputValue(),
+    text: await text.inputValue(),
+  });
+  const rgb = (hex) =>
+    `rgb(${hex
+      .slice(1)
+      .match(/../g)
+      .map((pair) => parseInt(pair, 16))
+      .join(', ')})`;
+  const expectAdmin = async (palette) => {
+    // The hovered save button intentionally uses a different shade.
+    await page.mouse.move(0, 0);
+    await expect(action('Сохранить')).toHaveCSS('background-color', rgb(palette.accent));
+    await expect(design).toHaveCSS('background-color', rgb(palette.surface));
+    await expect(page.locator('.admin-main')).toHaveCSS(
+      'background-color',
+      rgb(palette.background),
+    );
+    await expect(design.getByRole('heading', { name: 'Дизайн' })).toHaveCSS(
+      'color',
+      rgb(palette.text),
+    );
+  };
+  const lightDefault = await readPalette();
+  const otherAdmin = await page.context().newPage();
+  await otherAdmin.emulateMedia({ colorScheme: 'light' });
+  await otherAdmin.goto('/admin/settings');
+  const otherAccent = otherAdmin.getByLabel('Акцент HEX');
+  await expect(otherAccent).toHaveValue(lightDefault.accent);
+  const site = await page.context().newPage();
+  await site.emulateMedia({ colorScheme: 'light' });
+  await site.goto('/');
+  const expectSite = (palette) =>
+    expect(site.locator('header .site-action')).toHaveCSS('background-color', rgb(palette.accent));
+  await expectSite(lightDefault);
   await accent.fill('#zzz');
   await expect(action('Сохранить')).toBeDisabled();
   await expect(design.getByRole('alert')).toContainText('Светлая тема');
   await accent.fill('#344156');
+  await background.fill('#f0f1f2');
+  await surface.fill('#e0e1e2');
+  await text.fill('#101112');
+  const light = await readPalette();
   await expect(design.locator('.sample-action')).toHaveCSS('background-color', 'rgb(52, 65, 86)');
+  await expectAdmin(lightDefault);
+  await expectSite(lightDefault);
   await action('Тёмная').click();
-  const darkDefault = await accent.inputValue();
-  const darkBackground = await background.inputValue();
+  const darkDefault = await readPalette();
   await background.fill(await design.getByLabel('Текст HEX').inputValue());
   await expect(action('Сохранить')).toBeDisabled();
   await expect(design.getByRole('alert')).toContainText('Тёмная тема');
@@ -40,11 +85,21 @@ export async function checkSettings(page) {
   await expect(action('Сохранить')).toBeDisabled();
   await action('Тёмная').click();
   await action('Сбросить палитру').click();
-  await expect(background).toHaveValue(darkBackground);
+  await expect(background).toHaveValue(darkDefault.background);
   await background.fill('#0a1625');
+  await surface.fill('#202122');
+  await text.fill('#f0f1f2');
   await design.getByLabel('Выбрать цвет — Акцент').fill('#a4dbc9');
   await expect(accent).toHaveValue('#a4dbc9');
+  const dark = await readPalette();
+  await expectAdmin(lightDefault);
   await save(design);
+  await expectAdmin(light);
+  await expectSite(light);
+  await expect(otherAccent).toHaveValue(light.accent);
+  await otherAccent.fill('#123456');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAdmin(dark);
   await expect(page).toHaveTitle(previousTitle);
 
   const file = {
@@ -79,23 +134,44 @@ export async function checkSettings(page) {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/admin/settings');
   await expect(accent).toHaveValue('#344156');
+  await expectAdmin(light);
   await action('Сбросить палитру').click();
+  await expectAdmin(light);
   await save(design);
+  await expectAdmin(lightDefault);
+  await expectSite(lightDefault);
+  await expect(otherAdmin.locator('.admin-main')).toHaveCSS(
+    'background-color',
+    rgb(lightDefault.background),
+  );
+  await expect(otherAccent).toHaveValue('#123456');
+  await otherAdmin.close();
   await page.reload();
-  await expect(accent).toHaveValue(lightDefault);
+  await expect(accent).toHaveValue(lightDefault.accent);
+  await expectAdmin(lightDefault);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAdmin(dark);
   await action('Тёмная').click();
   await expect(accent).toHaveValue('#a4dbc9');
   await expect(background).toHaveValue('#0a1625');
   await action('Светлая').click();
   await accent.fill('#612d44');
   await save(design);
+  await expectSite({ accent: '#612d44' });
   await action('Сбросить обе').click();
+  await expectAdmin(dark);
   await save(design);
+  await expectAdmin(darkDefault);
+  await expectSite(lightDefault);
+  await site.close();
   await page.reload();
-  await expect(accent).toHaveValue(lightDefault);
+  await expect(accent).toHaveValue(lightDefault.accent);
+  await expectAdmin(darkDefault);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expectAdmin(lightDefault);
   await action('Тёмная').click();
-  await expect(accent).toHaveValue(darkDefault);
-  await expect(background).toHaveValue(darkBackground);
+  await expect(accent).toHaveValue(darkDefault.accent);
+  await expect(background).toHaveValue(darkDefault.background);
   await expect(action('Сбросить обе')).toBeDisabled();
 
   await contacts.getByLabel('Адрес').fill('Липецк, Тестовая, 7');

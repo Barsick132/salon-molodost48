@@ -91,7 +91,7 @@ watch(
 .admin-main {
   display: flex;
   flex-direction: column;
-  background: var(--admin-canvas);
+  background: var(--color-bg);
   min-height: 100vh;
   min-width: 0;
 }

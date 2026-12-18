@@ -209,7 +209,7 @@ p {
   border-radius: 0.55rem;
 }
 .note a {
-  color: var(--accent);
+  color: var(--color-link);
   font-weight: 650;
   text-decoration: underline;
 }
@@ -246,7 +246,7 @@ p {
 .variants [aria-pressed='true'],
 .sources [aria-pressed='true'] {
   background: var(--color-surface-3);
-  color: var(--accent);
+  color: var(--color-link);
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
 }

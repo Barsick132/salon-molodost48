@@ -67,8 +67,8 @@ export async function checkThemeSync(admin, site, guest) {
   const home = themePicker(site);
   const visitor = themePicker(guest);
   const field = admin.getByLabel('Название', { exact: true });
-  const adminScheme = async (scheme) => {
-    await expect(admin.locator('html')).toHaveAttribute('data-admin-theme', scheme);
+  const adminScheme = async (scheme, preference = 'system') => {
+    await expect(admin.locator('html')).toHaveAttribute('data-theme', preference);
     await panel.scheme(scheme);
   };
   const setSystem = (colorScheme) =>
@@ -79,12 +79,12 @@ export async function checkThemeSync(admin, site, guest) {
   await adminScheme('light');
   const lightInput = await field.evaluate((el) => getComputedStyle(el).backgroundColor);
   await home.choose('Тёмная');
-  await adminScheme('dark');
+  await adminScheme('dark', 'dark');
   await expect(field).not.toHaveCSS('background-color', lightInput);
   const darkInput = await field.evaluate((el) => getComputedStyle(el).backgroundColor);
   await admin.reload();
   await expect(panel.trigger).toBeVisible();
-  await adminScheme('dark');
+  await adminScheme('dark', 'dark');
   await expect(field).toHaveCSS('background-color', darkInput);
 
   await guest.emulateMedia({ colorScheme: 'light' });
@@ -100,7 +100,7 @@ export async function checkThemeSync(admin, site, guest) {
   await expect(site.locator('html')).toHaveAttribute('data-theme', 'light');
   await home.scheme('light');
   await setSystem('dark');
-  await adminScheme('light');
+  await adminScheme('light', 'light');
   await home.scheme('light');
   await panel.choose('Системная');
   await expect(site.locator('html')).toHaveAttribute('data-theme', 'system');

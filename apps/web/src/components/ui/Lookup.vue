@@ -162,7 +162,7 @@ watch(
   overflow-wrap: anywhere;
 }
 .lookup__trigger[aria-expanded='true'] {
-  border-color: var(--color-accent);
+  border-color: var(--color-link);
 }
 .lookup__arrow {
   color: var(--color-text-secondary);
@@ -180,7 +180,7 @@ watch(
   flex-direction: column;
   max-height: min(18rem, 34dvh);
   background: var(--color-surface-1);
-  border: 1px solid var(--admin-input-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-lg);
   box-shadow: 0 10px 26px rgb(0 0 0 / 18%);
   padding: 0.3rem;
@@ -203,7 +203,7 @@ watch(
   background: var(--color-surface-3);
 }
 .lookup__list [aria-selected='true'] {
-  color: var(--color-accent);
+  color: var(--color-link);
   font-weight: 650;
 }
 .lookup__popup [role='status'] {

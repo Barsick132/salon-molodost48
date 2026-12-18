@@ -42,6 +42,9 @@ function tokens(p: ThemePalette) {
   const hero = tint(0.13);
   const backgrounds = [background, surface, subtle, strong, hero];
   const link = readable(accent, text, backgrounds);
+  // Status labels also sit on user-selected backgrounds, including in admin dialogs.
+  const darkSurface = contrast(surface, '#ffffff') > contrast(surface, '#000000');
+  const danger = readable(darkSurface ? '#ff9caa' : '#b11834', text, backgrounds);
   return {
     '--color-bg': background,
     '--color-surface-1': surface,
@@ -51,6 +54,10 @@ function tokens(p: ThemePalette) {
     '--color-text-secondary': readable(mix(text, background, 0.18), text, backgrounds),
     '--color-text-muted': readable(mix(text, background, 0.32), text, backgrounds),
     '--color-link': link,
+    '--color-success': readable(darkSurface ? '#87dfb4' : '#126540', text, backgrounds),
+    '--color-warning': readable(darkSurface ? '#ffce84' : '#8e470c', text, backgrounds),
+    '--color-danger': danger,
+    '--on-danger': readableInk(danger),
     '--color-border': mix(surface, text, 0.18),
     '--color-border-strong': mix(surface, text, 0.55),
     '--color-accent': accent,

@@ -7,42 +7,14 @@
  * reusable primitives live here.
  */
 
-/* Apply on the document so that dialogs and drawers teleported to body
-   follow the admin theme too. Public previews use their own document. */
-:root[data-admin-theme] {
-  color-scheme: light;
-  --admin-canvas: #faf7f8;
-  --admin-input-border: #cdbec4;
-  --on-danger: #fff;
-  background: var(--admin-canvas);
+/* Use the document palette, including in dialogs and drawers teleported to body. */
+:where(body:has(.admin-layout, .login-page)) {
   accent-color: var(--color-accent);
 }
-:root[data-admin-theme='dark'] {
-  color-scheme: dark;
-  --admin-canvas: #151316;
-  --admin-input-border: #746972;
-  --color-bg: #151316;
-  --color-surface-1: #211e22;
-  --color-surface-2: #2b272d;
-  --color-surface-3: #3b3139;
-  --color-text-primary: #fbf6f8;
-  --color-text-secondary: #e3d8de;
-  --color-text-muted: #c1b4bd;
-  --color-border: #484048;
-  --color-border-strong: #9b8d97;
-  --color-accent: #ffa8c1;
-  --color-accent-hover: #ffbfd1;
-  --color-accent-glow: rgb(255 168 193 / 18%);
-  --on-accent: #371322;
-  --color-success: #87dfb4;
-  --color-warning: #ffce84;
-  --color-danger: #ff9caa;
-  --on-danger: #420918;
-}
-:where([data-admin-theme]) :where(button, input, select, textarea) {
+:where(body:has(.admin-layout, .login-page)) :where(input, select, textarea) {
   color: inherit;
 }
-:root[data-admin-theme='dark'] :is(input, textarea)::placeholder {
+:where(body:has(.admin-layout, .login-page)) :is(input, textarea)::placeholder {
   color: var(--color-text-muted);
   opacity: 1;
 }
@@ -127,7 +99,7 @@
 }
 .field__input:focus {
   outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-link);
 }
 .field__hint {
   font-size: 0.75rem;
@@ -279,9 +251,9 @@
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
 .flash--info {
-  background: rgba(225, 29, 72, 0.08);
+  background: var(--color-surface-2);
   color: var(--color-text-secondary);
-  border: 1px solid rgba(225, 29, 72, 0.2);
+  border: 1px solid var(--color-border);
 }
 
 /* ── Link button (dashed) ── */
@@ -295,7 +267,7 @@
   cursor: pointer;
   width: fit-content;
 }
-.link-btn:hover { color: var(--color-accent); border-color: var(--color-accent); }
+.link-btn:hover { color: var(--color-link); border-color: currentColor; }
 
 /* ── Spinner ── */
 .spinner {
@@ -310,8 +282,8 @@
 .admin-content .card__head p, .admin-content .field__label,
 .admin-content .field__hint, .admin-content .btn,
 .admin-content .flash { font-size: .875rem; }
-.admin-content .field__input { font-size: 1rem; min-width:0; max-width:100%; background-color:var(--color-surface-1); border-color:var(--admin-input-border); }
-.admin-content .field__input:focus { border-color:var(--color-accent); box-shadow:0 0 0 3px var(--color-accent-glow); }
+.admin-content .field__input { font-size: 1rem; min-width:0; max-width:100%; background-color:var(--color-surface-1); border-color:var(--color-border-strong); }
+.admin-content .field__input:focus { border-color:var(--color-link); box-shadow:0 0 0 3px var(--color-accent-glow); }
 .admin-content .field, .admin-content .card__head > div { min-width:0; overflow-wrap:anywhere; }
 .admin-content .btn { min-height: 42px; }
 .admin-content select { cursor:pointer; }
