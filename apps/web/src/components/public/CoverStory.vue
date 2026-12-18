@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { availableLink } from '@/utils/publicRoutes';
 import { ChevronDown, ChevronLeft, ChevronRight, MapPin } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import { heroTitle } from '@molodost/shared';
@@ -16,10 +17,7 @@ const title = computed(() => heroTitle(props.cover, site.settings.brand.name));
 const secondary = computed(() => {
   const target = props.cover.secondaryCtaHref;
   const href = target === '#' ? site.settings.cta.url : target;
-  if (!href || href === '#') return;
-  if (!site.settings.gallery && /^\/gallery(?:[/?#]|$)/.test(href)) return;
-  if (!site.settings.pages.servicesEnabled && /^\/services(?:[/?#]|$)/.test(href)) return;
-  return href;
+  return availableLink(href, site.settings, window.location.origin) ? href : undefined;
 });
 
 const photos = computed(() =>

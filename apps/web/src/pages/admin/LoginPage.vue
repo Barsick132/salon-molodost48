@@ -13,6 +13,7 @@ import { Check, CircleAlert, Eye, EyeOff } from '@lucide/vue';
 import { ref, computed } from 'vue';
 import ThemePicker from '@/components/public/ThemePicker.vue';
 import { useAuthStore } from '@/stores/auth';
+import { adminReturnPath } from '@/utils/adminReturnPath';
 import { useRouter, useRoute } from 'vue-router';
 
 const isSites = import.meta.env.MODE === 'sites';
@@ -20,8 +21,7 @@ const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
 const signInUrl = computed(() => {
-  const target = String(route.query.redirect ?? '');
-  const path = /^\/admin\/(blocks|gallery|settings|services)$/.test(target) ? target : '/admin';
+  const path = adminReturnPath(router, route.query.redirect);
   return '/signin-with-chatgpt?return_to=' + encodeURIComponent(path);
 });
 

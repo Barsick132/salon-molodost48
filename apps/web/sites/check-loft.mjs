@@ -72,6 +72,20 @@ export async function checkNames(context, fetchSite) {
   const settings = await (await fetchSite('/api/settings')).json();
   const { blocks } = await (await fetchSite('/api/blocks')).json();
   const cover = blocks.find((block) => block.type === 'hero').payload;
+  // Supply the edited snapshot before Vue mounts, as the Worker does in production.
+  await page.route('/', async (route) => {
+    const html = await (await fetchSite('/')).text();
+    const body = html.replace(
+      /(<script type="application\/json" id="initial-page">)([\s\S]*?)(<\/script>)/,
+      (_, start, raw, end) => {
+        const data = JSON.parse(raw);
+        data.settings = settings;
+        data.home.blocks = blocks;
+        return start + JSON.stringify(data).replaceAll('<', '\\u003c') + end;
+      },
+    );
+    await route.fulfill({ body, contentType: 'text/html; charset=utf-8' });
+  });
   await page.route('**/api/settings', (route) => route.fulfill({ json: settings }));
   await page.route('**/api/blocks', (route) => route.fulfill({ json: { blocks } }));
 

@@ -93,6 +93,13 @@ function publicCategory(category: Category) {
   };
 }
 
+function adminCategories(categories: Category[]) {
+  return [...categories].sort(byOrder).map(({ services, ...category }) => ({
+    ...category,
+    serviceCount: services.length,
+  }));
+}
+
 function findCategory(categories: Category[], id: string) {
   const category = categories.find((c) => c.id === id);
   if (!category) throw new HttpError(400, 'invalid_category', 'Категория не найдена');
@@ -125,7 +132,7 @@ export function servicesRoute(
   method: string,
   body: unknown,
   enabled: boolean,
-): unknown {
+): object {
   const { pathname, searchParams } = url;
   const publicPath = /^\/api\/services(?:\/([^/]+))?$/.exec(pathname);
   if (method === 'GET' && publicPath) {
@@ -140,12 +147,7 @@ export function servicesRoute(
   const admin = '/api/admin/services';
   const cats = admin + '/categories';
   if (pathname === cats && method === 'GET') {
-    return {
-      categories: [...categories].sort(byOrder).map(({ services, ...category }) => ({
-        ...category,
-        serviceCount: services.length,
-      })),
-    };
+    return { categories: adminCategories(categories) };
   }
   if (pathname === cats && method === 'POST') {
     const fields = categoryInput.parse(body);
@@ -190,7 +192,10 @@ export function servicesRoute(
           .sort(byOrder)
           .map((s) => ({ externalId: null, ...s, category: { id, name, slug } })),
       );
-    return { services };
+    // Return rows and counts from the same D1 document for the editor.
+    return searchParams.get('includeCategories') === 'true'
+      ? { services, categories: adminCategories(categories) }
+      : { services };
   }
   if (pathname === admin && method === 'POST') {
     const fields = serviceInput.parse(body);

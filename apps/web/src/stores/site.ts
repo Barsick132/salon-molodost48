@@ -23,73 +23,15 @@ import {
   DEFAULT_ACCENT_COLOR,
   DEFAULT_PALETTES,
   resolvePalettes,
-  type ThemePalettes,
   DEFAULT_ADDRESS,
   DEFAULT_WORKING_HOURS,
   DEFAULT_SITE_SETTINGS,
   formatWorkingHours,
-  type WorkingHours,
-  type ServicesSectionDto,
 } from '@molodost/shared';
 
-export interface SiteContact {
-  address: string;
-  phones: string[];
-  /**
-   * One of `phones`, shown in the bottom CTA of the public Services
-   * module. Empty string means "fall back to the first phone".
-   */
-  servicesPhone: string;
-  email: string;
-  /**
-   * Structured working-hours schedule (see @molodost/shared →
-   * working-hours). The public site uses `workingHoursDisplay` for
-   * the rendered string; this field is what the admin form edits.
-   */
-  workingHours: WorkingHours;
-  /** Server-formatted short string, e.g. "пн-пт 10:00–20:00". */
-  workingHoursDisplay: string;
-  socials: Record<string, string>;
-}
-export interface SiteMap {
-  provider: 'yandex' | 'custom' | 'hidden';
-  iframeUrl: string | null;
-  zoom: number;
-  hidden: boolean;
-}
-export interface SiteCta {
-  label: string;
-  url: string;
-  showInToolbar: boolean;
-  showInHero: boolean;
-  showInCtaStripBlock: boolean;
-  showInFooter: boolean;
-}
-export interface SiteVisibility {
-  servicesEnabled: boolean;
-  homeServicesSectionEnabled: boolean;
-  servicesInNavEnabled: boolean;
-}
-
-export interface SiteSettings {
-  analyticsExcluded?: boolean;
-  googleAnalyticsId?: string;
-  promotions?: { title: string } | null;
-  vacancies?: { title: string } | null;
-  gallery?: { title: string; inNav: boolean } | null;
-  brand: { name: string; tagline: string };
-  contact: SiteContact;
-  map: SiteMap;
-  cta: SiteCta;
-  pages: SiteVisibility;
-  servicesSection: ServicesSectionDto;
-  seo: { title: string; description: string };
-  accentColor: string;
-  palettes: ThemePalettes;
-  logoUrl: string | null;
-  faviconUrl: string | null;
-  loaded: boolean;
-}
+import type { PublicSettings, SiteMap } from '@molodost/shared';
+export type { SiteContact, SiteMap, SiteCta, SiteVisibility } from '@molodost/shared';
+export type SiteSettings = PublicSettings & { loaded: boolean };
 
 const DEFAULTS: SiteSettings = {
   brand: { name: DEFAULT_BRAND_NAME, tagline: DEFAULT_BRAND_TAGLINE },
@@ -163,12 +105,7 @@ export const useSiteStore = defineStore('site', () => {
   // Boot and admin views can request settings during the same navigation.
   let pending: Promise<void> | undefined;
 
-  async function fetch(force = false) {
-    if (!force) {
-      if (pending) return pending;
-      if (settings.value.loaded) return;
-    }
-
+  function startRequest() {
     const request: Promise<void> = api<Omit<SiteSettings, 'loaded'>>('/settings')
       .then((data) => {
         if (pending !== request) return;
@@ -191,7 +128,13 @@ export const useSiteStore = defineStore('site', () => {
       });
 
     pending = request;
-    return request;
+  }
+
+  async function fetch(force = false) {
+    if (force || (!pending && !settings.value.loaded)) startRequest();
+    // A storage event may replace the request while a form awaits its snapshot.
+    // Do not unblock the caller on a discarded response or error.
+    while (pending) await pending;
   }
 
   return { settings, error, fetch, galleryTitle };

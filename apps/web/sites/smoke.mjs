@@ -336,7 +336,18 @@ const { categories } = await get('/api/services');
 assert.equal(categories.length, 4);
 assert.equal(categories.flatMap((c) => c.services).length, 66);
 const service = categories[0].services[0];
-assert.equal((await change('services/' + service.id, 'PATCH', { priceFrom: 1750 })).status, 200);
+const version = (await get('/api/admin/services', owner)).revision;
+const patchService = (headers) =>
+  change('services/' + service.id, 'PATCH', { priceFrom: 1750 }, headers);
+const catalogueHeaders = { ...owner, 'If-Match': String(version) };
+assert.equal((await patchService(owner)).status, 428);
+assert.equal((await patchService(catalogueHeaders)).status, 200);
+assert.equal((await patchService(catalogueHeaders)).status, 409);
+assert.equal(
+  (await change('services/categories/' + categories[0].id, 'DELETE', undefined, catalogueHeaders))
+    .status,
+  409,
+);
 assert.equal((await get('/api/services')).categories[0].services[0].priceFrom, 1750);
 assert.equal((await change('site/visibility', 'PUT', { servicesPageEnabled: false })).status, 200);
 assert.equal((await fetchSite('/api/services')).status, 404);

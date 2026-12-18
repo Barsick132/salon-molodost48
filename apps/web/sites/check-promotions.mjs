@@ -158,8 +158,12 @@ export async function checkPromotions(admin, guest) {
   await field('Описание фотографии').fill('Медные локоны');
   await expect(
     modal.getByLabel('Предпросмотр акции').getByAltText('Медные локоны'),
-  ).toHaveAttribute('src', /^\/api\/admin\/promotions\/images\//);
+  ).toHaveAttribute('src', /^blob:/);
   await save();
+  await expect(rows.first().locator('img')).toHaveAttribute(
+    'src',
+    /^\/api\/admin\/promotions\/images\//,
+  );
   await start(other);
   await save();
   await start(extra);
@@ -212,6 +216,11 @@ export async function checkPromotions(admin, guest) {
   await expect(row).toContainText('Выбрана для главной');
   await button('Отправить в архив', row).click();
   await expect(rows).toHaveCount(2);
+  // The stale list must revalidate on detail navigation without a document reload.
+  await guest.getByRole('link', { name: title, exact: true }).click();
+  await expect(guest.locator('main .nf__code')).toHaveText('404');
+  await expect(guest.locator('main a.site-action')).toHaveCount(0);
+  await expect(guest.getByRole('button', { name: 'На главную' })).toBeVisible();
   await guest.goto('/');
   await expect(home.locator('h3')).toHaveText([other]);
   await admin.getByRole('checkbox', { name: 'Показать архивные' }).check();

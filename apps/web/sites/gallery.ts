@@ -16,8 +16,14 @@ import { readSection, withSection } from './storage';
 import type { Env } from './app';
 
 const missing = () => new HttpError(404, 'not_found', 'Материал не найден');
-const key = (item: Work, preview = false) =>
-  'gallery/' + item.id + (preview ? '-preview.jpg' : '.' + galleryFormats[item.mime]);
+// Existing works use <id>-preview.jpg. New thumbnails have an immutable key per
+// attempt so that a failed concurrent write cannot remove the winning file.
+type StoredWork = Work & { previewId?: string };
+function key(item: StoredWork, preview = false) {
+  const base = 'gallery/' + item.id;
+  if (!preview) return base + '.' + galleryFormats[item.mime];
+  return base + (item.previewId ? '-' + item.previewId : '') + '-preview.jpg';
+}
 const conflict = () =>
   new HttpError(409, 'conflict', 'Галерея изменилась в другой вкладке. Обновите страницу.');
 const limitError = () =>
@@ -49,7 +55,7 @@ function updateGallery(env: Env, update: (data: Gallery, revision: number) => un
 
 export function publicGallery(gallery: Gallery): Gallery | null {
   if (!gallery.options.enabled) return null;
-  const items = activeWorks(gallery.items).map((item) => ({
+  const items = activeWorks(gallery.items).map(({ previewId: _, ...item }: StoredWork) => ({
     ...item,
     title: item.showTitle ? item.title : '',
     description: item.showDescription ? item.description : '',
@@ -67,7 +73,22 @@ export function mediaRange(header: string | null, size: number) {
   return offset > last ? false : { offset, length: last - offset + 1 };
 }
 
-async function fileResponse(request: Request, env: Env, item: Work, preview: boolean) {
+async function fileItem(env: Env, id: string, admin: boolean) {
+  // Return just one work, even for video range and conditional requests. Older
+  // records without the archive flag are active, as in normalizeGallery.
+  const row = await env.DB.prepare(
+    `SELECT item.value AS work FROM gallery AS g, json_each(g.document, '$.items') AS item
+     WHERE g.section = 'gallery' AND json_extract(item.value, '$.id') = ?
+       AND (? = 1 OR (json_extract(g.document, '$.options.enabled') = 1
+         AND coalesce(json_extract(item.value, '$.archived'), 0) = 0))
+     LIMIT 1`,
+  )
+    .bind(id, admin ? 1 : 0)
+    .first<{ work: string }>();
+  return row ? (JSON.parse(row.work) as StoredWork) : undefined;
+}
+
+async function fileResponse(request: Request, env: Env, item: StoredWork, preview: boolean) {
   if (preview && !item.thumbnail) throw missing();
   const range =
     !preview && request.method === 'GET'
@@ -124,7 +145,8 @@ async function uploadFile(request: Request, env: Env, original?: Work) {
     createdAt: now,
     publishedAt: now,
   };
-  const path = key(item, !!original);
+  const previewId = original ? crypto.randomUUID() : undefined;
+  const path = key({ ...item, previewId }, !!original);
   // Stream directly to a private R2 key. Verify the stored bytes before indexing the file.
   await env.BUCKET.put(path, request.body, { httpMetadata: { contentType: mime } });
   try {
@@ -137,9 +159,11 @@ async function uploadFile(request: Request, env: Env, original?: Work) {
     return json(
       await updateGallery(env, (data, revision) => {
         if (original) {
-          const current = data.items.find((i) => i.id === item.id);
+          const current: StoredWork | undefined = data.items.find((i) => i.id === item.id);
           if (!current) throw missing();
+          if (current.thumbnail) throw conflict();
           current.thumbnail = true;
+          current.previewId = previewId;
           return { item: current, revision: revision + 1 };
         }
         if (data.items.length >= MAX_GALLERY_ITEMS) throw limitError();
@@ -149,6 +173,12 @@ async function uploadFile(request: Request, env: Env, original?: Work) {
       }),
     );
   } catch (error) {
+    // A lost database acknowledgement may hide a successful commit. Keep an
+    // indexed object (or a key whose state cannot be confirmed) in that case.
+    if (!(error instanceof HttpError)) {
+      const saved = await fileItem(env, item.id, true);
+      if (saved && (!original || saved.previewId === previewId)) throw error;
+    }
     await env.BUCKET.delete(path);
     throw error;
   }
@@ -167,9 +197,8 @@ export async function galleryRoute(request: Request, env: Env, admin: boolean) {
   }
   const file = path.match(/^\/files\/([\da-f-]{36})(\/preview)?$/);
   if (file && (method === 'GET' || method === 'HEAD' || (admin && method === 'POST' && file[2]))) {
-    const { options, items } = await readGallery(env);
-    const item = items.find((i) => i.id === file[1]);
-    if (!item || (!admin && (!options.enabled || item.archived))) throw missing();
+    const item = await fileItem(env, file[1]!, admin);
+    if (!item) throw missing();
     return method === 'POST'
       ? uploadFile(request, env, item)
       : fileResponse(request, env, item, !!file[2]);

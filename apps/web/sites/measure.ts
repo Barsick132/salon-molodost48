@@ -65,43 +65,62 @@ export function excludeMeasurement(request: Request, env: Env) {
   );
 }
 
-// Store a short label from the salon's own content, never a string supplied by
-// the visitor. Historical reports stay readable after an offer is archived.
-async function targetLabel(env: Env, { page, action, target, area }: Measurement) {
+// Resolve both the stable ID and the historical label from published data.
+// Neither field may contain arbitrary visitor-supplied values.
+interface Target {
+  label: string;
+  id?: string;
+}
+async function resolveTarget(
+  env: Env,
+  { page, action, target, area }: Measurement,
+): Promise<Target | undefined> {
   if (action === 'view' && area !== 'content') return;
   if (action === 'navigate')
     return target && Object.hasOwn(pageLabels, target)
-      ? pageLabels[target as keyof typeof pageLabels]
+      ? { label: pageLabels[target as keyof typeof pageLabels] }
       : undefined;
-  if (action === 'social') return socialNetworks.find((item) => item.key === target)?.label;
+  if (action === 'social') {
+    const network = socialNetworks.find((item) => item.key === target);
+    return network && { label: network.label };
+  }
   if (action === 'category') {
     if (!target) return;
     const { data } = await readSection(env.DB, 'services', defaultCategories);
-    return data.find(
+    const category = data.find(
       (cat) => cat.id === target && cat.isActive && cat.services.some((s) => s.isActive),
-    )?.name;
+    );
+    return category && { id: category.id, label: category.name };
   }
   if (action === 'work') {
     if (!target || !uuid.test(target)) return;
     const gallery = publicGallery(await readGallery(env));
     const item = gallery?.items.find((row) => row.id === target);
     if (!item) return;
-    return (
-      item.title ||
-      item.alt.slice(0, 120) ||
-      (item.mime.startsWith('video/') ? 'Видео' : 'Фото') + ' · ' + item.id.slice(0, 6)
-    );
+    return {
+      id: item.id,
+      label:
+        item.title ||
+        item.alt.slice(0, 120) ||
+        (item.mime.startsWith('video/') ? 'Видео' : 'Фото') + ' · ' + item.id.slice(0, 6),
+    };
   }
   const onDetail = ['view', 'book', 'phone', 'email', 'share', 'apply'].includes(action);
-  if (action === 'promotion' || (page === 'promotion' && onDetail)) {
+  const isOffer = action === 'promotion' || (page === 'promotion' && onDetail);
+  const isJob = action === 'vacancy' || (page === 'vacancy' && onDetail);
+  if (isOffer || isJob) {
     if (!target || !uuid.test(target)) return;
-    return (await publicPromotions(env.DB))?.items.find((row) => row.id === target)?.title;
+    const item = isOffer
+      ? (await publicPromotions(env.DB))?.items.find((row) => row.id === target)
+      : await vacancyForShare(env.DB, target);
+    if (item) return { id: item.id, label: item.title };
+    // The card may have expired while open. Common site actions still work,
+    // but never credit an unpublished or unknown item or count it as a view.
+    if (['header', 'menu', 'footer'].includes(area) && ['book', 'phone', 'email'].includes(action))
+      return { label: '' };
+    return;
   }
-  if (action === 'vacancy' || (page === 'vacancy' && onDetail)) {
-    if (!target || !uuid.test(target)) return;
-    return (await vacancyForShare(env.DB, target))?.title;
-  }
-  return target === undefined ? '' : undefined;
+  return target === undefined ? { label: '' } : undefined;
 }
 
 async function digest(value: string) {
@@ -128,15 +147,15 @@ export async function recordMeasurement(request: Request, env: Env) {
     digest('viewer/' + event.visitor),
     digest('visit/' + event.visitor + '/' + event.session),
     digest('event/' + event.id),
-    targetLabel(env, event),
+    resolveTarget(env, event),
   ]);
   if (target === undefined) throw new HttpError(400, 'invalid_target', 'Неизвестное действие');
   // Event IDs make retries idempotent. Limit unusually high per-browser
   // activity without assigning an identifier from an IP address or user agent.
   const insert = env.DB.prepare(
     `INSERT OR IGNORE INTO analytics_events
-      (id, recorded_at, day, hour, visitor, session, page, action, area, target, source, device)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      (id, recorded_at, day, hour, visitor, session, page, action, area, target, target_id, source, device)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
       WHERE (SELECT COUNT(*) FROM analytics_events WHERE visitor = ? AND recorded_at > ?) < 90`,
   ).bind(
     id,
@@ -148,7 +167,8 @@ export async function recordMeasurement(request: Request, env: Env) {
     event.page,
     event.action,
     event.area,
-    target,
+    target.label,
+    target.id ?? '',
     event.source,
     event.device,
     visitor,

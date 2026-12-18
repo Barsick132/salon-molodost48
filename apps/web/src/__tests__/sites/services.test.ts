@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { handleApi, type Env } from '../../../sites/app';
 import { defaultCategories, servicesRoute, type Category } from '../../../sites/services';
 
 function routes(categories: Category[] = []) {
@@ -11,6 +12,65 @@ const cats = admin + '/categories';
 const catalogue = '/api/services';
 
 describe('Sites catalogue', () => {
+  it('requires the editor revision on writes, including the first edit of a seeded catalogue', async () => {
+    const origin = 'https://salon.example';
+    const headers = {
+      'oai-authenticated-user-id': 'owner',
+      'oai-authenticated-user-email': 'owner@example.org',
+    };
+    const run = vi.fn(async () => ({ meta: { changes: 1 } }));
+    const env: Env = {
+      ADMIN_EMAIL: headers['oai-authenticated-user-email'],
+      DB: {
+        batch: vi.fn(),
+        prepare: () => ({
+          bind() {
+            return this;
+          },
+          async first() {
+            return null;
+          },
+          all: vi.fn(),
+          run,
+        }),
+      },
+      BUCKET: { put: vi.fn(), get: vi.fn(), delete: vi.fn() },
+    };
+    const result = await handleApi(new Request(origin + admin, { headers }), env);
+    expect(await result.json()).toMatchObject({ revision: 0 });
+    const remove = (revision?: string) => {
+      const request = new Request(origin + cats + '/' + defaultCategories()[0]!.id, {
+        method: 'DELETE',
+        headers,
+      });
+      request.headers.set('origin', origin);
+      if (revision !== undefined) request.headers.set('If-Match', revision);
+      return handleApi(request, env);
+    };
+    expect((await remove()).status).toBe(428);
+    expect((await remove('1')).status).toBe(409);
+    expect(run).not.toHaveBeenCalled();
+    expect(await (await remove('0')).json()).toMatchObject({ revision: 1, deletedServices: 30 });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads all counts and rows from one snapshot without changing the public shape', () => {
+    const data = defaultCategories();
+    const call = routes(data);
+    data[0]!.services[0]!.isActive = false;
+    const result = call(admin + '?includeInactive=true&includeCategories=true') as {
+      categories: { id: string; serviceCount: number }[];
+      services: { categoryId: string }[];
+    };
+    expect(result.services).toHaveLength(66);
+    for (const category of result.categories) {
+      expect(category.serviceCount).toBe(
+        result.services.filter((row) => row.categoryId === category.id).length,
+      );
+      expect(category).not.toHaveProperty('services');
+    }
+    expect(call(catalogue + '?includeCategories=true')).not.toHaveProperty('services');
+  });
   it('uses stable IDs and independent copies of the original salon price list', () => {
     const data = defaultCategories();
     expect(data).toEqual(defaultCategories());

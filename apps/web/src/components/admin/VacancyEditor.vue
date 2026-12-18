@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Eye, X } from '@lucide/vue';
 import { VacancyDetails, type Vacancy, type VacancyOptions } from '@molodost/shared';
 import ModulePhoto from './ModulePhoto.vue';
+import { useListingPhoto } from './useListingPhoto';
 import { useSiteStore } from '@/stores/site';
 import { applicationLink } from '@/utils/vacancies';
 import { Btn, Field } from '@/components/ui';
@@ -15,7 +16,7 @@ const props = defineProps<{
   error: string;
 }>();
 const emit = defineEmits<{
-  save: [details: VacancyDetails];
+  save: [details: VacancyDetails | FormData];
   configure: [options: VacancyOptions];
   close: [];
 }>();
@@ -54,9 +55,8 @@ const lists = [
   { key: 'conditions', label: 'Условия' },
 ] as const;
 const contact = computed(() => applicationLink(draft.value, site.settings.contact)?.label);
-const uploading = ref(false);
+const { previewItem, replacePhoto, withPhoto } = useListingPhoto(draft);
 const preview = ref(false);
-const locked = computed(() => props.busy || uploading.value);
 const checked = computed(() => VacancyDetails.safeParse(draft.value));
 const contactError = computed(() => {
   const result = checked.value;
@@ -67,9 +67,9 @@ onMounted(() => dialog.value?.showModal());
 onBeforeUnmount(() => dialog.value?.close());
 
 function save() {
-  if (locked.value) return;
+  if (props.busy) return;
   if (configure) emit('configure', settings.value);
-  else if (checked.value.success) emit('save', checked.value.data);
+  else if (checked.value.success) emit('save', withPhoto(checked.value.data));
 }
 </script>
 
@@ -78,7 +78,7 @@ function save() {
     ref="dialog"
     :class="{ wide: !configure }"
     aria-labelledby="vacancy-editor-title"
-    @cancel.prevent="!locked && emit('close')"
+    @cancel.prevent="!busy && emit('close')"
   >
     <form @submit.prevent="save">
       <header>
@@ -94,7 +94,7 @@ function save() {
         <button
           type="button"
           aria-label="Закрыть"
-          :disabled="locked"
+          :disabled="busy"
           class="close"
           @click="emit('close')"
         >
@@ -174,12 +174,11 @@ function save() {
             />
           </Field>
           <ModulePhoto
-            section="vacancies"
             label="Фотография вакансии"
-            v-model:image-url="draft.imageUrl"
+            :image-url="previewItem.imageUrl"
             v-model:photo-focus="draft.photoFocus"
             v-model:alt="draft.alt"
-            v-model:uploading="uploading"
+            @replace="replacePhoto"
           />
           <section>
             <h3>Подробнее о работе</h3>
@@ -221,7 +220,7 @@ function save() {
         </fieldset>
         <aside aria-label="Предпросмотр вакансии">
           <h3><Eye :size="18" aria-hidden="true" /> Предпросмотр</h3>
-          <VacancyDetailsView v-if="draft.title.trim()" :item="draft" preview />
+          <VacancyDetailsView v-if="draft.title.trim()" :item="previewItem" preview />
           <p v-else class="preview-hint">
             Введите название вакансии, чтобы увидеть её на странице салона.
           </p>
@@ -238,12 +237,12 @@ function save() {
         >
           <Eye :size="16" aria-hidden="true" /> {{ preview ? 'Вернуться к форме' : 'Предпросмотр' }}
         </button>
-        <Btn :disabled="locked" @click="emit('close')">Отмена</Btn>
+        <Btn :disabled="busy" @click="emit('close')">Отмена</Btn>
         <Btn
           type="submit"
           variant="primary"
           :loading="busy"
-          :disabled="uploading || (configure ? !settings.title.trim() : !checked.success)"
+          :disabled="configure ? !settings.title.trim() : !checked.success"
           >Сохранить</Btn
         >
       </footer>

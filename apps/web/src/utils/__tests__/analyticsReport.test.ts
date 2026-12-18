@@ -83,6 +83,29 @@ it('exports a Russian CSV with consistent columns and protects spreadsheet users
   expect(analyticsCsv({ ...report, firstDay: null })).not.toContain('"Предыдущий период"');
 });
 
+it('distinguishes namesakes in clicks, search and CSV while keeping old rows readable', async () => {
+  const row = report.clicks[2]!;
+  const ids = ['34a6a388-204d-450c-a353-e4f54b5aeaf3', '72b03669-65a3-46d2-ad8b-ffd4ce5deea3'];
+  const data = { ...report, clicks: [row, ...ids.map((targetId) => ({ ...row, targetId }))] };
+  vi.mocked(api).mockResolvedValue(data);
+  const page = mount(AnalyticsPage);
+  await flushPromises();
+  await page
+    .findAll('.tabs button')
+    .find((b) => b.text() === 'Клики')!
+    .trigger('click');
+  const labels = page.findAll('.clicks tbody th').map((el) => el.text());
+  expect(new Set(labels).size).toBe(3);
+  expect(labels[0]).toContain('без ID');
+  const csv = analyticsCsv(data);
+  for (const id of ids) {
+    expect(csv).toContain('Маникюр · ' + id);
+    await page.get('input[type="search"]').setValue(id);
+    expect(page.findAll('.clicks tbody tr')).toHaveLength(1);
+    expect(page.get('.clicks abbr').attributes('title')).toBe(id);
+  }
+});
+
 it('switches metrics and drills into the clicks behind each goal or page', async () => {
   vi.mocked(api).mockResolvedValue(report);
   const page = mount(AnalyticsPage);

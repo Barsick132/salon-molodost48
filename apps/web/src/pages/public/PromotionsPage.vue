@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import type { Promotions } from '@molodost/shared';
-import { api, ApiError } from '@/api/client';
+import { usePublicListing } from '@/composables/usePublicListing';
 import ListingLinks from '@/components/public/ListingLinks.vue';
 import PromotionDetailsView from '@/components/public/PromotionDetailsView.vue';
 import PromotionsDisplay from '@/components/public/PromotionsDisplay.vue';
@@ -10,25 +9,13 @@ import NotFoundPage from '@/pages/NotFoundPage.vue';
 import { usePageMeasurement } from '@/composables/useMeasurement';
 
 const route = useRoute();
-const data = ref<Promotions>();
-const state = ref<'loading' | 'ready' | 'missing' | 'failed'>('loading');
+const { data, state, load } = usePublicListing('promotions');
 const offer = computed(() => data.value?.items.find((item) => item.id === route.params.id));
 usePageMeasurement(() => {
   if (state.value !== 'ready') return null;
   if (!route.params.id) return { page: 'promotions' };
   return offer.value ? { page: 'promotion', target: offer.value.id } : null;
 });
-
-async function load() {
-  state.value = 'loading';
-  try {
-    data.value = await api<Promotions>('/promotions');
-    state.value = 'ready';
-  } catch (error) {
-    state.value = error instanceof ApiError && error.status === 404 ? 'missing' : 'failed';
-  }
-}
-onMounted(load);
 </script>
 
 <template>

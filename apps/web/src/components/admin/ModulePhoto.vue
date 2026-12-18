@@ -1,16 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue';
 import type { PhotoFocus } from '@molodost/shared';
-import { api, ApiError } from '@/api/client';
 import { Field, ImageUploader } from '@/components/ui';
 
-const props = defineProps<{ section: 'promotions' | 'vacancies'; label: string }>();
-const imageUrl = defineModel<string>('imageUrl', { required: true });
+defineProps<{ label: string; imageUrl: string }>();
+const emit = defineEmits<{ replace: [file?: File] }>();
 const photoFocus = defineModel<PhotoFocus>('photoFocus', { required: true });
 const alt = defineModel<string>('alt', { required: true });
-const uploading = defineModel<boolean>('uploading', { required: true });
-const uploadError = ref('');
-
 const focusNames = {
   'left top': 'Сверху слева',
   'center top': 'Сверху',
@@ -22,33 +17,6 @@ const focusNames = {
   'center bottom': 'Снизу',
   'right bottom': 'Снизу справа',
 } satisfies Record<PhotoFocus, string>;
-
-function replace(url: string) {
-  imageUrl.value = url;
-  photoFocus.value = 'center';
-  alt.value = '';
-  uploadError.value = '';
-}
-
-async function upload(file: File) {
-  if (uploading.value) return;
-  uploading.value = true;
-  uploadError.value = '';
-  const body = new FormData();
-  body.append('file', file);
-  try {
-    const { url } = await api<{ url: string }>('/admin/' + props.section + '/images', {
-      method: 'POST',
-      body,
-    });
-    replace(url);
-  } catch (e) {
-    uploadError.value =
-      e instanceof ApiError ? e.message : 'Не удалось загрузить фотографию. Попробуйте ещё раз.';
-  } finally {
-    uploading.value = false;
-  }
-}
 </script>
 
 <template>
@@ -56,11 +24,9 @@ async function upload(file: File) {
     :label="label"
     :model-value="imageUrl.replace('/api/', '/api/admin/')"
     accept="image/jpeg,image/png,image/webp"
-    :uploading="uploading"
-    @file="upload"
-    @clear="replace('')"
+    @file="emit('replace', $event)"
+    @clear="emit('replace')"
   />
-  <p v-if="uploadError" role="alert" class="issue">{{ uploadError }}</p>
   <div v-if="imageUrl" class="crop">
     <div class="focus-grid" role="radiogroup" aria-label="Кадрирование фотографии">
       <label v-for="(name, key) in focusNames" :key="key" :title="name">
@@ -82,14 +48,8 @@ async function upload(file: File) {
 </template>
 
 <style scoped>
-.issue {
-  color: var(--color-danger);
-}
-.hint,
-.issue {
-  font-size: 0.89rem;
-}
 .hint {
+  font-size: 0.89rem;
   color: var(--color-text-secondary);
 }
 .field__input {

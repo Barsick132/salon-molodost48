@@ -98,3 +98,29 @@ it('clears public tags on entering the admin and keeps owner edits local', async
   ).toBeNull();
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+it('retains the public address during a temporary failure and recovers on a bounded retry', async () => {
+  const { router } = await setup();
+  vi.useFakeTimers();
+  try {
+    request.mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce(head);
+    await router.push('/contacts');
+    await flushPromises();
+    expect(document.querySelector('meta[name=robots]')?.getAttribute('content')).toMatch(/^index/);
+    expect(document.querySelector('link[rel=canonical]')?.getAttribute('href')).toBe(
+      window.location.origin + '/contacts',
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(document.title).toBe(head.title);
+    request.mockRejectedValueOnce(new Error('503'));
+    await router.push('/services');
+    await flushPromises();
+    await router.push('/admin');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(document.querySelector('link[rel=canonical]')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

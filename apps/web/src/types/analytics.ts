@@ -106,6 +106,7 @@ export interface MetricClick {
   page: MetricPage;
   area: MetricArea;
   target: string;
+  targetId?: string; // Public content ID only. Absent or empty for older events and static links.
   clicks: number;
   visits: number;
   visitors: number;

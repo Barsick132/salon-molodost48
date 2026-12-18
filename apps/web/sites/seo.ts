@@ -1,5 +1,12 @@
-import { networkForUrl, type Gallery, type Promotions, type Vacancies } from '@molodost/shared';
+import {
+  networkForUrl,
+  type InitialPage,
+  type Gallery,
+  type Promotions,
+  type Vacancies,
+} from '@molodost/shared';
 import type { SeoMetadata } from '../src/types/seo';
+import { canonicalPath } from '../src/utils/publicRoutes';
 import { phoneToTel } from '../src/utils/phone';
 import { type Env, handleApi } from './app';
 import { defaultSettings } from './content';
@@ -104,6 +111,8 @@ async function resolvePage(
   path: string,
   site: Settings,
   read: ReturnType<typeof publicReader>,
+  origin: string,
+  initial?: InitialPage,
 ): Promise<Page | undefined> {
   if (path === '/') {
     const [data, catalogue] = await Promise.all([
@@ -111,11 +120,16 @@ async function resolvePage(
       site.pages.servicesEnabled && site.pages.homeServicesSectionEnabled ? read('services') : null,
     ]);
     if (!data) throw new Error('Cannot load home page');
-    return homePage(site, data, catalogue?.categories ?? []);
+    if (initial) {
+      initial.home = data;
+      initial.categories = catalogue?.categories;
+    }
+    return homePage(site, data, catalogue?.categories ?? [], origin);
   }
   if (path === '/contacts') return contactPage(site);
   if (path === '/services' && site.pages.servicesEnabled) {
     const data = await read('services');
+    if (data && initial) initial.categories = data.categories;
     if (data) return servicesPage(site, data.categories);
   }
   if (path === '/gallery' && site.gallery) {
@@ -126,20 +140,22 @@ async function resolvePage(
   if (match) {
     const module = match[1] === 'promotions' ? 'promotions' : 'vacancies';
     const list = await read(module);
-    if (list) return listingPage(site, '/' + module, list, match[2]);
+    if (list) return listingPage(site, '/' + module, list, origin, match[2]);
   }
 }
 
 // Return one source of truth for the first document and later SPA navigations.
-export async function pageInfo(env: Env, origin: string, pathname: string) {
-  const path = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname;
+export async function pageInfo(env: Env, origin: string, pathname: string, includeData = false) {
+  const path = canonicalPath(pathname);
   const admin = /^\/admin(?:\/|$)/.test(path);
   const read = publicReader(env, origin);
   const site = admin
     ? (await readSection(env.DB, 'settings', defaultSettings)).data
     : await read('settings');
   if (!site) throw new Error('Cannot load settings');
-  const page = admin ? undefined : await resolvePage(path, site, read);
+  const initial: InitialPage | undefined =
+    includeData && !admin ? { path, settings: site } : undefined;
+  const page = admin ? undefined : await resolvePage(path, site, read, origin, initial);
   const home = path === '/';
   const image = page ? absolute(origin, page.image || site.logoUrl) : null;
   const verification = env.GOOGLE_SITE_VERIFICATION;
@@ -163,10 +179,11 @@ export async function pageInfo(env: Env, origin: string, pathname: string) {
   return {
     site,
     seo,
+    initial: page ? initial : undefined,
     status: page || admin ? 200 : 404,
     body: () =>
       page
-        ? renderPage(page, site, path)
+        ? renderPage(page, site, path, origin)
         : admin
           ? ''
           : '<main class="container"><h1>Страница не найдена</h1><a href="/">На главную</a></main>',

@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
+import { canonicalPath } from '@/utils/publicRoutes';
 import PublicLayout from '@/layouts/PublicLayout.vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 
@@ -102,6 +103,8 @@ export const router = createRouter({
 });
 
 router.beforeEach(async (to) => {
+  const path = canonicalPath(to.path);
+  if (path !== to.path) return { path, query: to.query, hash: to.hash, replace: true };
   if (to.meta.requiresAuth) {
     const authStore = useAuthStore();
     if (!authStore.isAuthenticated) {

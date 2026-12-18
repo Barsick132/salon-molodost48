@@ -48,7 +48,13 @@ describe('web/stores/blocks — useBlocksStore', () => {
           order: 0,
           payload: { heading: 'Hi', eyebrow: '' },
         },
-        { id: 'b2', type: 'stats', enabled: true, order: 1, payload: { items: [] } },
+        {
+          id: 'b2',
+          type: 'stats',
+          enabled: true,
+          order: 1,
+          payload: { items: [{ value: '1', label: 'год' }] },
+        },
       ],
     });
     const store = useBlocksStore();
@@ -82,7 +88,9 @@ describe('web/stores/blocks — useBlocksStore', () => {
 
   it('clears the admin list when switching to public blocks', async () => {
     const store = useBlocksStore();
-    mockedApi.mockResolvedValueOnce({ blocks: [{ id: 'private', enabled: false }] });
+    mockedApi.mockResolvedValueOnce({
+      blocks: [{ id: 'private', enabled: false, type: 'catalogue', payload: {} }],
+    });
     await store.fetchAdmin();
     expect(store.blocks).toHaveLength(1);
     mockedApi.mockRejectedValueOnce(new Error('offline'));
@@ -98,11 +106,15 @@ describe('web/stores/blocks — useBlocksStore', () => {
     let finish!: (value: unknown) => void;
     mockedApi.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     const admin = store.fetchAdmin();
-    mockedApi.mockResolvedValueOnce({ blocks: [{ id: 'public' }] });
+    mockedApi.mockResolvedValueOnce({
+      blocks: [{ id: 'public', type: 'catalogue', order: 1, payload: {} }],
+    });
     await store.fetchPublic();
     finish({ blocks: [{ id: 'private' }] });
     await admin;
-    expect(store.blocks).toEqual([{ id: 'public' }]);
+    expect(store.blocks).toEqual([
+      { id: 'public', type: 'catalogue', order: 1, payload: {}, enabled: true },
+    ]);
     expect(store.loading).toBe(false);
   });
 

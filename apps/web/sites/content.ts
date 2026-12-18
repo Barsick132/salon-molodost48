@@ -14,11 +14,8 @@ import {
   UpdateBlock,
   VisibilityDto,
 } from '@molodost/shared';
-import type { BlockBase } from '../src/stores/blocks';
-import type { SiteSettings } from '../src/stores/site';
+import type { BlockBase, PublicSettings as Settings } from '@molodost/shared';
 import { HttpError } from './http';
-
-type Settings = Omit<SiteSettings, 'loaded'>;
 
 export function defaultSettings(): Settings {
   const d = DEFAULT_SITE_SETTINGS;

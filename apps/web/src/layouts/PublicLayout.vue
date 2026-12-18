@@ -5,10 +5,14 @@ import { RouterView } from 'vue-router';
 import SiteHeader from '@/components/public/SiteHeader.vue';
 import SiteFooter from '@/components/public/SiteFooter.vue';
 import AnalyticsConsent from '@/components/public/AnalyticsConsent.vue';
+import { usePublicRefresh } from '@/composables/usePublicRefresh';
 import { provideMeasurement } from '@/composables/useMeasurement';
 
 // Keep the booking widget off the admin entry point and out of the critical render path.
 const site = useSiteStore();
+usePublicRefresh((newDay) => {
+  if (newDay) void site.fetch(true);
+});
 const { enabled, googleId, choice, choose } = provideMeasurement(
   () => site.settings.loaded && !site.error && site.settings.analyticsExcluded === false,
   () => site.settings.googleAnalyticsId,

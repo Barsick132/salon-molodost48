@@ -70,15 +70,14 @@ function serverSettings(overrides: Record<string, any> = {}): any {
     ...defaults,
     ...overrides,
     contact: { ...defaults.contact, ...(overrides.contact || {}) },
-    map:     { ...defaults.map,     ...(overrides.map     || {}) },
-    cta:     { ...defaults.cta,     ...(overrides.cta     || {}) },
-    pages:   { ...defaults.pages,   ...(overrides.pages   || {}) },
+    map: { ...defaults.map, ...(overrides.map || {}) },
+    cta: { ...defaults.cta, ...(overrides.cta || {}) },
+    pages: { ...defaults.pages, ...(overrides.pages || {}) },
   };
 }
 function emptyServerSettings(overrides: Record<string, any> = {}): any {
   return serverSettings(overrides);
 }
-
 
 describe('web/stores/site — useSiteStore', () => {
   beforeEach(() => {
@@ -116,7 +115,7 @@ describe('web/stores/site — useSiteStore', () => {
         seo: { title: 'Title', description: 'Desc' },
         logoUrl: '/media/logo.svg',
         faviconUrl: '/media/favicon.svg',
-      })
+      }),
     };
     mockedApi.mockResolvedValueOnce(serverData);
 
@@ -133,7 +132,7 @@ describe('web/stores/site — useSiteStore', () => {
 
   it('does not re-fetch when already loaded (unless force=true)', async () => {
     mockedApi.mockResolvedValueOnce({
-      ...emptyServerSettings({ accentColor: '#000000' })
+      ...emptyServerSettings({ accentColor: '#000000' }),
     });
 
     const store = useSiteStore();
@@ -163,9 +162,39 @@ describe('web/stores/site — useSiteStore', () => {
     expect(store.error).toBeNull();
   });
 
+  it.each(['success', 'failure'])(
+    'holds all callers until the newer refresh resolves after a discarded %s',
+    async (outcome) => {
+      const store = useSiteStore();
+      let finishFirst!: () => void;
+      let finishLatest!: (settings: unknown) => void;
+      mockedApi
+        .mockReturnValueOnce(
+          new Promise((resolve, reject) => {
+            finishFirst = () =>
+              outcome === 'success' ? resolve(serverSettings()) : reject(new Error('discarded'));
+          }),
+        )
+        .mockReturnValueOnce(new Promise((resolve) => (finishLatest = resolve)));
+      const read = async () => {
+        await store.fetch();
+        return store.settings.brand.name;
+      };
+      const readers = [read(), read()];
+      const refresh = store.fetch(true);
+      finishFirst();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      finishLatest(serverSettings({ brand: { name: 'Актуальный салон', tagline: '' } }));
+      await refresh;
+      expect(await Promise.all(readers)).toEqual(['Актуальный салон', 'Актуальный салон']);
+      expect(store.error).toBeNull();
+      expect(mockedApi).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it('re-fetches when force=true is passed', async () => {
     mockedApi.mockResolvedValue({
-      ...emptyServerSettings({ accentColor: '#000000' })
+      ...emptyServerSettings({ accentColor: '#000000' }),
     });
 
     const store = useSiteStore();

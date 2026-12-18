@@ -8,6 +8,7 @@ import { phoneToTel, pickBookingPhone } from '@/utils/phone';
 import BookingLink from './BookingLink.vue';
 import ThemePicker from './ThemePicker.vue';
 import { useMeasure } from '@/composables/useMeasurement';
+import { publicNavigation } from '@/utils/publicRoutes';
 import { navigationTarget } from '@/utils/measurement';
 
 const measure = useMeasure();
@@ -18,16 +19,7 @@ const burger = ref<HTMLButtonElement>();
 const phone = computed(() =>
   pickBookingPhone(site.settings.contact.servicesPhone, site.settings.contact.phones),
 );
-const links = computed(() => [
-  { to: '/', label: 'Главная' },
-  ...(site.settings.pages.servicesEnabled ? [{ to: '/services', label: 'Услуги' }] : []),
-  ...(site.settings.promotions
-    ? [{ to: '/promotions', label: site.settings.promotions.title }]
-    : []),
-  ...(site.settings.gallery?.inNav ? [{ to: '/gallery', label: site.settings.gallery.title }] : []),
-  ...(site.settings.vacancies ? [{ to: '/vacancies', label: site.settings.vacancies.title }] : []),
-  { to: '/contacts', label: 'Контакты' },
-]);
+const links = computed(() => publicNavigation(site.settings));
 watch(
   () => route.fullPath,
   () => {

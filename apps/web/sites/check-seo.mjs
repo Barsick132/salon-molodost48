@@ -5,6 +5,20 @@ import { expect } from '@playwright/test';
 export async function checkSeoStorage({ fetchSite, get, owner, env }) {
   const { origin } = owner;
   const settings = await get('/api/settings');
+  const redirect = await fetchSite('/Services?utm_source=test');
+  assert.equal(redirect.status, 301);
+  assert.equal(redirect.headers.get('location'), origin + '/services?utm_source=test');
+  const snapshot = async (headers) => {
+    const document = await fetchSite('/services', { headers });
+    const json = (await document.text()).match(/id="initial-page">([\s\S]+?)<\/script>/)[1];
+    assert.ok(!json.includes('<'));
+    assert.ok(!json.includes(owner['oai-authenticated-user-email']));
+    return JSON.parse(json);
+  };
+  assert.equal((await snapshot(owner)).settings.analyticsExcluded, true);
+  assert.equal((await snapshot({ dnt: '1' })).settings.analyticsExcluded, true);
+  assert.equal((await snapshot()).settings.analyticsExcluded, false);
+  assert.deepEqual((await snapshot()).categories, (await get('/api/services')).categories);
   const robots = await fetchSite('/robots.txt');
   assert.equal(robots.status, 200);
   assert.match(robots.headers.get('content-type'), /^text\/plain/);
@@ -95,10 +109,15 @@ export async function checkSeoStorage({ fetchSite, get, owner, env }) {
   );
 }
 
-export async function checkSeo(admin, guest) {
+export async function checkSeo(admin, guest, hold) {
   await expect(admin.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   await expect(admin.locator('link[rel="canonical"]')).toHaveCount(0);
   const requests = [];
+  const initialReads = [];
+  guest.on('request', (req) => {
+    const path = new URL(req.url()).pathname;
+    if (['/api/services', '/api/settings', '/api/blocks'].includes(path)) initialReads.push(path);
+  });
   guest.on('request', (req) => {
     const url = new URL(req.url());
     if (url.pathname === '/api/seo') requests.push(url.searchParams.get('path'));
@@ -112,6 +131,25 @@ export async function checkSeo(admin, guest) {
   await expect(guest).toHaveTitle(/Услуги и цены/);
   await expect(canonical).toHaveAttribute('href', origin + '/services');
   expect(requests).toEqual([]);
+  expect(initialReads).toEqual([]);
+  // The active section follows a rotated viewport before any search or rerender.
+  const scrollTo = async (i) => {
+    const section = guest.locator('section.category').nth(i);
+    const slug = (await section.getAttribute('id')).slice(4);
+    await section.evaluate((el) =>
+      window.scrollTo({
+        top: el.getBoundingClientRect().top + window.scrollY - 155,
+        behavior: 'instant',
+      }),
+    );
+    await expect(guest.locator('.picker select')).toHaveValue(slug);
+  };
+  await guest.setViewportSize({ width: 430, height: 920 });
+  await scrollTo(1);
+  await guest.setViewportSize({ width: 920, height: 430 });
+  await scrollTo(2);
+  await scrollTo(0);
+  await guest.setViewportSize({ width: 1366, height: 860 });
   const desktop = guest.locator('header nav.nav-desktop');
   await desktop.locator('a[href="/contacts"]').click();
   await expect(canonical).toHaveAttribute('href', origin + '/contacts');
@@ -136,6 +174,21 @@ export async function checkSeo(admin, guest) {
   await guest.getByRole('button', { name: 'На главную' }).click();
   await expect(canonical).toHaveAttribute('href', origin + '/');
   await expect(guest.locator('meta[name="robots"]')).toHaveAttribute('content', /^index/);
+  const release = hold('/api/gallery');
+  const pending = guest.waitForRequest('**/api/gallery');
+  await guest.goto('/gallery', { waitUntil: 'domcontentloaded' });
+  await pending;
+  await desktop.locator('a[href="/contacts"]').click();
+  await expect(guest).toHaveURL(origin + '/contacts');
+  release();
+  await expect(guest.locator('.contact-card .address')).toBeVisible();
+  await expect(guest).toHaveURL(origin + '/contacts');
+  await guest.goto('/admin/analytics');
+  const signIn = guest.locator('a[href*="signin-with-chatgpt"]');
+  await expect(signIn).toHaveAttribute(
+    'href',
+    '/signin-with-chatgpt?return_to=%2Fadmin%2Fanalytics',
+  );
   console.log(
     'SEO metadata passed for initial page, SPA navigation, disabled sections and return home.',
   );

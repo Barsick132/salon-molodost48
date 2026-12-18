@@ -161,6 +161,16 @@ export async function checkCatalog(page) {
   await expect(category).not.toContainText('скрыта');
   await expect(categorySwitch).toBeChecked();
 
+  // Leave a confirmation for an empty category open while another tab adds services.
+  const other = await page.context().newPage();
+  await other.goto('/admin/services');
+  await other.getByRole('button', { name: 'Категории', exact: true }).click();
+  const otherCategory = other.locator('.cat-card').filter({ hasText: 'Тестовый раздел' });
+  await expect(otherCategory).toContainText('0 услуг');
+  await otherCategory.getByTitle('Удалить').click();
+  const otherDialog = other.getByRole('dialog');
+  await expect(otherDialog).toContainText('Удалить категорию');
+
   await button('Услуги').click();
   await page.locator('.filter select').selectOption({ label: 'Тестовый раздел' });
   for (const name of ['Первая', 'Тестовая услуга']) {
@@ -170,6 +180,17 @@ export async function checkCatalog(page) {
     await save();
   }
   await expect(service).toContainText('0 ₽');
+  const deletion = other.waitForResponse((r) => r.request().method() === 'DELETE');
+  await otherDialog.getByRole('button', { name: 'Удалить' }).click();
+  expect((await deletion).status()).toBe(409);
+  await expect(otherDialog).toContainText('Каталог изменился');
+  await otherDialog.getByRole('button', { name: 'OK' }).click();
+  await expect(otherCategory).toContainText('2 услуги');
+  await other.getByRole('button', { name: 'Услуги', exact: true }).click();
+  const otherService = other.locator('.data-row').filter({ hasText: 'Тестовая услуга' });
+  await otherService.getByTitle('Редактировать').click();
+  await otherDialog.getByLabel('Название').fill('Новый заголовок');
+
   await service.locator('.grip').dragTo(rows.first());
   await expect(rows.first()).toContainText('Тестовая услуга');
   await undo.click();
@@ -186,6 +207,21 @@ export async function checkCatalog(page) {
   await form.getByLabel('Длительность').fill('45');
   await form.getByLabel('Отметить как популярную').check();
   await save();
+  const edit = other.waitForResponse((r) => r.request().method() === 'PATCH');
+  await otherDialog.getByRole('button', { name: 'Сохранить' }).click();
+  const conflict = await edit;
+  expect(conflict.status()).toBe(409);
+  expect(conflict.request().postDataJSON()).toEqual({ name: 'Новый заголовок' });
+  await expect(otherDialog.getByRole('alert')).toContainText('Каталог изменился');
+  await expect(otherDialog.getByLabel('Название')).toHaveValue('Новый заголовок');
+  await expect(otherDialog.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
+  await otherDialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(otherService).toContainText('700–950 ₽');
+  await otherService.getByTitle('Редактировать').click();
+  await expect(otherDialog.getByLabel('Цена от')).toHaveValue('700');
+  await expect(otherDialog.getByRole('button', { name: 'Сохранить' })).toBeEnabled();
+  await otherDialog.getByRole('button', { name: 'Отмена' }).click();
+  await other.close();
   const serviceSwitch = service.getByRole('switch', {
     name: 'Активность услуги «Тестовая услуга»',
   });

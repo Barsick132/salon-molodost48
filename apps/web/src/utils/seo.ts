@@ -1,5 +1,6 @@
 import { watchEffect } from 'vue';
 import { START_LOCATION, type Router } from 'vue-router';
+import { canonicalPath, availableLink } from './publicRoutes';
 import { api } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
 import type { SeoMetadata } from '@/types/seo';
@@ -54,6 +55,7 @@ export function installSeo(router: Router) {
   const serverRendered = !!document.head.querySelector('meta[name="robots"]');
   const initialPath = window.location.pathname;
   let pending: AbortController | undefined;
+  let retry: number | undefined;
 
   // The owner sees brand edits immediately. Standalone Vite also has a
   // useful tab title when running without the Sites document renderer.
@@ -71,16 +73,34 @@ export function installSeo(router: Router) {
     if (from === START_LOCATION && to.path === initialPath) return;
     if (to.path === from.path && to.name === from.name) return;
     pending?.abort();
+    window.clearTimeout(retry);
 
     // Drop the previous URL and schema immediately, even if a request fails.
     const { brand, seo } = site.settings;
     const missing = to.name === 'not-found';
+    const path = canonicalPath(to.path);
+    // A slug/ID alone cannot prove that a detail page exists.
+    const fallbackTitle =
+      path === '/'
+        ? seo.title || brand.name
+        : path === '/contacts'
+          ? 'Контакты — ' + brand.name
+          : path === '/services'
+            ? (site.settings.servicesSection.title || 'Услуги и цены') + ' — ' + brand.name
+            : null;
+    const known =
+      !missing &&
+      !to.meta.requiresAuth &&
+      !!fallbackTitle &&
+      availableLink(path, site.settings, window.location.origin);
     applyHead({
-      title: missing ? 'Страница не найдена — ' + brand.name : seo.title || brand.name,
+      title: missing
+        ? 'Страница не найдена — ' + brand.name
+        : (known && fallbackTitle) || seo.title || brand.name,
       description: missing ? '' : seo.description || brand.tagline,
       siteName: brand.name,
-      robots: 'noindex, nofollow',
-      canonical: null,
+      robots: known ? 'index, follow' : 'noindex, nofollow',
+      canonical: known ? window.location.origin + path : null,
       image: null,
       siteVerification: null,
       structuredData: null,
@@ -89,20 +109,25 @@ export function installSeo(router: Router) {
 
     const controller = new AbortController();
     pending = controller;
-    try {
-      const head = await api<SeoMetadata>('/seo', {
-        query: { path: to.path },
-        signal: controller.signal,
-      });
-      if (!controller.signal.aborted) applyHead(head);
-    } catch {
-      // Metadata must never interrupt navigation or booking.
+    async function update(allowRetry: boolean) {
+      try {
+        const head = await api<SeoMetadata>('/seo', {
+          query: { path: to.path },
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) applyHead(head);
+      } catch {
+        if (allowRetry && !controller.signal.aborted)
+          retry = window.setTimeout(() => void update(false), 1000);
+      }
     }
+    await update(true);
   });
 
   return () => {
     stop();
     remove();
+    window.clearTimeout(retry);
     pending?.abort();
   };
 }

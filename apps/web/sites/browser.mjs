@@ -18,10 +18,23 @@ export async function checkBrowser(fetchSite, owner, env) {
   try {
     const baseURL = owner.origin;
     const errors = [];
+    // Delay a single matching request in the existing in-process transport.
+    // This keeps every test request inside the isolated Worker.
+    const gates = new Map();
+    function hold(path) {
+      const { promise, resolve } = Promise.withResolvers();
+      gates.set(path, promise);
+      return resolve;
+    }
     const serve = async (route, email) => {
       const req = route.request();
       const url = new URL(req.url());
       if (url.origin !== baseURL) return route.abort();
+      const gate = gates.get(url.pathname);
+      if (gate) {
+        gates.delete(url.pathname);
+        await gate;
+      }
       const headers = new Headers(await req.allHeaders());
       if (email) {
         for (const [name, value] of Object.entries(owner)) {
@@ -106,7 +119,7 @@ export async function checkBrowser(fetchSite, owner, env) {
     await checkGoogle(await googleGuest.newPage(), env);
     await googleGuest.close();
     const seoGuest = await createContext();
-    await checkSeo(page, await seoGuest.newPage());
+    await checkSeo(page, await seoGuest.newPage(), hold);
     await seoGuest.close();
     await page.goto('/admin/settings');
     const brand = page.getByLabel('Название', { exact: true });
@@ -139,7 +152,7 @@ export async function checkBrowser(fetchSite, owner, env) {
     await page.getByRole('button', { name: 'Открыть меню' }).click();
     await page.getByRole('link', { name: 'Главная страница' }).click();
     await expect(page.locator('.block-row')).toHaveCount(6);
-    await checkBlocks(page);
+    await checkBlocks(page, hold);
     await page.setViewportSize({ width: 1280, height: 900 });
     await checkGallery(page);
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -148,7 +161,7 @@ export async function checkBrowser(fetchSite, owner, env) {
     await checkVacancies(page, await applicant.newPage());
     await checkPromotions(page, await applicant.newPage());
     await applicant.close();
-    await checkSettings(page);
+    await checkSettings(page, hold);
     expect(errors).toEqual([]);
     console.log('Sites browser check passed for public routes, owner access and persistent edits.');
   } finally {

@@ -1,6 +1,6 @@
 import type { Env } from './app';
 import { HttpError, json, readJson } from './http';
-import { serveMedia, upload } from './media';
+import { imageForm, serveMedia, storeImage, upload } from './media';
 import { type Database, readSection, withSection } from './storage';
 
 interface Schema<T> {
@@ -27,6 +27,18 @@ function reorder<T extends { id: string }>(data: T[], ids: string[]) {
   )
     throw new HttpError(400, 'invalid_order', 'Укажите каждую запись ровно один раз');
   return ids.map((id) => items.get(id)!);
+}
+
+function formDetails(form: FormData): unknown {
+  const text = form.get('details');
+  if (typeof text === 'string' && text.length <= 128 * 1024) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      // Same error as the JSON-only endpoint.
+    }
+  }
+  throw new HttpError(400, 'invalid_json', 'Некорректный JSON');
 }
 
 // Both modules use one ordered list with its own revision and protected image namespace.
@@ -79,10 +91,18 @@ export function listingRoutes<T extends { imageUrl: string }>(config: ListingCon
     const configure = method === 'PUT' && path === '/options';
     const order = method === 'PUT' && path === '/order';
     if (!create && !id && !configure && !order) throw missing();
-    const body = await readJson(request);
+    // A new photo travels with the final save. Keep JSON requests and existing
+    // image URLs working for older clients and updates without a replacement.
+    const form =
+      (create || id) && /^multipart\/form-data\b/i.test(request.headers.get('content-type') ?? '')
+        ? await imageForm(request)
+        : null;
+    const body = form ? formDetails(form) : await readJson(request);
     const details = create || id ? config.details.parse(body) : null;
+    const image = form && details ? await storeImage(form, env.BUCKET, section) : null;
     // A valid UUID alone must not be enough to save a broken image link.
-    if (details?.imageUrl) {
+    if (image && details) details.imageUrl = image.url;
+    else if (details?.imageUrl) {
       const file = await env.BUCKET.get(section + '/' + imageName(details.imageUrl), {
         range: { offset: 0, length: 1 },
       });
@@ -90,34 +110,48 @@ export function listingRoutes<T extends { imageUrl: string }>(config: ListingCon
       await file.body.cancel();
     }
 
-    const result = await withSection(env.DB, section, empty, true, (data, revision) => {
-      if (request.headers.get('if-match') !== String(revision))
-        throw new HttpError(
-          409,
-          'conflict',
-          'Раздел изменился в другой вкладке. Обновите страницу.',
-        );
-      if (configure) data.options = config.options.parse(body);
-      else if (order) data.items = reorder(data.items, config.order.parse(body).ids);
-      else if (details && id) {
-        const item = data.items.find((item) => item.id === id);
-        if (!item) throw missing();
-        Object.assign(item, details);
-      } else if (details && create) {
-        if (data.items.length >= config.limit)
+    const save = () =>
+      withSection(env.DB, section, empty, true, (data, revision) => {
+        if (request.headers.get('if-match') !== String(revision))
           throw new HttpError(
-            400,
-            'full',
-            `В разделе уже ${config.limit} записей вместе с архивом. Измените одну из существующих.`,
+            409,
+            'conflict',
+            'Раздел изменился в другой вкладке. Обновите страницу.',
           );
-        data.items.unshift({ ...details, id: crypto.randomUUID() });
+        if (configure) data.options = config.options.parse(body);
+        else if (order) data.items = reorder(data.items, config.order.parse(body).ids);
+        else if (details && id) {
+          const item = data.items.find((item) => item.id === id);
+          if (!item) throw missing();
+          Object.assign(item, details);
+        } else if (details && create) {
+          if (data.items.length >= config.limit)
+            throw new HttpError(
+              400,
+              'full',
+              `В разделе уже ${config.limit} записей вместе с архивом. Измените одну из существующих.`,
+            );
+          data.items.unshift({ ...details, id: crypto.randomUUID() });
+        }
+        // Leave headroom for row metadata even with multi-byte characters and JSON escaping.
+        if (new TextEncoder().encode(JSON.stringify(data)).length > 1_800_000)
+          throw new HttpError(413, 'too_large', 'Сократите текст, чтобы сохранить изменения.');
+        return { ...data, revision: revision + 1 };
+      });
+    try {
+      return json(await save());
+    } catch (error) {
+      // Only our fresh, unpublished key is eligible for rollback. A transport
+      // error can mask a committed write, so check references before deleting.
+      if (image) {
+        if (!(error instanceof HttpError)) {
+          const { data } = await readSection(env.DB, section, empty);
+          if (data.items.some((item) => item.imageUrl === image.url)) throw error;
+        }
+        await env.BUCKET.delete(image.key);
       }
-      // Leave headroom for row metadata even with multi-byte characters and JSON escaping.
-      if (new TextEncoder().encode(JSON.stringify(data)).length > 1_800_000)
-        throw new HttpError(413, 'too_large', 'Сократите текст, чтобы сохранить изменения.');
-      return { ...data, revision: revision + 1 };
-    });
-    return json(result);
+      throw error;
+    }
   }
 
   return { route, publicList };

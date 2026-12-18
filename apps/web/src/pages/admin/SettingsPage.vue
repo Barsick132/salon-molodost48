@@ -45,8 +45,9 @@ const messages = {
   cta: 'Кнопка «Записаться онлайн» обновлена',
 };
 type Section = keyof typeof messages;
+let draftRevisions: NonNullable<SiteSettings['sectionRevisions']> = {};
 const saving = ref<Section | null>(null);
-const message = ref<Partial<Record<Section, { type: 'ok' | 'error'; text: string }>>>({});
+const message = ref<Partial<Record<Section, { type: 'ok' | 'error' | 'info'; text: string }>>>({});
 const uploadError = ref<string | null>(null);
 const palettes = ref<ThemePalettes>(structuredClone(DEFAULT_PALETTES));
 // Follow saves in another tab without replacing an in-progress local draft.
@@ -55,7 +56,9 @@ watch(
   (next, previous) => {
     if (loading.value || saving.value === 'palettes') return;
     const saved = JSON.stringify(previous);
-    if (JSON.stringify(palettes.value) === saved && JSON.stringify(next) !== saved) {
+    if (JSON.stringify(palettes.value) === saved) {
+      draftRevisions.palettes = site.settings.sectionRevisions?.palettes;
+      if (JSON.stringify(next) === saved) return;
       palettes.value = structuredClone(toRaw(next));
     }
   },
@@ -153,13 +156,8 @@ const cta = ref({
 });
 
 // A success indicator only applies to the values that were submitted.
-for (const [section, form] of Object.entries({
-  palettes,
-  brand,
-  contact,
-  map: map_,
-  cta,
-})) {
+const drafts = { palettes, brand, contact, map: map_, cta };
+for (const [section, form] of Object.entries(drafts)) {
   watch(
     form,
     () => {
@@ -174,12 +172,13 @@ async function loadAll() {
   loadError.value = false;
   try {
     await site.fetch(true);
-    if (site.error) {
+    if (site.error || !site.settings.loaded) {
       loadError.value = true;
       return;
     }
     // A draft must not mutate public data before the owner clicks Save.
     const pub: SiteSettings = JSON.parse(JSON.stringify(site.settings));
+    draftRevisions = { ...pub.sectionRevisions };
     brand.value = {
       brandName: pub.brand.name,
       brandTagline: pub.brand.tagline,
@@ -225,12 +224,28 @@ function showError(section: Section, text: string) {
 
 async function save(section: Section, body: object) {
   if (saving.value) return;
+  const submitted = JSON.stringify(drafts[section].value);
   saving.value = section;
   delete message.value[section];
   try {
-    await api('/admin/site/' + section, { method: 'PUT', body });
+    const saved = await api<{ sectionRevision?: number }>('/admin/site/' + section, {
+      method: 'PUT',
+      body,
+      headers:
+        import.meta.env.MODE === 'sites'
+          ? { 'If-Match': String(draftRevisions[section] ?? 0) }
+          : undefined,
+    });
+    if (saved?.sectionRevision != null) draftRevisions[section] = saved.sectionRevision;
     if (section === 'palettes') notifyPalettesSaved();
     await site.fetch(true);
+    if (JSON.stringify(drafts[section].value) !== submitted) {
+      message.value[section] = {
+        type: 'info',
+        text: 'Предыдущая версия сохранена. Чтобы сохранить новые изменения, нажмите «Сохранить» ещё раз.',
+      };
+      return;
+    }
     if (site.error)
       return showError(section, 'Сохранено. Обновите страницу, чтобы загрузить изменения.');
     message.value[section] = { type: 'ok', text: messages[section] };
