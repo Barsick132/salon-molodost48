@@ -15,9 +15,7 @@ const site = useSiteStore();
 const contact = computed(() => site.settings.contact);
 const phones = computed(() => contact.value.phones.filter(phoneToTel));
 const networks = computed(() => publicProfiles(contact.value.socials));
-const mapIframeSrc = computed(() =>
-  mapEmbedUrl(site.settings.map, site.settings.brand.name, contact.value.address),
-);
+const mapIframeSrc = computed(() => mapEmbedUrl(site.settings.map, contact.value.address));
 const district = computed(() => location(site.settings.map, contact.value.address));
 const routeDialog = ref<InstanceType<typeof RouteDialog>>();
 function showRoute() {

@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { ImagePlus, MapPin, MapPinPlus, RotateCcw, Scissors, Store } from '@lucide/vue';
-import { type DistrictMap, DistrictPin } from '@molodost/shared';
+import { type DistrictMap, DistrictPin, type MapOrigin } from '@molodost/shared';
 import { ImageUploader } from '@/components/ui';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
 import SalonMap from '@/components/map/SalonMap.vue';
 import { type Point, destination } from '@/components/map/geometry';
+import MapAddress from './MapAddress.vue';
+import { matchesAddress } from '@/components/map/location';
 
+defineProps<{ saving: boolean }>();
+const pending = defineModel<boolean>('pending', { required: true });
 const config = defineModel<DistrictMap>({ required: true });
 const uploading = defineModel<boolean>('uploading', { required: true });
 const site = useSiteStore();
@@ -21,9 +25,15 @@ const markers = [
   { id: 'image', name: 'Своя иконка', icon: ImagePlus },
 ] as const;
 const outside = () => {
-  error.value =
-    'Выберите точку ближе к центру схемы. Для другого района можно включить Яндекс Карты по адресу.';
+  error.value = 'Выберите точку ближе к дому или укажите новые координаты.';
 };
+const located = computed(() => matchesAddress(config.value, site.settings.contact.address));
+function locate(origin?: MapOrigin) {
+  config.value = { ...config.value, origin, x: 0, y: 0 };
+  picking.value = false;
+  error.value = '';
+  previewMap.value?.reset();
+}
 const coords = computed(() => destination(config.value).replace(',', ', '));
 function place(pin: Point) {
   config.value = { ...config.value, ...pin };
@@ -73,6 +83,13 @@ async function upload(file: File) {
 </script>
 <template>
   <div class="district-editor">
+    <MapAddress
+      :address="site.settings.contact.address"
+      :located="located"
+      :saving="saving"
+      v-model:pending="pending"
+      @locate="locate"
+    />
     <div role="group" aria-label="Иконка салона" class="markers">
       <button
         v-for="item in markers"
@@ -106,7 +123,7 @@ async function upload(file: File) {
     <p v-else-if="config.marker === 'logo' && !site.settings.logoUrl" class="field__hint">
       Загрузите логотип в разделе «Бренд». До этого гости увидят стандартную метку.
     </p>
-    <div class="tools">
+    <div v-if="located" class="tools">
       <button
         type="button"
         :aria-pressed="picking"
@@ -128,7 +145,7 @@ async function upload(file: File) {
           previewMap?.reset();
         "
       >
-        <RotateCcw :size="17" aria-hidden="true" />К дому № 4
+        <RotateCcw :size="17" aria-hidden="true" />К исходной точке
       </button>
     </div>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
@@ -136,31 +153,34 @@ async function upload(file: File) {
       Нажмите на нужное место. Стрелки на кнопке переноса сдвигают метку на метр, с Shift — на
       десять.
     </p>
-    <div class="preview">
-      <SalonMap
-        ref="previewMap"
-        :config="config"
-        :brand="site.settings.brand.name"
-        :logo="site.settings.logoUrl"
-        preview
-        :picking="picking"
-        @place="place"
-        @outside="outside"
-        @zoom="config.level = $event"
-      />
-    </div>
-    <div class="address">
-      <span>{{ site.settings.contact.address }}</span>
-      <span>{{ coords }}</span>
-    </div>
-    <p class="field__hint">
-      Масштаб меняется кнопками на схеме. Сохраните карту, чтобы гости увидели изменения.
-    </p>
+    <template v-if="located">
+      <div class="preview">
+        <SalonMap
+          ref="previewMap"
+          :config="config"
+          :brand="site.settings.brand.name"
+          :logo="site.settings.logoUrl"
+          preview
+          :picking="picking"
+          @place="place"
+          @outside="outside"
+          @zoom="config.level = $event"
+        />
+      </div>
+      <div class="address">
+        <span>{{ site.settings.contact.address }}</span>
+        <span>{{ coords }}</span>
+      </div>
+      <p class="field__hint">
+        Масштаб меняется кнопками на схеме. Сохраните карту, чтобы гости увидели изменения.
+      </p>
+    </template>
   </div>
 </template>
 
 <style scoped>
 .district-editor {
+  container-type: inline-size;
   display: grid;
   gap: 0.85rem;
   grid-template-columns: minmax(0, 1fr);

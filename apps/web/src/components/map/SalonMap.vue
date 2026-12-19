@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { useElementSize } from '@vueuse/core';
+import { computed, reactive, ref, watch } from 'vue';
+import { useElementSize, useElementVisibility } from '@vueuse/core';
 import { BusFront, LocateFixed, Minus, Plus, Scissors, MapPin, Navigation } from '@lucide/vue';
 import { DistrictPin, type DistrictMap } from '@molodost/shared';
 import { type Point, viewport, scales, streets } from './geometry';
@@ -20,11 +20,48 @@ const emit = defineEmits<{
   outside: [];
 }>();
 const frame = ref<HTMLElement>();
-const { width, height } = useElementSize(frame, { width: 560, height: 460 });
+const { width, height } = useElementSize(frame);
 const level = ref(props.config.level);
 const center = ref<Point>({ x: props.config.x, y: props.config.y });
-const canvas = computed(() => viewport(width.value, height.value, level.value, center.value));
+const canvas = computed(() =>
+  viewport(width.value, height.value, level.value, center.value, props.config.origin),
+);
 const pin = computed(() => canvas.value.screen(props.config));
+const failed = ref(false);
+const ready = reactive(new Set<string>());
+const tiles = computed(() => (failed.value ? [] : canvas.value.tiles));
+watch(tiles, (current) => {
+  // Discard tiles outside this viewport, even if a previous request finishes late.
+  const visible = new Set(current.map((tile) => tile.url));
+  for (const key of ready) if (!visible.has(key)) ready.delete(key);
+});
+function tileResult(event: Event, url: string) {
+  if (!frame.value?.contains(event.target as Node)) return;
+  if (event.type === 'error') failed.value = true;
+  else ready.add(url);
+}
+const pendingTiles = computed(() =>
+  tiles.value
+    .filter((tile) => !ready.has(tile.url))
+    .map((tile) => tile.url)
+    .join(' '),
+);
+watch([useElementVisibility(frame), pendingTiles], ([visible, loading], _, cleanup) => {
+  if (!visible || !loading) return;
+  const timeout = setTimeout(() => {
+    failed.value = true;
+  }, 15000);
+  cleanup(() => clearTimeout(timeout));
+});
+function loadedAt(x: number, y: number) {
+  return (
+    !props.config.origin ||
+    tiles.value.some(
+      (tile) =>
+        x >= tile.x && y >= tile.y && x < tile.x + 256 && y < tile.y + 256 && ready.has(tile.url),
+    )
+  );
+}
 const image = computed(() =>
   props.config.marker === 'image'
     ? props.config.imageUrl
@@ -40,6 +77,10 @@ function reset() {
   center.value = { x: props.config.x, y: props.config.y };
   level.value = props.config.level;
 }
+watch([() => props.config.origin?.lat, () => props.config.origin?.lon], () => {
+  failed.value = false;
+  reset();
+});
 watch([() => props.config.x, () => props.config.y], reset);
 watch(
   () => props.config.level,
@@ -103,7 +144,10 @@ function release(event: PointerEvent) {
   drag = undefined;
   if (!pick) return;
   const rect = frame.value!.getBoundingClientRect();
-  const next = canvas.value.point(event.clientX - rect.left, event.clientY - rect.top);
+  const x = event.clientX - rect.left,
+    y = event.clientY - rect.top;
+  if (!loadedAt(x, y)) return;
+  const next = canvas.value.point(x, y);
   if (DistrictPin.safeParse(next).success) emit('place', next);
   else emit('outside');
 }
@@ -148,15 +192,21 @@ const stops = computed(() =>
     return [{ ...pos, id }];
   }),
 );
-const measure = computed(() =>
-  canvas.value.ratio > 1.65 ? 25 : canvas.value.ratio > 0.8 ? 50 : 100,
+const measure = computed(
+  () => [200, 100, 50, 25].find((metres) => metres * canvas.value.ratio <= 80) ?? 10,
 );
 const pointStyle = (point: Point) => ({ left: point.x + 'px', top: point.y + 'px' });
 </script>
 
 <template>
   <section class="salon-map" ref="frame" :aria-label="'Схема проезда. ' + config.address">
+    <div v-if="failed" class="map-error" role="status">
+      <strong>Не удалось загрузить карту</strong>
+      <span>{{ config.address }}</span>
+      <button type="button" @click="failed = false">Повторить</button>
+    </div>
     <div
+      v-else
       class="paper"
       :class="{ picking }"
       tabindex="0"
@@ -169,40 +219,60 @@ const pointStyle = (point: Point) => ({ left: point.x + 'px', top: point.y + 'px
       @pointercancel="drag = undefined"
       @lostpointercapture="drag = undefined"
     >
-      <svg v-if="width && height" :viewBox="canvas.box" aria-hidden="true">
-        <path class="parks" :d="district.parks" />
-        <path class="water" :d="district.water" />
-        <g fill="none" stroke-linejoin="round" stroke-linecap="round">
-          <path :d="district.paths" class="paths" stroke-width="1.8" />
-          <path :d="district.lanes" class="lanes" stroke-width="3.7" />
-          <path :d="district.streets" class="edge" stroke-width="13" />
-          <path :d="district.arteries" class="edge" stroke-width="21" />
-          <path :d="district.streets" class="road" stroke-width="11" />
-          <path :d="district.arteries" class="road" stroke-width="19" />
-        </g>
-        <path class="buildings" :d="district.buildings" />
-      </svg>
-      <svg aria-hidden="true">
-        <text
-          v-for="label of labels"
-          :key="label.index"
-          :transform="label.transform"
-          text-anchor="middle"
-          dominant-baseline="central"
-        >
-          {{ label.name }}
-        </text>
-      </svg>
-      <span
-        v-for="stop in stops"
-        :key="stop.id"
-        class="stop"
-        :style="pointStyle(stop)"
-        aria-hidden="true"
-        ><BusFront :size="13"
-      /></span>
+      <div v-if="config.origin" class="tile-layer" aria-hidden="true">
+        <img
+          v-for="tile in tiles"
+          :key="tile.url"
+          class="tile"
+          :style="pointStyle(tile)"
+          referrerpolicy="origin"
+          loading="lazy"
+          :src="tile.url"
+          alt=""
+          draggable="false"
+          @load="tileResult($event, tile.url)"
+          @error="tileResult($event, tile.url)"
+        />
+      </div>
+      <template v-else>
+        <svg v-if="width && height" :viewBox="canvas.box" aria-hidden="true">
+          <path class="parks" :d="district.parks" />
+          <path class="water" :d="district.water" />
+          <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+            <path :d="district.paths" class="paths" stroke-width="1.8" />
+            <path :d="district.lanes" class="lanes" stroke-width="3.7" />
+            <path :d="district.streets" class="edge" stroke-width="13" />
+            <path :d="district.arteries" class="edge" stroke-width="21" />
+            <path :d="district.streets" class="road" stroke-width="11" />
+            <path :d="district.arteries" class="road" stroke-width="19" />
+          </g>
+          <path class="buildings" :d="district.buildings" />
+        </svg>
+        <svg aria-hidden="true">
+          <text
+            v-for="label of labels"
+            :key="label.index"
+            :transform="label.transform"
+            text-anchor="middle"
+            dominant-baseline="central"
+          >
+            {{ label.name }}
+          </text>
+        </svg>
+        <span
+          v-for="stop in stops"
+          :key="stop.id"
+          class="stop"
+          :style="pointStyle(stop)"
+          aria-hidden="true"
+          ><BusFront :size="13"
+        /></span>
+      </template>
     </div>
-    <div class="controls">
+    <div v-if="config.origin && !failed && !ready.size" class="map-loading" role="status">
+      Загружаем карту…
+    </div>
+    <div v-if="!failed" class="controls">
       <button
         type="button"
         aria-label="Приблизить"
@@ -219,6 +289,7 @@ const pointStyle = (point: Point) => ({ left: point.x + 'px', top: point.y + 'px
       </button>
     </div>
     <component
+      v-if="loadedAt(pin.x, pin.y)"
       :is="preview ? 'div' : 'button'"
       class="marker"
       :style="pointStyle(pin)"
@@ -244,7 +315,7 @@ const pointStyle = (point: Point) => ({ left: point.x + 'px', top: point.y + 'px
       >
       <Navigation v-if="!preview" :size="19" aria-hidden="true" />
     </component>
-    <span class="scale" :style="{ width: Math.round(canvas.ratio * measure) + 'px' }"
+    <span v-if="!failed" class="scale" :style="{ width: Math.round(canvas.ratio * measure) + 'px' }"
       >{{ measure }} м</span
     >
     <a
@@ -300,6 +371,54 @@ const pointStyle = (point: Point) => ({ left: point.x + 'px', top: point.y + 'px
 }
 .paper > svg {
   pointer-events: none;
+}
+.tile-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  filter: saturate(0.38);
+  opacity: 0.9;
+}
+:root[data-theme='dark'] .tile-layer {
+  filter: invert(0.94) hue-rotate(180deg) saturate(0.5) brightness(1.24);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] .tile-layer {
+    filter: invert(0.94) hue-rotate(180deg) saturate(0.5) brightness(1.24);
+  }
+}
+.tile {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+  max-width: none;
+}
+.map-error,
+.map-loading {
+  position: absolute;
+  inset: 0 0 3rem;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.map-loading {
+  pointer-events: none;
+}
+.map-error span {
+  max-height: 4.5rem;
+  overflow: auto;
+  color: var(--color-text-secondary);
+}
+.map-error button {
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--on-accent);
 }
 .buildings {
   fill: var(--house);

@@ -80,7 +80,7 @@ const DEFAULTS: SiteSettings = {
 
 // Keep the admin preview and the public map identical. Never load an
 // unvalidated draft URL into an iframe in an authenticated admin page.
-export function mapEmbedUrl(map: SiteMap, name: string, address: string): string {
+export function mapEmbedUrl(map: SiteMap, address: string): string {
   if (map.provider === 'hidden' || map.provider === 'salon' || map.hidden) return '';
   if (map.provider === 'custom') {
     try {
@@ -92,7 +92,7 @@ export function mapEmbedUrl(map: SiteMap, name: string, address: string): string
   }
   if (!address.trim()) return '';
   const url = new URL('https://yandex.ru/map-widget/v1/');
-  url.searchParams.set('text', [name.trim(), address.trim()].filter(Boolean).join(', '));
+  url.searchParams.set('text', address.trim());
   url.searchParams.set('z', String(map.zoom));
   return url.href;
 }

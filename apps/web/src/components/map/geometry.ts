@@ -1,16 +1,16 @@
-import type { DistrictMap, SiteMap } from '@molodost/shared';
+import type { DistrictMap, MapOrigin } from '@molodost/shared';
+import { coordinates, tileGrid } from './tiles';
 
-// Local plane in metres. Origin is OSM building 90488160, north up.
+// Metres east and south of the saved address.
 export type Point = Pick<DistrictMap, 'x' | 'y'>;
-export function defaultDistrict(address: string): DistrictMap {
-  return { address, x: 0, y: 0, level: 2, marker: 'logo', imageUrl: '', note: '' };
-}
-export function location(map: SiteMap, address: string) {
-  if (!map.hidden && map.provider === 'salon' && map.district?.address === address)
-    return map.district;
-}
+export { defaultDistrict, location } from './location';
 
-export function destination(pin: Point) {
+export function destination(pin: Point & Pick<DistrictMap, 'origin'>) {
+  if (pin.origin) {
+    const { lat, lon } = coordinates(pin.origin, pin);
+    return [lat.toFixed(7), lon.toFixed(7)].join(',');
+  }
+  // Existing local maps use the original extract's metre grid at OSM building 90488160.
   return [(52.6019331 - pin.y / 111280).toFixed(7), (39.5806405 + pin.x / 67750).toFixed(7)].join(
     ',',
   );
@@ -18,20 +18,30 @@ export function destination(pin: Point) {
 
 export const scales = [0.54, 0.74, 1, 1.5, 2.35];
 const clamp = (value: number, limit: number) => Math.min(limit, Math.max(-limit, value));
-export function viewport(width: number, height: number, level: number, center: Point) {
-  const ratio = Math.max(
-    width / 1720,
-    height / 1460,
-    Math.max(0.84, Math.min(1.42, width / 580)) * scales[level]!,
-  );
+export function viewport(
+  width: number,
+  height: number,
+  level: number,
+  center: Point,
+  origin?: MapOrigin,
+) {
+  const grid = origin && tileGrid(origin, level);
+  const ratio =
+    grid?.ratio ??
+    Math.max(
+      width / 1720,
+      height / 1460,
+      Math.max(0.84, Math.min(1.42, width / 580)) * scales[level]!,
+    );
   const w = width / ratio,
     h = height / ratio;
-  const left = clamp(center.x, Math.max(0, 875 - w / 2)) - w / 2;
-  const top = clamp(center.y, Math.max(0, 745 - h / 2)) - h / 2;
+  const left = clamp(center.x, grid ? 1500 : Math.max(0, 875 - w / 2)) - w / 2;
+  const top = clamp(center.y, grid ? 1500 : Math.max(0, 745 - h / 2)) - h / 2;
   return {
     left,
     top,
     ratio,
+    tiles: grid?.visible(left, top, width, height) ?? [],
     box: [left, top, w, h].join(' '),
     screen: (point: Point) => ({ x: (point.x - left) * ratio, y: (point.y - top) * ratio }),
     point: (x: number, y: number) => ({

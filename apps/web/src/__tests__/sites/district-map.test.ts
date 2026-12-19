@@ -19,18 +19,20 @@ describe('карта салона', () => {
     expect(() => save({ provider: 'salon' })).toThrow();
     save({ provider: 'salon', district });
     expect(location(settings.map, district.address)).toEqual(district);
-    expect(mapEmbedUrl(settings.map, 'Салон', district.address)).toBe('');
+    expect(mapEmbedUrl(settings.map, district.address)).toBe('');
     save({ provider: 'hidden' });
     expect(location(settings.map, district.address)).toBeUndefined();
     save({ provider: 'yandex' });
-    expect(mapEmbedUrl(settings.map, 'Салон', district.address)).toContain('yandex.ru');
+    expect(mapEmbedUrl(settings.map, district.address)).toContain('yandex.ru');
     save({ provider: 'salon' });
     expect(location(settings.map, district.address)).toEqual(district);
     const address = 'Липецк, другой адрес';
     settingsRoute(settings, new URL('/api/admin/site/contact', mapUrl), 'PUT', { address });
     expect(location(settings.map, address)).toBeUndefined();
     expect(() => save({ provider: 'salon', district })).toThrow();
-    save({ provider: 'salon', district: { ...district, address } });
+    // A legacy client cannot just put a new address on an unchanged local point.
+    expect(() => save({ provider: 'salon', district: { ...district, address } })).toThrow();
+    save({ provider: 'salon', district: { ...district, address, origin: { lat: 51, lon: 39 } } });
     expect(location(settings.map, address)?.address).toBe(address);
   });
 
@@ -43,6 +45,9 @@ describe('карта салона', () => {
         district: { ...district, ...fields },
       });
     for (const fields of [
+      { origin: { lat: 86, lon: 1 } },
+      { origin: { lat: 51, lon: -181 } },
+      { origin: { lat: 51 } },
       { x: 651 },
       { y: -541 },
       { level: 5 },
