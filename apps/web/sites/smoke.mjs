@@ -236,7 +236,7 @@ const album = '/api/admin/gallery';
 const publicAlbum = '/api/gallery';
 assert.equal((await fetchSite(album)).status, 401);
 assert.equal((await fetchSite(publicAlbum)).status, 404);
-// The browser run archives its three uploads in this same in-memory database.
+// The optional browser run leaves one archived upload in this same database.
 const initialItems = (await get(album, owner)).items;
 assert.ok(initialItems.every((item) => item.archived));
 const sendFile = (mime, body, path = album + '/upload') =>
@@ -249,9 +249,9 @@ const editAlbum = async (path, body, method = 'PATCH') => {
   });
   assert.equal(result.status, 200);
 };
-const checkFiles = async (path, visible) => {
+const checkFiles = async (path, visible, adminStatus = 200) => {
   for (const file of [path, path + '/preview']) {
-    assert.equal((await fetchSite(album + file, { headers: owner })).status, 200);
+    assert.equal((await fetchSite(album + file, { headers: owner })).status, adminStatus);
     assert.equal((await fetchSite(album + file)).status, 401);
     for (const method of ['GET', 'HEAD']) {
       assert.equal((await fetchSite(publicAlbum + file, { method })).status, visible ? 200 : 404);
@@ -297,6 +297,11 @@ const galleryRow = db.prepare("SELECT document, revision FROM gallery WHERE sect
 const snapshot = galleryRow.get();
 const legacy = JSON.parse(snapshot.document);
 const oldPhoto = legacy.items.find((i) => i.id === work.id);
+// Exercise both the legacy thumbnail key and the versioned video poster.
+const photoPreview = 'gallery/' + work.id + '-' + oldPhoto.previewId + '-preview.jpg';
+images.set('gallery/' + work.id + '-preview.jpg', images.get(photoPreview));
+assert.ok(images.delete(photoPreview));
+delete oldPhoto.previewId;
 delete oldPhoto.archived;
 oldPhoto.published = false;
 oldPhoto.publishedAt = null;
@@ -403,8 +408,63 @@ assert.equal((await fetchSite(publicAlbum)).status, 404);
 await checkFiles(moviePath, false);
 await checkFiles(imagePath, false);
 assert.equal((await get(album, owner)).items.length, initialItems.length + 2);
+
+// Even with the module disabled, permanent removal requires an archived work.
+const staff = (role) => {
+  const id = 'gallery-' + role;
+  const email = id + '@example.org';
+  db.prepare(
+    `INSERT INTO team_memberships
+      (id,email,provider,role,hours,invited_at,expires_at,subject,accepted_at,active,event_id)
+      VALUES (?,?,'sites',?,24,'now','later',?,'now',1,?)`,
+  ).run(id, email, role, 'sites:' + id, id);
+  return { origin, 'oai-authenticated-user-email': email, 'oai-authenticated-user-id': id };
+};
+const editor = staff('editor');
+const admin = staff('admin');
+assert.equal((await get('/api/admin/auth/me', editor)).role, 'editor');
+const expectedFiles = new Map(images);
+const selected = [work.id, movie.id];
+for (const [item, actor] of [
+  [work, owner],
+  [movie, admin],
+]) {
+  const path = '/items/' + item.id;
+  const before = (await get(album, owner)).revision;
+  const remove = (headers, revision, base = album) =>
+    fetchSite(base + path + '/permanent', {
+      method: 'DELETE',
+      headers: { ...headers, 'If-Match': String(revision) },
+    });
+  assert.equal((await remove(actor, before)).status, 409);
+  await editAlbum(path.slice(1), { archived: true });
+  const { revision } = await get(album, owner);
+  assert.equal((await remove(actor, before)).status, 409);
+  assert.equal((await remove({ origin }, revision)).status, 401);
+  assert.equal((await remove(editor, revision)).status, 403);
+  assert.equal((await remove(owner, revision, publicAlbum)).status, 405);
+  assert.deepEqual(images, expectedFiles);
+
+  const deleted = await remove(actor, revision);
+  assert.equal(deleted.status, 200);
+  assert.deepEqual(await deleted.json(), await get(album, owner));
+  const keys = [...expectedFiles.keys()].filter((key) => key.startsWith('gallery/' + item.id));
+  assert.equal(keys.length, 2);
+  for (const key of keys) expectedFiles.delete(key);
+  assert.deepEqual(images, expectedFiles);
+  await checkFiles('/files/' + item.id, false, 404);
+  selected.shift();
+  const block = (await get('/api/admin/blocks', owner)).blocks.find((b) => b.id === slot.id);
+  assert.equal(block.payload.source, 'manual');
+  assert.deepEqual(block.payload.selection, selected);
+}
+assert.deepEqual((await get(album, owner)).items, initialItems);
+await editSlot({ enabled: true });
+assert.ok(!(await get('/api/blocks')).blocks.some((b) => b.id === slot.id));
 assert.equal((await change('blocks/reset-defaults', 'POST', {})).status, 200);
-console.log('Gallery storage, archiving, restoration, file access, ranges and selections passed.');
+console.log(
+  'Gallery storage, archive, restoration, permanent deletion, ranges and selections passed.',
+);
 
 const { categories } = await get('/api/services');
 assert.equal(categories.length, 4);

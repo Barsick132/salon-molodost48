@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { hasSection, teamStart, teamRoleLabels, type TeamRole } from '../team.js';
+import {
+  canDeleteGalleryWork,
+  hasSection,
+  teamStart,
+  teamRoleLabels,
+  type TeamRole,
+} from '../team.js';
 
 const content = ['blocks', 'promotions', 'products', 'gallery', 'vacancies'];
 const management = [...content, 'services', 'settings', 'analytics'];
@@ -12,6 +18,13 @@ const roles: [TeamRole, string, string[]][] = [
 ];
 
 describe('Team screens shared by the Worker and Vue', () => {
+  it('reserves permanent deletion for owners and administrators, even while a profile is loading', () => {
+    expect(canDeleteGalleryWork()).toBe(false);
+    expect(canDeleteGalleryWork('editor')).toBe(false);
+    expect(canDeleteGalleryWork('analyst')).toBe(false);
+    expect(canDeleteGalleryWork('admin')).toBe(true);
+    expect(canDeleteGalleryWork('owner')).toBe(true);
+  });
   it.each(roles)(
     'limits %s to its own sections and chooses an available entry point',
     (role, start, allowed) => {

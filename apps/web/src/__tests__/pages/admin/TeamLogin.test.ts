@@ -108,6 +108,113 @@ it('rejects a malformed token even with an older valid one in session storage', 
   expect(page.get('[role=alert]').text()).toContain('неполная');
   expect(router.currentRoute.value.hash).toBe('');
   expect(page.find('button').exists()).toBe(false);
+  expect(page.find('summary').exists()).toBe(false);
+});
+
+function phone(userAgent: string, share?: (data: ShareData) => Promise<void>) {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { userAgent, share, clipboard: { writeText } });
+  vi.stubGlobal('location', {
+    origin: 'https://salon.example',
+    protocol: 'https:',
+    assign: vi.fn(),
+    replace: vi.fn(),
+  });
+  return writeText;
+}
+
+const iosWebView =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
+const googleLogin = { googleOnly: true, clientId: 'app', nonce: 'nonce' };
+
+it('shows browser help before Google in iOS WebView even without a Telegram marker', async () => {
+  const share = vi.fn().mockResolvedValue(undefined);
+  const writeText = phone(iosWebView, share);
+  const { page, router } = await visit('/admin/invite?x=ignored#' + token, googleLogin);
+  expect(router.currentRoute.value.fullPath).toBe('/admin/invite');
+  expect(page.get('details').element.open).toBe(true);
+  expect(page.text()).toContain('Продолжить с Google');
+  expect(page.text()).not.toContain('ChatGPT');
+  expect(share).not.toHaveBeenCalled();
+  expect(writeText).not.toHaveBeenCalled();
+  expect(location.assign).not.toHaveBeenCalled();
+  expect(page.get('button').text()).toContain('браузер');
+  await page.get('button').trigger('click');
+  expect(share).toHaveBeenCalledWith({ url: 'https://salon.example' + path });
+  expect(writeText).not.toHaveBeenCalled();
+  expect(page.html()).not.toContain(token);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(sessionStorage.length).toBe(0);
+});
+
+it('recovers after the iOS chooser is blocked without copying the invite automatically', async () => {
+  const share = vi.fn().mockRejectedValue(new Error('Blocked'));
+  const writeText = phone(iosWebView + ' Safari/604.1 Telegram', share);
+  const { page } = await visit(path, googleLogin);
+  await page.get('button').trigger('click');
+  await flushPromises();
+  expect(share).toHaveBeenCalledTimes(1);
+  expect(writeText).not.toHaveBeenCalled();
+  expect(page.get('[role=status]').text()).toContain('скопируйте');
+  await page.get('details button:last-of-type').trigger('click');
+  expect(writeText).toHaveBeenCalledWith('https://salon.example' + path);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the full current link available when the app blocks copying or replaces the invite', async () => {
+  const writeText = phone(iosWebView);
+  writeText.mockRejectedValueOnce(new Error('Denied'));
+  const { page, router } = await visit(path, {});
+  expect(page.text()).toContain('Войти через ChatGPT');
+  expect(page.get('button').text()).toBe('Скопировать ссылку');
+  await page.get('button').trigger('click');
+  await flushPromises();
+  expect(page.get('[role=status]').text()).toContain('исходную ссылку');
+  const other = 'b5'.repeat(32);
+  request.mockResolvedValueOnce({});
+  await router.push('/admin/invite#' + other);
+  await flushPromises();
+  expect(page.text()).not.toContain('исходную ссылку');
+  await page.get('button').trigger('click');
+  await flushPromises();
+  expect(writeText).toHaveBeenLastCalledWith('https://salon.example/admin/invite#' + other);
+  expect(page.get('[role=status]').text()).toContain('Ссылка скопирована');
+  expect(page.html()).not.toContain(other);
+  expect(router.currentRoute.value.hash).toBe('');
+  expect(sessionStorage.length).toBe(0);
+});
+
+it('targets Chrome on Android only on tap, preserving the fragment and a copy fallback', async () => {
+  const writeText = phone(
+    'Mozilla/5.0 (Linux; Android 14; Pixel; wv) Chrome/130.0 Mobile Safari/537.36',
+  );
+  const { page } = await visit(path, googleLogin);
+  expect(page.get('details').element.open).toBe(true);
+  expect(location.assign).not.toHaveBeenCalled();
+  expect(page.get('button').text()).toContain('Chrome');
+  await page.get('button').trigger('click');
+  expect(location.assign).toHaveBeenCalledWith(
+    'intent://salon.example' + path + '#Intent;scheme=https;package=com.android.chrome;end',
+  );
+  expect(writeText).not.toHaveBeenCalled();
+  await page.get('details button:last-of-type').trigger('click');
+  expect(writeText).toHaveBeenCalledWith('https://salon.example' + path);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(page.html()).not.toContain(token);
+});
+
+it('keeps browser help optional in standalone iOS Chrome and off the regular login page', async () => {
+  const writeText = phone(iosWebView + ' CriOS/131.0 Safari/604.1');
+  const { page } = await visit(path, googleLogin);
+  expect(page.get('details').element.open).toBe(false);
+  expect(page.get('button').text()).toBe('Продолжить с Google');
+  page.get('details').element.open = true;
+  await page.get('details').trigger('toggle');
+  await page.get('details button').trigger('click');
+  expect(writeText).toHaveBeenCalledWith('https://salon.example' + path);
+  page.unmount();
+  const { page: regular } = await visit('/admin/login', googleLogin);
+  expect(regular.find('details').exists()).toBe(false);
 });
 
 it('gates Google on user action, supplies the nonce and never falls back to a Sites invitation', async () => {

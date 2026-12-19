@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useSiteStore } from '@/stores/site';
 import { adminReturnPath } from '@/utils/adminReturnPath';
 import { Btn } from '@/components/ui';
+import InviteBrowserHelp from './InviteBrowserHelp.vue';
 
 type LoginInfo = { email?: string; clientId?: string; nonce?: string; googleOnly?: boolean };
 type GoogleIdentity = {
@@ -48,7 +49,13 @@ const googleReady = ref(false);
 let cancelGoogle: (() => void) | undefined;
 let current = new AbortController();
 
-// The fragment stays in this component. Only a same-tab Sites round trip needs temporary storage.
+// Rebuild the original link only for an explicit handoff. Never copy query parameters or a redirect.
+function invitationLink() {
+  if (!token.value || busy.value) return;
+  return new URL('/admin/invite#' + token.value, location.origin);
+}
+
+// Only a same-tab Sites round trip needs temporary storage.
 function takeToken(fragment: string) {
   let saved = '';
   try {
@@ -221,7 +228,8 @@ function prepareGoogle() {
     <p class="site-wordmark">{{ site.settings.brand.name }}</p>
     <h1 id="team-login-title">{{ invitation ? 'Приглашение в команду' : 'Управление сайтом' }}</h1>
     <p v-if="invitation && !token && !busy" role="alert">
-      Ссылка неполная. Откройте приглашение из письма или попросите владельца прислать новую ссылку.
+      Ссылка неполная. Откройте исходную ссылку из сообщения или письма в браузере. Если это не
+      поможет, попросите владельца прислать новую ссылку.
     </p>
     <template v-else>
       <p v-if="!invitation && auth.accessDenied" role="alert">
@@ -237,10 +245,10 @@ function prepareGoogle() {
       <p v-if="error" role="alert" class="issue">{{ error }}</p>
       <Btn v-if="!info && error" @click="load">Повторить</Btn>
 
+      <InviteBrowserHelp v-if="token && !busy && (info || error)" :get-link="invitationLink" />
+
       <template v-if="info?.clientId">
-        <p v-if="invitation">
-          Чтобы принять приглашение, войдите с аккаунтом Google, на который пришло письмо.
-        </p>
+        <p v-if="invitation">Войдите в аккаунт Google с адресом, который указали в приглашении.</p>
         <Btn v-if="!googleReady" variant="primary" :loading="googleLoading" @click="prepareGoogle"
           >Продолжить с Google</Btn
         >

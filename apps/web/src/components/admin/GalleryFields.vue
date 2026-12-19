@@ -122,10 +122,11 @@ function move(from: number, to: number) {
       </p>
       <ul v-if="selected.length" class="sequence">
         <li v-for="(item, i) in selected" :key="model.selection[i]">
-          <WorkThumb v-if="item" :item="item" admin />
+          <WorkThumb v-if="item && !item.deletionPending" :item="item" admin />
           <span
             >{{ item ? item.title || (isVideo(item) ? 'Видео' : 'Фото') + ' ' + (i + 1) : 'Удалено'
-            }}<small v-if="item?.archived">В архиве · место сохранено</small></span
+            }}<small v-if="item?.deletionPending">Удаление начато</small
+            ><small v-else-if="item?.archived">В архиве · место сохранено</small></span
           >
           <button
             type="button"

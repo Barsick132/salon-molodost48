@@ -61,6 +61,23 @@ test('CLI creates a private restorable archive of committed WAL state, excluding
   assert.equal(await fs.readFile(join(root, 'media', filename), 'utf8'), 'clip');
 });
 
+test('backups can finish after a gallery file is removed but before its record is cleared', async (t) => {
+  const { root, data, dest, bucket, sqlite } = await setup(t);
+  const item = { id, mime: 'video/webm', size: 4, archived: true, deletionPending: true };
+  const document = JSON.stringify({ items: [item] });
+  sqlite.prepare('UPDATE gallery SET document = ?').run(document);
+  await bucket.delete(key);
+  const archive = await createBackup(data, dest);
+  execFileSync('tar', ['-xzf', archive, '-C', root]);
+  assert.deepEqual(await fs.readdir(join(root, 'media')), []);
+  const restored = new DatabaseSync(join(root, 'site.sqlite'), { readOnly: true });
+  try {
+    assert.equal(restored.prepare('SELECT document FROM gallery').get().document, document);
+  } finally {
+    restored.close();
+  }
+});
+
 test('a concurrent replacement never publishes an archive of mixed media generations', async (t) => {
   const { data, dest, media, bucket } = await setup(t);
   const read = fs.readdir;

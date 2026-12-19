@@ -1,4 +1,4 @@
-import { hasSection, type TeamMember } from '@molodost/shared';
+import { canDeleteGalleryWork, hasSection, type TeamMember } from '@molodost/shared';
 import type { Env } from './app';
 import { HttpError, readJson, json } from './http';
 import { acceptInvite, findMember, type Identity } from './team';
@@ -67,6 +67,8 @@ export async function authorize(request: Request, env: Env, path: string) {
   const section = path.split('/')[3] ?? '';
   const role = account.user.role;
   if (self) return account;
+  if (section === 'gallery' && path.endsWith('/permanent') && !canDeleteGalleryWork(role))
+    throw forbidden();
   if (section === 'media') {
     if (
       !hasSection(role, 'settings') &&
@@ -135,6 +137,8 @@ const actions: Record<string, string> = {
 export function activity(path: string, method: string) {
   const [, , , section = '', part = '', last = ''] = path.split('/');
   const label = sections[section] || 'Сайт';
+  if (section === 'gallery' && method === 'DELETE' && path.endsWith('/permanent'))
+    return label + ' · Окончательное удаление';
   const action = actions[last] || actions[part];
   const operation =
     method === 'DELETE'

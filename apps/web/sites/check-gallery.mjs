@@ -51,6 +51,7 @@ export async function checkGallery(page) {
   await expect(button('Отправить в архив')).toHaveCount(3);
   await expect(button('Опубликовать')).toHaveCount(0);
   await expect(button('Удалить работу')).toHaveCount(0);
+  await expect(button('Удалить навсегда')).toHaveCount(0);
   await page.getByRole('switch').click();
   await button('Включить', modal).click();
   await expect(page.getByRole('switch')).toBeChecked();
@@ -176,7 +177,24 @@ export async function checkGallery(page) {
   await page.reload();
   await showArchived.check();
   await expect(button('Вернуть из архива')).toHaveCount(3);
+
+  const remove = (scope) => button('Удалить навсегда', scope).click();
+  await fit(320);
+  await remove(copper);
+  await expect(modal).toContainText('Медный оттенок');
+  await button('Отмена', modal).click();
+  await expect(button('Вернуть из архива', copper)).toBeVisible();
+  for (const card of [copper, movie]) {
+    await remove(card);
+    await remove(modal);
+    await expect(modal).toHaveCount(0);
+    await expect(card).toHaveCount(0);
+  }
+  await page.reload();
+  await showArchived.check();
+  await expect(cards).toHaveCount(1);
+  await expect(button('Вернуть из архива')).toBeVisible();
   console.log(
-    'Gallery, archiving, restoration, video, preview, selection, placement and FAQ passed.',
+    'Gallery, archive, restoration, permanent deletion, video, preview, selection and FAQ passed.',
   );
 }

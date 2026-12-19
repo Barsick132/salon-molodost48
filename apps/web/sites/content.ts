@@ -447,6 +447,13 @@ export function blocksRoute(blocks: BlockBase[], url: URL, method: string, body:
     throw new HttpError(400, 'catalogue', 'Нельзя заменить витрину услуг.');
   }
   const payload = patch.payload;
+  // Deleting the last selected work can leave a hidden, empty manual collection.
+  // Toggling visibility or moving it must not require choosing a replacement.
+  if (current.type === 'gallery' && type === current.type && payload === undefined) {
+    current.enabled = patch.enabled ?? current.enabled;
+    current.order = patch.order ?? current.order;
+    return { block: current };
+  }
   if (
     payload !== undefined &&
     (!payload || typeof payload !== 'object' || Array.isArray(payload))

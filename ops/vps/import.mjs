@@ -78,6 +78,8 @@ export function requiredMedia(tables) {
           'Invalid gallery data',
         );
         seen.add(id);
+        // A confirmed deletion can outlive either file. Keep its retry record in the snapshot.
+        if (item.archived === true && item.deletionPending === true) continue;
         const url = '/api/gallery/files/' + id;
         add('gallery/' + id + '.' + ext, url, mime, size);
         if (item.thumbnail) {

@@ -88,6 +88,23 @@ test('video streams support ranges, full object size, ETag, cancellation and del
   await bucket.delete(key);
 });
 
+test('deleting a gallery original and cover removes only their files from disk', async (t) => {
+  const dir = await temporary(t);
+  const bucket = await openBucket(dir);
+  const clip = 'gallery/2ef84377-56e7-4ceb-9a68-5014ca8c94bf';
+  const photo = 'gallery/ca5b786d-d57b-4fd6-84c7-191975d05313';
+  const removed = [clip + '.mp4', clip + '-b03089f6-0536-4259-8e32-c4a84b95bcb3-preview.jpg'];
+  const kept = [photo + '.webp', photo + '-preview.jpg'];
+  for (const key of [...removed, ...kept]) await bucket.put(key, Buffer.from(key));
+  assert.equal((await readdir(dir)).length, 4);
+  for (const key of removed) await bucket.delete(key);
+  assert.deepEqual((await readdir(dir)).map(decodeURIComponent).sort(), kept.toSorted());
+  const reopened = await openBucket(dir);
+  for (const key of kept) {
+    assert.equal(await new Response((await reopened.get(key)).body).text(), key);
+  }
+});
+
 test('a failed upload leaves the previous object intact and paths cannot escape the bucket', async (t) => {
   const dir = await temporary(t);
   const bucket = await openBucket(dir);

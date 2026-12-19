@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GalleryOptions, WorkDetails } from '@molodost/shared';
 import { handleApi, type Env } from '../../../sites/app';
+import contentSql from '../../../../../drizzle/0000_content.sql?raw';
 import teamSql from '../../../../../drizzle/0006_team.sql?raw';
 import gallerySql from '../../../../../drizzle/0001_gallery.sql?raw';
 import vacanciesSql from '../../../../../drizzle/0002_vacancies.sql?raw';
@@ -24,7 +25,7 @@ afterEach(() => {
 function fixture(loseAcknowledgement = false) {
   const db = new DatabaseSync(':memory:');
   databases.push(db);
-  db.exec(gallerySql + vacanciesSql + promotionsSql + productsSql + teamSql);
+  db.exec(contentSql + gallerySql + vacanciesSql + promotionsSql + productsSql + teamSql);
   const files = new Map<string, ArrayBuffer>();
   const queries: string[] = [];
   const env: Env = {
@@ -96,6 +97,77 @@ function fixture(loseAcknowledgement = false) {
 }
 
 describe('gallery files', () => {
+  it('keeps a retryable deletion after partial storage failure and rejects restoration', async () => {
+    const { files, request, seed, id, env } = fixture();
+    seed(true, true);
+    const original = 'gallery/' + id + '.jpg';
+    files.set('gallery/' + id + '-preview.jpg', jpeg.buffer);
+    const path = 'admin/gallery/items/' + id;
+    const remove = (revision: number) =>
+      request(path + '/permanent', {
+        method: 'DELETE',
+        headers: { ...owner, 'If-Match': String(revision) },
+      });
+    const del = env.BUCKET.delete;
+    env.BUCKET.delete = async (key) => {
+      if (key === original) throw new Error('Storage unavailable');
+      return del(key);
+    };
+    expect((await remove(1)).status).toBe(503);
+    expect([...files.keys()]).toEqual([original]);
+    const pending = await (await request('admin/gallery', { headers: owner })).json();
+    expect(pending.items[0]).toMatchObject({ id, archived: true, deletionPending: true });
+    expect((await request('admin/gallery/files/' + id, { headers: owner })).status).toBe(404);
+    const restore = await request(path, {
+      method: 'PATCH',
+      headers: {
+        ...owner,
+        'Content-Type': 'application/json',
+        'If-Match': String(pending.revision),
+      },
+      body: JSON.stringify({ archived: false }),
+    });
+    expect(restore.status).toBe(409);
+    env.BUCKET.delete = del;
+    expect((await remove(1)).status).toBe(409);
+    const result = await remove(pending.revision);
+    expect(result.status).toBe(200);
+    expect((await result.json()).items).toEqual([]);
+    expect(files.size).toBe(0);
+  });
+
+  it('does not unlink a restored photo or let a late preview survive deletion', async () => {
+    const { files, request, seed, id, env } = fixture();
+    seed(true);
+    const path = 'admin/gallery/items/' + id;
+    const headers = { ...owner, 'If-Match': '1', 'Content-Type': 'application/json' };
+    const remove = () => request(path + '/permanent', { method: 'DELETE', headers });
+    const restore = await request(path, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ archived: false }),
+    });
+    expect(restore.status).toBe(200);
+    expect((await remove()).status).toBe(409);
+    expect(files.size).toBe(1);
+
+    seed(true);
+    const put = env.BUCKET.put;
+    let deleted: Response | undefined;
+    env.BUCKET.put = async (...args) => {
+      await put(...args);
+      deleted = await remove();
+    };
+    const late = await request('admin/gallery/files/' + id + '/preview', {
+      method: 'POST',
+      headers: { ...owner, 'Content-Type': 'image/jpeg' },
+      body: jpeg,
+    });
+    expect(deleted?.status).toBe(200);
+    expect(late.status).toBe(404);
+    expect(files.size).toBe(0);
+  });
+
   it('projects one item for legacy files and checks visibility on every request', async () => {
     const { files, request, seed, id, queries } = fixture();
     const path = 'gallery/files/' + id;
