@@ -2,6 +2,7 @@ import { galleryRoute, publicGallery, readGallery } from './gallery';
 import { audit, teamRoute } from './team';
 import { activity, authorize, teamLoginRoute } from './team-access';
 import { analyticsReport } from './analytics-report';
+import { backup } from './backup';
 import { excludeMeasurement, recordMeasurement } from './measure';
 import { searchPhoton } from '../src/components/map/geocode';
 import { chooseWorks } from '../src/utils/gallery';
@@ -258,6 +259,8 @@ export async function handleApi(request: Request, env: Env) {
     if (login) return await teamLoginRoute(request, env, path);
     if (!account) return await route(request, env, {});
     const { user, provider } = account;
+    if (path === '/api/admin/site/backup' || path === '/api/admin/site/backup/media')
+      return await backup(request, env, user);
     // Read-only fallback for administrators who cannot reach Photon from
     // their browser. Never proxy an arbitrary URL or forward identity headers.
     if (path === '/api/admin/site/map/search' && request.method === 'POST') {
