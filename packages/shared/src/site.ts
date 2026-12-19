@@ -72,6 +72,29 @@ export const MapDto = z.object({
 });
 export type MapDto = z.infer<typeof MapDto>;
 
+// The embedded, licence-key-free district map is served by the Sites Worker.
+// Coordinates are metres east and south of the centre of the local OSM extract.
+export const DistrictPin = z.object({
+  x: z.number().int().min(-650).max(650),
+  y: z.number().int().min(-540).max(540),
+});
+export const DistrictMap = DistrictPin.extend({
+  level: z.number().int().min(0).max(4),
+  marker: z.enum(['logo', 'scissors', 'pin', 'image']),
+  imageUrl: z
+    .string()
+    .max(255)
+    .regex(/^\/media\/[\w-]+\.(?:jpe?g|png|webp|svg)$/i)
+    .or(z.literal('')),
+  note: z.string().trim().max(100),
+  address: z.string().trim().min(1).max(300),
+}).strict();
+export type DistrictMap = z.infer<typeof DistrictMap>;
+export const SitesMapDto = MapDto.extend({
+  provider: z.enum(['yandex', 'custom', 'hidden', 'salon']).optional(),
+  district: DistrictMap.optional(),
+});
+
 /** The module controls the page and menu together. Its home block has a separate preference. */
 export const VisibilityDto = z.object({
   servicesPageEnabled: z.boolean().optional(),

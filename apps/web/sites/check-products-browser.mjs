@@ -35,6 +35,7 @@ export async function checkProducts(admin, guest) {
   await save();
   await create(title);
   await field('Бренд').fill('M48');
+  await field('Категория товара').fill('Для волос');
   await field('Как использовать').fill('Нанести по длине.');
   await field('Демонстрационный товар').check();
   await field('Связанные услуги').selectOption({ index: 1 });
@@ -46,6 +47,17 @@ export async function checkProducts(admin, guest) {
   await field('Описание фотографии').fill('Флакон');
   await save();
   await create(other);
+  const category = modal.getByRole('combobox', { name: 'Категория товара' });
+  const picker = button('Показать варианты', modal);
+  await expect(picker.locator('.lucide-chevron-down')).toBeVisible();
+  await picker.click();
+  await modal.getByRole('option', { name: 'Для волос' }).click();
+  await expect(category).toHaveValue('Для волос');
+  await category.press('ArrowDown');
+  await expect(category).toHaveAttribute('aria-expanded', 'true');
+  await category.press('Escape');
+  await expect(category).toHaveAttribute('aria-expanded', 'false');
+  await category.fill('Для рук');
   await save();
   await expect(rows).toHaveCount(2);
   await toggle.click();

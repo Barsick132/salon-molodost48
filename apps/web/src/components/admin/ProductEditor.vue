@@ -8,6 +8,7 @@ import { api } from '@/api/client';
 import type { ServiceCategorySummary } from '@/types/services';
 import { useSiteStore } from '@/stores/site';
 import { Btn, Field, NativeSelect } from '@/components/ui';
+import Lookup from '@/components/ui/Lookup.vue';
 import ProductDetailsView from '@/components/public/ProductDetailsView.vue';
 
 const props = defineProps<{
@@ -27,6 +28,7 @@ const dialog = ref<HTMLDialogElement>();
 const settings = ref({ ...props.options });
 const configure = props.editing === 'settings';
 const site = useSiteStore();
+const categoryOptions = computed(() => props.categories.map((label) => ({ key: label, label })));
 const services = ref<ServiceCategorySummary[]>([]);
 const serviceLoad = ref<'idle' | 'loading' | 'failed' | 'loaded'>('idle');
 const controller = new AbortController();
@@ -181,18 +183,15 @@ function save() {
             <Field label="Бренд">
               <input v-model="draft.brand" aria-label="Бренд" class="field__input" maxlength="80" />
             </Field>
-            <Field label="Категория товара">
-              <input
+            <Field label="Категория товара" as="div">
+              <Lookup
                 v-model="draft.category"
-                aria-label="Категория товара"
-                class="field__input"
-                maxlength="60"
-                :list="categories.length ? 'product-categories' : undefined"
+                label="Категория товара"
                 placeholder="Уход за волосами"
+                :maxlength="60"
+                :options="categoryOptions"
+                editable
               />
-              <datalist v-if="categories.length" id="product-categories">
-                <option v-for="name in categories" :key="name" :value="name" />
-              </datalist>
             </Field>
             <Field
               label="Цена, ₽"

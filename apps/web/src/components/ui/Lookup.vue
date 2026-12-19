@@ -7,11 +7,14 @@ const props = defineProps<{
   label: string;
   options: readonly Choice[];
   searchable?: boolean;
+  /** Free text with suggestions. Each option's key is also its editable text. */
+  editable?: boolean;
+  maxlength?: number;
   placeholder?: string;
 }>();
 const value = defineModel<string>({ required: true });
 const id = useId();
-const trigger = ref<HTMLButtonElement>();
+const trigger = ref<HTMLButtonElement | HTMLInputElement>();
 const search = ref<HTMLInputElement>();
 const list = ref<HTMLElement>();
 const open = ref(false);
@@ -30,12 +33,15 @@ const activeId = computed(() =>
 );
 
 function show() {
+  if (props.editable && !props.options.length) return;
   const rect = trigger.value!.getBoundingClientRect();
   above.value = rect.top > window.innerHeight - rect.bottom;
-  active.value = Math.max(
-    0,
-    choices.value.findIndex((item) => item.key === value.value),
-  );
+  active.value = props.editable
+    ? -1
+    : Math.max(
+        0,
+        choices.value.findIndex((item) => item.key === value.value),
+      );
   open.value = true;
   nextTick(() => (search.value ?? trigger.value)?.focus({ preventScroll: true }));
 }
@@ -51,12 +57,22 @@ function choose(item: Choice) {
   close(true);
 }
 
+function suggest(event: Event) {
+  if ((event as InputEvent).isComposing) return;
+  query.value = (event.target as HTMLInputElement).value;
+  // Preserve new text until the user explicitly picks a suggestion.
+  if (choices.value.length) show();
+  else close();
+}
+
 function navigate(event: KeyboardEvent) {
   const key = event.key;
+  if (event.isComposing || (props.editable && !props.options.length)) return;
   if (!open.value) {
     if (key === 'ArrowDown' || key === 'ArrowUp') {
       event.preventDefault();
       show();
+      if (props.editable) active.value = key === 'ArrowUp' ? choices.value.length - 1 : 0;
     }
     return;
   }
@@ -64,16 +80,18 @@ function navigate(event: KeyboardEvent) {
     event.preventDefault();
     event.stopPropagation();
     close(true);
-  } else if (key === 'Enter' || (key === ' ' && !props.searchable)) {
+  } else if (key === 'Enter' || (key === ' ' && !props.searchable && !props.editable)) {
     event.preventDefault();
     const choice = choices.value[active.value];
     if (choice) choose(choice);
+    else if (props.editable) close();
   } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) {
+    if (props.editable && (key === 'Home' || key === 'End')) return;
     event.preventDefault();
     const last = choices.value.length - 1;
     if (key === 'Home') active.value = 0;
     if (key === 'End') active.value = Math.max(0, last);
-    if (key === 'ArrowUp') active.value = Math.max(0, active.value - 1);
+    if (key === 'ArrowUp') active.value = active.value < 0 ? last : Math.max(0, active.value - 1);
     if (key === 'ArrowDown' && active.value < last) active.value++;
   }
 }
@@ -82,7 +100,9 @@ function onBlur(event: FocusEvent) {
   if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) close();
 }
 
-watch(query, () => (active.value = 0));
+watch(query, () => {
+  if (!props.editable) active.value = 0;
+});
 watch(
   [activeId, choices],
   () => {
@@ -94,7 +114,39 @@ watch(
 
 <template>
   <div class="lookup" @keydown="navigate" @focusout="onBlur">
+    <template v-if="editable">
+      <input
+        ref="trigger"
+        v-model="value"
+        class="field__input lookup__input"
+        :role="options.length ? 'combobox' : undefined"
+        :aria-label="label"
+        :aria-expanded="options.length ? open : undefined"
+        :aria-autocomplete="options.length ? 'list' : undefined"
+        :aria-controls="open ? id : undefined"
+        :aria-activedescendant="activeId"
+        :placeholder="placeholder"
+        :maxlength="maxlength"
+        autocomplete="off"
+        @click="!open && show()"
+        @input="suggest"
+      />
+      <button
+        v-if="options.length"
+        class="lookup__toggle"
+        type="button"
+        tabindex="-1"
+        :aria-label="open ? 'Скрыть варианты' : 'Показать варианты'"
+        :aria-expanded="open"
+        :aria-controls="open ? id : undefined"
+        @mousedown.prevent
+        @click="open ? close(true) : show()"
+      >
+        <ChevronDown class="lookup__arrow" :size="18" aria-hidden="true" />
+      </button>
+    </template>
     <button
+      v-else
       ref="trigger"
       class="field__input lookup__trigger"
       type="button"
@@ -111,7 +163,7 @@ watch(
     </button>
     <div v-if="open" class="lookup__popup" :class="{ above }" @mousedown.prevent>
       <input
-        v-if="searchable"
+        v-if="searchable && !editable"
         ref="search"
         v-model="query"
         class="field__input"
@@ -147,6 +199,22 @@ watch(
   position: relative;
   min-width: 0;
 }
+.lookup__input {
+  width: 100%;
+  min-height: 44px;
+}
+.lookup__input[role='combobox'] {
+  padding-inline-end: 2.6rem;
+}
+.lookup__toggle {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 44px;
+  cursor: pointer;
+}
 .lookup__trigger,
 .lookup__list [role='option'] {
   display: flex;
@@ -168,7 +236,7 @@ watch(
   color: var(--color-text-secondary);
   flex: none;
 }
-.lookup__trigger[aria-expanded='true'] .lookup__arrow {
+.lookup [aria-expanded='true'] .lookup__arrow {
   transform: rotate(180deg);
 }
 .lookup__popup {

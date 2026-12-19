@@ -6,7 +6,7 @@ import {
   CtaDto,
   DEFAULT_SITE_SETTINGS,
   formatWorkingHours,
-  MapDto,
+  SitesMapDto,
   ReorderBlocks,
   resolvePalettes,
   UpdatePalettes,
@@ -81,6 +81,7 @@ function adminSettings(s: Settings) {
     mapProvider: s.map.provider,
     mapIframeUrl: s.map.iframeUrl ?? '',
     mapZoom: s.map.zoom,
+    mapDistrict: s.map.district,
     mapHidden: s.map.hidden,
     ctaLabel: s.cta.label,
     ctaUrl: s.cta.url,
@@ -158,13 +159,23 @@ export function settingsRoute(
       return { ok: true, contact };
     }
     case '/api/admin/site/map': {
-      const patch = MapDto.parse(body);
+      const patch = SitesMapDto.parse(body);
       checkUrl(patch.iframeUrl, 'external');
       const map = { ...settings.map, ...patch };
       if (patch.provider !== undefined) map.hidden = patch.hidden ?? patch.provider === 'hidden';
       map.iframeUrl ||= null;
       if (map.provider === 'custom' && !map.iframeUrl) {
         throw new HttpError(400, 'invalid_map', 'Укажите ссылку на карту');
+      }
+      if (map.provider === 'salon') {
+        if (!map.district || map.district.address !== settings.contact.address)
+          throw new HttpError(
+            409,
+            'map_location',
+            'Адрес изменился. Проверьте метку на карте и сохраните её ещё раз.',
+          );
+        if (map.district.marker === 'image' && !map.district.imageUrl)
+          throw new HttpError(400, 'invalid_map', 'Загрузите изображение метки.');
       }
       settings.map = map;
       return { ok: true, map };

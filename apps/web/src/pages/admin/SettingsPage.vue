@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Plus, Trash2 } from '@lucide/vue';
-import { ref, computed, onMounted, toRaw, watch } from 'vue';
+import { ref, computed, onMounted, toRaw, watch, defineAsyncComponent } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { mapEmbedUrl, useSiteStore, type SiteSettings } from '@/stores/site';
+import { defaultDistrict } from '@/components/map/geometry';
 import PaletteEditor from '@/components/admin/PaletteEditor.vue';
 import Lookup from '@/components/ui/Lookup.vue';
 import { networkOptions, socialRows } from '@/utils/socials';
@@ -133,8 +134,14 @@ function addNetwork() {
   if (first) contact.value.socials.push({ key: first.key, url: '' });
 }
 
+const DistrictMapEditor = defineAsyncComponent(
+  () => import('@/components/admin/DistrictMapEditor.vue'),
+);
+const mapUploading = ref(false);
+const supportsDistrict = import.meta.env.MODE === 'sites' || import.meta.env.DEV;
 const map_ = ref({
-  provider: 'yandex' as 'yandex' | 'custom' | 'hidden',
+  district: defaultDistrict(''),
+  provider: 'yandex' as SiteSettings['map']['provider'],
   iframeUrl: '',
   zoom: 15,
 });
@@ -199,6 +206,7 @@ async function loadAll() {
       socials: socialRows(socials),
     };
     map_.value = {
+      district: pub.map.district ?? defaultDistrict(pub.contact.address),
       provider: pub.map.hidden ? 'hidden' : pub.map.provider,
       iframeUrl: pub.map.iframeUrl || '',
       zoom: pub.map.zoom,
@@ -302,6 +310,13 @@ function saveContact() {
 
 function saveMap() {
   const { provider, iframeUrl, zoom } = map_.value;
+  if (provider === 'salon') {
+    const district = map_.value.district;
+    if (district.marker === 'image' && !district.imageUrl)
+      return showError('map', 'Загрузите иконку или выберите готовую метку.');
+    district.address = site.settings.contact.address;
+    return save('map', { provider, district });
+  }
   if (provider === 'custom') {
     if (!mapPreviewSrc.value) return showError('map', 'Введите HTTPS-ссылку на карту.');
     return save('map', { provider, iframeUrl: iframeUrl.trim() });
@@ -730,24 +745,52 @@ onMounted(loadAll);
         <header class="card__head">
           <div>
             <h2>Карта</h2>
-            <p>
-              Яндекс Карты используют сохранённый адрес. Можно указать другую карту или скрыть её.
-            </p>
+            <p>Выберите, как показать салон на странице «Контакты».</p>
           </div>
-          <Btn variant="primary" :loading="saving === 'map'" :disabled="!!saving" @click="saveMap">
+          <Btn
+            variant="primary"
+            :loading="saving === 'map'"
+            :disabled="!!saving || mapUploading"
+            @click="saveMap"
+          >
             {{ saving === 'map' ? 'Сохраняем…' : 'Сохранить' }}
           </Btn>
         </header>
         <Flash v-if="message.map" :type="message.map.type">{{ message.map.text }}</Flash>
 
-        <div class="grid">
+        <div class="grid grid--two">
           <Field label="Провайдер">
-            <NativeSelect v-model="map_.provider">
+            <NativeSelect v-model="map_.provider" :disabled="mapUploading" aria-label="Провайдер">
+              <option v-if="supportsDistrict" value="salon">Карта салона</option>
               <option value="yandex">Яндекс Карты по адресу</option>
               <option value="custom">Своя карта</option>
               <option value="hidden">Скрыть карту</option>
             </NativeSelect>
           </Field>
+          <Field v-if="map_.provider === 'salon'" label="Подпись к метке">
+            <input
+              v-model="map_.district.note"
+              class="field__input"
+              aria-label="Подпись к метке"
+              maxlength="100"
+              placeholder="Например, вход со двора"
+            />
+          </Field>
+          <template v-if="map_.provider === 'salon'">
+            <p class="field--full field__hint">
+              Схема без рекламы вокруг ул. Пушкина, 4 в Липецке. Для другого района выберите карту
+              по адресу.
+            </p>
+            <p
+              v-if="map_.district.address !== site.settings.contact.address"
+              class="field--full"
+              role="alert"
+            >
+              Адрес изменился. Схема скрыта от гостей, пока вы не проверите метку и не сохраните
+              карту.
+            </p>
+            <DistrictMapEditor v-model="map_.district" v-model:uploading="mapUploading" />
+          </template>
           <Field v-if="map_.provider === 'yandex'" label="Масштаб">
             <input v-model.number="map_.zoom" type="number" min="1" max="21" class="field__input" />
           </Field>

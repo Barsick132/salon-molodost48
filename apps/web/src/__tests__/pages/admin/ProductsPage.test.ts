@@ -63,6 +63,8 @@ it('previews a demo, validates the price and sends the photo only with the final
   await button('Добавить товар').trigger('click');
   await flushPromises();
   const input = (label: string) => wrapper.get('[aria-label="' + label + '"]');
+  expect(wrapper.find('dialog .lookup__toggle').exists()).toBe(false);
+  await input('Категория товара').setValue('Для волос');
   await input('Название товара').setValue('Масло');
   await input('Описание').setValue('Лёгкое');
   await input('Цена, ₽').setValue('20.5');
@@ -94,6 +96,7 @@ it('previews a demo, validates the price and sends the photo only with the final
   expect((form.get('file') as File).name).toBe('oil.jpg');
   expect(JSON.parse(String(form.get('details')))).toMatchObject({
     title: 'Масло',
+    category: 'Для волос',
     price: 2200,
     demo: true,
     serviceCategoryId: 'hair',
@@ -101,6 +104,48 @@ it('previews a demo, validates the price and sends the photo only with the final
     imageUrl: '',
   });
   expect(revoke).toHaveBeenCalledWith('blob:draft');
+});
+
+it('offers product categories through the shared lookup without restricting new names', async () => {
+  const { wrapper, button } = await setup([
+    product('Крем', { category: 'Для рук' }),
+    product('Масло', { category: 'Для волос' }),
+    product('Бальзам', { category: 'Для волос' }),
+  ]);
+  await button('Добавить товар').trigger('click');
+  await flushPromises();
+  const category = wrapper.get<HTMLInputElement>('input[aria-label="Категория товара"]');
+  expect(category.attributes('list')).toBeUndefined();
+  expect(category.attributes('maxlength')).toBe('60');
+  expect(wrapper.get('.lookup__toggle .lucide-chevron-down').attributes('width')).toBe('18');
+  await wrapper.get('.lookup__toggle').trigger('click');
+  expect(category.attributes('aria-expanded')).toBe('true');
+  const options = () => wrapper.findAll('.lookup [role="option"]');
+  expect(options().map((option) => option.text())).toEqual(['Для рук', 'Для волос']);
+  await options()[0]!.trigger('click');
+  expect(category.element.value).toBe('Для рук');
+  expect(category.attributes('aria-expanded')).toBe('false');
+
+  await category.setValue('ВОЛ');
+  expect(options().map((option) => option.text())).toEqual(['Для волос']);
+  expect(category.attributes('aria-activedescendant')).toBeUndefined();
+  await category.trigger('keydown', { key: 'ArrowDown' });
+  expect(category.attributes('aria-activedescendant')).toBe(options()[0]!.attributes('id'));
+  await category.trigger('keydown', { key: 'Enter' });
+  expect(category.element.value).toBe('Для волос');
+  await category.trigger('keydown', { key: 'ArrowUp' });
+  await category.trigger('keydown', { key: 'Escape' });
+  expect(category.attributes('aria-expanded')).toBe('false');
+  expect(category.element.value).toBe('Для волос');
+
+  await category.setValue('Для');
+  await category.trigger('keydown', { key: 'Enter' });
+  expect(category.element.value).toBe('Для');
+  await category.setValue('Для тела');
+  expect(category.attributes('aria-expanded')).toBe('false');
+  expect(wrapper.get('aside').text()).not.toContain('Для волос');
+  await wrapper.get('[aria-label="Название товара"]').setValue('Мусс');
+  expect(wrapper.get('aside').text()).toContain('Для тела');
 });
 
 it('keeps unavailable service references and leaves the editor open on conflict', async () => {
