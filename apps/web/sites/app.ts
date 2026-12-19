@@ -3,6 +3,7 @@ import { audit, teamRoute } from './team';
 import { activity, authorize, teamLoginRoute } from './team-access';
 import { analyticsReport } from './analytics-report';
 import { excludeMeasurement, recordMeasurement } from './measure';
+import { searchPhoton } from '../src/components/map/geocode';
 import { chooseWorks } from '../src/utils/gallery';
 import { settingSections, type Work } from '@molodost/shared';
 import {
@@ -257,6 +258,29 @@ export async function handleApi(request: Request, env: Env) {
     if (login) return await teamLoginRoute(request, env, path);
     if (!account) return await route(request, env, {});
     const { user, provider } = account;
+    // Read-only fallback for administrators who cannot reach Photon from
+    // their browser. Never proxy an arbitrary URL or forward identity headers.
+    if (path === '/api/admin/site/map/search' && request.method === 'POST') {
+      const query = await readJson(request, 2048);
+      if (
+        !query ||
+        typeof query !== 'object' ||
+        !('address' in query) ||
+        typeof query.address !== 'string' ||
+        !query.address.trim() ||
+        query.address.length > 300
+      )
+        throw new HttpError(400, 'invalid_address', 'Проверьте адрес салона.');
+      try {
+        return json(await searchPhoton(query.address, request.signal));
+      } catch {
+        throw new HttpError(
+          503,
+          'lookup_unavailable',
+          'Сервис поиска адресов временно недоступен.',
+        );
+      }
+    }
     if (path === '/api/admin/auth/me') {
       const { authEpoch: _, ...profile } = user;
       return json({

@@ -67,6 +67,89 @@ describe('переезд салона', () => {
       ),
     ).toBeUndefined();
   });
+  it('matches a Cyrillic house suffix, street order, optional street type and regional prefix', () => {
+    const house = {
+      geometry: { type: 'Point', coordinates: [39.4761357, 52.583635] },
+      properties: {
+        city: 'Липецк',
+        street: 'Ангарская улица',
+        housenumber: '23А',
+        state: 'Липецкая область',
+        osm_key: 'building',
+        type: 'house',
+      },
+    };
+    const data = {
+      features: [
+        house,
+        { ...house, properties: { ...house.properties, housenumber: '23' } },
+        { ...house, properties: { ...house.properties, osm_key: 'shop' } },
+      ],
+    };
+    for (const text of [
+      'г. Липецк, ул. Ангарская, д. 23А',
+      'Липецк, Ангарская 23 А',
+      'Липецк, Ангарская ул. 23A',
+      '398000, Россия, Липецкая обл., г. Липецк, ул.Ангарская, д.23а',
+    ]) {
+      expect(exactHouse(houses(text, data)), text).toEqual({ lat: 52.583635, lon: 39.4761357 });
+    }
+    const choices = houses('Ангарская, 23А', data);
+    expect(choices).toHaveLength(1);
+    expect(exactHouse(choices)).toBeUndefined();
+    for (const text of [
+      'Липецк, Ангарская 23Б',
+      'Липецк, Ангарская 23/А',
+      'Липецк, Ангарский проспект, 23А',
+      'Омск, Ангарская 23А',
+      'Ангарская',
+    ]) {
+      expect(houses(text, data), text).toHaveLength(0);
+    }
+  });
+  it('offers a single exact-address POI for review only, even if it appears twice', () => {
+    const feature = {
+      properties: {
+        type: 'house',
+        city: 'Москва',
+        street: 'Тверская улица',
+        housenumber: '13',
+        osm_key: 'office',
+        name: 'Правительство Москвы',
+      },
+      geometry: { type: 'Point', coordinates: [37.6080742, 55.7612482] },
+    };
+    const choices = houses('г. Москва, ул.Тверская, д. 13', { features: [feature, feature] });
+    expect(choices).toHaveLength(1);
+    expect(choices[0]!.label).toContain('Правительство Москвы');
+    expect(exactHouse(choices)).toBeUndefined();
+  });
+  it('accepts house nodes and distinguishes a building from its annex and a street from a lane', () => {
+    const p = {
+      osm_key: 'place',
+      osm_value: 'house',
+      type: 'house',
+      city: 'Омск',
+      street: 'улица Ленина',
+      housenumber: '12к2',
+    };
+    const feature = { ...building, properties: p };
+    const data = { features: [feature] };
+    expect(exactHouse(houses('Омск, Ленина ул., 12 корп. 2', data))).toEqual(origin);
+    expect(houses('Омск, Ленина ул., 12', data)).toEqual([]);
+    expect(houses('Омск, Ленина пер., 12к2', data)).toEqual([]);
+    const other = {
+      ...feature,
+      properties: { ...p, street: 'переулок Ленина' },
+      geometry: { type: 'Point', coordinates: [37, 54] },
+    };
+    expect(exactHouse(houses('Омск, Ленина 12к2', { features: [feature, other] }))).toBeUndefined();
+    // A point of interest on the lane is not a duplicate of the house on the street.
+    const office = { ...other, properties: { ...other.properties, osm_key: 'office' } };
+    const choices = houses('Омск, Ленина 12к2', { features: [office, feature] });
+    expect(exactHouse(choices)).toBeUndefined();
+    expect(choices).toHaveLength(2);
+  });
   it('validates pasted latitude and longitude without implicit geocoding', () => {
     expect(parseCoordinates('51.6798068, 39.1841693')).toEqual(origin);
     expect(parseCoordinates(' -20.001  51 ')).toEqual({ lat: -20.001, lon: 51 });

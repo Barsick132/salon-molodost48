@@ -2,16 +2,23 @@
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { ChevronDown, LocateFixed, Search, MapPin } from '@lucide/vue';
 import type { MapOrigin } from '@molodost/shared';
-import { findHouses, parseCoordinates, type Place } from '@/components/map/geocode';
+import { findHouses } from '@/components/map/search';
+import { exactHouse, parseCoordinates, type Place } from '@/components/map/geocode';
 import { localAddress } from '@/components/map/location';
 
-const props = defineProps<{ address: string; located: boolean; saving: boolean }>();
+const props = defineProps<{
+  address: string;
+  located: boolean;
+  saving: boolean;
+  draft?: boolean;
+  initialPlaces?: Place[];
+}>();
 const pending = defineModel<boolean>('pending', { required: true });
 const emit = defineEmits<{ locate: [point?: MapOrigin] }>();
 const text = ref('');
 const busy = ref(false);
 const error = ref('');
-const results = ref<Place[]>([]);
+const results = ref<Place[]>(props.initialPlaces ?? []);
 const controller = new AbortController();
 watch([busy, text], () => (pending.value = busy.value || !!text.value.trim()), { immediate: true });
 onBeforeUnmount(() => {
@@ -39,7 +46,8 @@ async function search() {
   try {
     const places = await findHouses(props.address, controller.signal);
     if (controller.signal.aborted) return;
-    if (places.length === 1) apply(places[0]!.origin);
+    const point = exactHouse(places);
+    if (point) apply(point);
     else if (places.length) results.value = places;
     else
       error.value =
@@ -59,15 +67,27 @@ async function search() {
         <MapPin :size="20" aria-hidden="true" /><strong>{{ address }}</strong>
       </div>
       <button type="button" :disabled="saving || busy || !!text.trim()" @click="search">
-        <Search :size="18" aria-hidden="true" />{{ busy ? 'Ищем дом…' : 'Найти по адресу' }}
+        <Search :size="18" aria-hidden="true" />{{
+          busy ? 'Ищем дом…' : draft ? 'Проверить на карте' : 'Найти по адресу'
+        }}
       </button>
     </div>
-    <p v-if="!located" class="field__hint" role="status">
+    <p v-if="draft" class="field__hint" role="status">
+      {{
+        located
+          ? 'Это предпросмотр. Координаты обновятся на сайте после сохранения контактов.'
+          : 'Можно проверить адрес до публикации. При переезде старая метка и подпись сбрасываются.'
+      }}
+    </p>
+    <p v-else-if="!located" class="field__hint" role="status">
       Точная метка не задана. Найдите дом или введите координаты. До сохранения карты маршрут
       строится по адресу из «Контактов».
     </p>
     <div v-if="results.length" class="choices">
-      <strong>Нашли несколько домов. Уточните точку</strong>
+      <strong>{{
+        results.length === 1 ? 'Проверьте найденную точку' : 'Уточните точку на карте'
+      }}</strong>
+      <p class="field__hint">Выберите адрес для предпросмотра. Сверьте дом и вход на карте.</p>
       <button
         v-for="place in results"
         :key="place.label + place.origin.lat + ',' + place.origin.lon"
@@ -78,7 +98,7 @@ async function search() {
         {{ place.label }} · {{ place.origin.lat }}, {{ place.origin.lon }}
       </button>
     </div>
-    <details :open="!located">
+    <details :open="!located && !draft">
       <summary><ChevronDown :size="18" aria-hidden="true" />Указать координаты вручную</summary>
       <div class="line">
         <input
