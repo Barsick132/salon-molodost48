@@ -6,6 +6,7 @@ import { checkVacancyStorage } from './check-vacancies.mjs';
 import { checkPromotionStorage } from './check-promotions.mjs';
 import { checkProductStorage } from './check-products.mjs';
 import { checkAnalyticsStorage } from './check-analytics.mjs';
+import { checkBackup } from './check-backup.mjs';
 import { checkSeoStorage } from './check-seo.mjs';
 import { checkGoogleSettings } from './check-google.mjs';
 
@@ -24,7 +25,9 @@ const env = {
     batch(statements) {
       db.exec('SAVEPOINT d1_batch');
       try {
-        const results = statements.map((statement) => statement.run());
+        const results = statements.map((statement) =>
+          statement.run ? statement.run() : statement.all(),
+        );
         db.exec('RELEASE d1_batch');
         return results;
       } catch (error) {
@@ -81,6 +84,7 @@ const change = (path, method, body, headers = owner) =>
     body: JSON.stringify(body),
   });
 
+await checkBackup({ fetchSite, owner, db, images });
 await checkAnalyticsStorage({ fetchSite, owner, get, db });
 
 // An authenticated lookup can only search for an address. It never edits the site.
