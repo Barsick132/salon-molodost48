@@ -35,6 +35,8 @@ export const WorkDetails = z.object({
 export type WorkDetails = z.infer<typeof WorkDetails>;
 export interface Work extends WorkDetails {
   id: string;
+  /** Server-only state until storage and the gallery index have both been cleared. */
+  deletionPending?: boolean;
   mime: GalleryMime;
   size: number;
   thumbnail: boolean;

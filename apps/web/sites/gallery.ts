@@ -8,11 +8,12 @@ import {
   type Gallery,
   type Work,
   type GalleryMime,
+  type BlockBase,
 } from '@molodost/shared';
 import { activeWorks, emptyGallery } from '../src/utils/gallery';
 import { matchesFormat } from './media';
 import { json, HttpError, readJson } from './http';
-import { readSection, withSection } from './storage';
+import { readSection, withSection, writeSection } from './storage';
 import type { Env } from './app';
 
 const missing = () => new HttpError(404, 'not_found', 'Материал не найден');
@@ -161,7 +162,7 @@ async function uploadFile(request: Request, env: Env, original?: Work) {
         if (original) {
           const current: StoredWork | undefined = data.items.find((i) => i.id === item.id);
           if (!current) throw missing();
-          if (current.thumbnail) throw conflict();
+          if (current.thumbnail || current.deletionPending) throw conflict();
           current.thumbnail = true;
           current.previewId = previewId;
           return { item: current, revision: revision + 1 };
@@ -184,6 +185,54 @@ async function uploadFile(request: Request, env: Env, original?: Work) {
   }
 }
 
+async function removeFromSelections(env: Env, id: string) {
+  const { data: blocks, revision } = await readSection<BlockBase[]>(env.DB, 'blocks', () => []);
+  let changed = false;
+  for (const block of blocks) {
+    if (block.type !== 'gallery' || !block.payload.selection?.includes(id)) continue;
+    // An empty manual selection stays hidden. Never substitute the latest uploads.
+    block.payload.selection = block.payload.selection.filter((selected) => selected !== id);
+    changed = true;
+  }
+  if (changed) await writeSection(env.DB, 'blocks', blocks, revision);
+}
+
+async function deleteArchived(request: Request, env: Env, id: string) {
+  const { data, revision } = await gallerySection(env);
+  if (request.headers.get('if-match') !== String(revision)) throw conflict();
+  const item = data.items.find((work) => work.id === id);
+  if (!item) throw missing();
+  if (item.archived !== true)
+    throw new HttpError(409, 'not_archived', 'Сначала отправьте работу в архив.');
+
+  // Persist the exact keys and prevent restores before touching storage. R2 and
+  // the VPS can safely retry either delete, even if a previous one succeeded.
+  if (!item.deletionPending) {
+    item.deletionPending = true;
+    await writeSection(env.DB, 'gallery', data, revision);
+  }
+  try {
+    await removeFromSelections(env, id);
+    if (item.thumbnail) await env.BUCKET.delete(key(item, true));
+    await env.BUCKET.delete(key(item));
+    // Merge with unrelated edits made while the storage requests were in flight.
+    return json(
+      await updateGallery(env, (latest, version) => {
+        const index = latest.items.findIndex((work) => work.id === id && work.deletionPending);
+        if (index < 0) throw conflict();
+        latest.items.splice(index, 1);
+        return { ...latest, revision: version + 1 };
+      }),
+    );
+  } catch {
+    throw new HttpError(
+      503,
+      'delete_incomplete',
+      'Не удалось завершить удаление. В архиве нажмите «Завершить удаление».',
+    );
+  }
+}
+
 export async function galleryRoute(request: Request, env: Env, admin: boolean) {
   const base = admin ? '/api/admin/gallery' : '/api/gallery';
   const path = new URL(request.url).pathname.slice(base.length);
@@ -198,13 +247,15 @@ export async function galleryRoute(request: Request, env: Env, admin: boolean) {
   const file = path.match(/^\/files\/([\da-f-]{36})(\/preview)?$/);
   if (file && (method === 'GET' || method === 'HEAD' || (admin && method === 'POST' && file[2]))) {
     const item = await fileItem(env, file[1]!, admin);
-    if (!item) throw missing();
+    if (!item || item.deletionPending) throw missing();
     return method === 'POST'
       ? uploadFile(request, env, item)
       : fileResponse(request, env, item, !!file[2]);
   }
   if (!admin) throw missing();
   if (path === '/upload' && method === 'POST') return uploadFile(request, env);
+  const permanentId = path.match(/^\/items\/([\da-f-]{36})\/permanent$/)?.[1];
+  if (method === 'DELETE' && permanentId) return deleteArchived(request, env, permanentId);
   const body = await readJson(request);
   const id = path.match(/^\/items\/([\da-f-]{36})$/)?.[1];
   const result = await updateGallery(env, (data, revision) => {
@@ -214,6 +265,8 @@ export async function galleryRoute(request: Request, env: Env, admin: boolean) {
     } else if (id && (method === 'PATCH' || method === 'DELETE')) {
       const item = data.items.find((i) => i.id === id);
       if (!item) throw missing();
+      if (item.deletionPending)
+        throw new HttpError(409, 'deleting', 'Удаление уже началось. Восстановить работу нельзя.');
       // An older admin tab can still send DELETE. It must remain reversible.
       if (method === 'DELETE') item.archived = true;
       else Object.assign(item, WorkDetails.partial().strict().parse(body));

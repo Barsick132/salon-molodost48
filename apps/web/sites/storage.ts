@@ -46,23 +46,30 @@ export async function withSection<T>(
 ) {
   const { data, revision } = await readSection(db, section, defaults);
   const result = handle(data, revision);
-  if (write) {
-    const document = JSON.stringify(data);
-    const statement =
-      revision === 0
-        ? db
-            .prepare(
-              `INSERT OR IGNORE INTO ${tables[section]} (section, document, revision) VALUES (?, ?, 1)`,
-            )
-            .bind(section, document)
-        : db
-            .prepare(
-              `UPDATE ${tables[section]} SET document = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE section = ? AND revision = ?`,
-            )
-            .bind(document, section, revision);
-    if ((await statement.run()).meta.changes !== 1) {
-      throw new HttpError(409, 'conflict', 'Данные изменились. Обновите страницу и повторите.');
-    }
-  }
+  if (write) await writeSection(db, section, data, revision);
   return result;
+}
+
+export async function writeSection(
+  db: Database,
+  section: Section,
+  data: unknown,
+  revision: number,
+) {
+  const document = JSON.stringify(data);
+  const statement =
+    revision === 0
+      ? db
+          .prepare(
+            `INSERT OR IGNORE INTO ${tables[section]} (section, document, revision) VALUES (?, ?, 1)`,
+          )
+          .bind(section, document)
+      : db
+          .prepare(
+            `UPDATE ${tables[section]} SET document = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE section = ? AND revision = ?`,
+          )
+          .bind(document, section, revision);
+  if ((await statement.run()).meta.changes !== 1) {
+    throw new HttpError(409, 'conflict', 'Данные изменились. Обновите страницу и повторите.');
+  }
 }

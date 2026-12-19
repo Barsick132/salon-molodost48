@@ -5,6 +5,7 @@ export const teamRoleLabels = {
   analyst: 'Аналитик',
 } as const;
 export type TeamRole = keyof typeof teamRoleLabels;
+export const canDeleteGalleryWork = (role?: TeamRole) => role === 'owner' || role === 'admin';
 export type MemberRole = Exclude<TeamRole, 'owner'>;
 export interface TeamMember {
   id: string;

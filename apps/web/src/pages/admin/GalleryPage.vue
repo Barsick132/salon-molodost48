@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, nextTick } from 'vue';
-import { ImagePlus, X } from '@lucide/vue';
+import { ImagePlus, Trash2, X } from '@lucide/vue';
 import {
+  canDeleteGalleryWork,
   GalleryOptions,
   galleryFormats,
   MAX_GALLERY_ITEMS,
@@ -13,6 +14,7 @@ import {
 import { api, ApiError } from '@/api/client';
 import { emptyGallery, isVideo, workUrl } from '@/utils/gallery';
 import { thumbnail } from '@/utils/thumbnail';
+import { useAuthStore } from '@/stores/auth';
 import { useSiteStore } from '@/stores/site';
 import { useDialog } from '@/composables/useDialog';
 import type { ServiceCategorySummary } from '@/types/services';
@@ -23,6 +25,8 @@ import WorkThumb from '@/components/public/WorkThumb.vue';
 
 type AdminGallery = Gallery & { revision: number };
 const site = useSiteStore();
+const auth = useAuthStore();
+const canDelete = computed(() => canDeleteGalleryWork(auth.user?.role));
 const confirm = useDialog();
 const data = ref<AdminGallery>({ ...emptyGallery(), revision: 0 });
 const loading = ref(true);
@@ -42,6 +46,7 @@ const dragging = ref(false);
 const search = ref('');
 const showArchived = ref(false);
 const archivedCount = computed(() => data.value.items.filter((item) => item.archived).length);
+const canRestore = computed(() => data.value.items.some((i) => i.archived && !i.deletionPending));
 const activeCount = computed(() => data.value.items.length - archivedCount.value);
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase();
@@ -151,6 +156,58 @@ function toggleArchive(item: Work) {
     item.archived ? 'Работа возвращена из архива' : 'Работа отправлена в архив',
   );
 }
+const megabytes = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+const workSize = ({ size }: Work) =>
+  size < 1048576 ? Math.ceil(size / 1024) + ' КБ' : megabytes.format(size / 1048576) + ' МБ';
+const deleteLabel = (item: Work) =>
+  item.deletionPending ? 'Завершить удаление' : 'Удалить навсегда';
+
+async function deleteWork(item: Work) {
+  if (!item.archived || !canDelete.value || busy.value) return;
+  const revision = data.value.revision;
+  const kind = isVideo(item) ? 'Видео' : 'Фото';
+  const name = item.title
+    ? '«' + item.title + '»'
+    : 'без названия от ' + new Date(item.createdAt).toLocaleString('ru-RU');
+  const preview = item.thumbnail ? (isVideo(item) ? ' и обложку' : ' и миниатюру') : '';
+  const approved = await confirm.confirmDanger({
+    title: item.deletionPending
+      ? 'Завершить удаление?'
+      : 'Удалить ' + kind.toLowerCase() + ' навсегда?',
+    message:
+      `${kind} ${name} · ${workSize(item)}\n\n` +
+      `Удалим с сервера оригинал${preview}. Восстановить работу из архива будет нельзя.`,
+    confirmLabel: deleteLabel(item),
+  });
+  if (!approved || busy.value || !canDelete.value) return;
+  busy.value = true;
+  error.value = notice.value = '';
+  try {
+    apply(
+      await api<AdminGallery>('/admin/gallery/items/' + item.id + '/permanent', {
+        method: 'DELETE',
+        headers: { 'If-Match': String(revision) },
+      }),
+    );
+    notice.value = 'Работа удалена навсегда';
+  } catch (e) {
+    // The server may have removed some or all files before losing the response.
+    const latest = await api<AdminGallery>('/admin/gallery', { cache: 'no-store' }).catch(
+      () => null,
+    );
+    if (!latest) {
+      failed.value = true;
+      return;
+    }
+    apply(latest);
+    const current = latest.items.find((i) => i.id === item.id);
+    if (!current) notice.value = 'Этой работы больше нет в галерее';
+    else if (!current.archived) error.value = 'Работу уже вернули из архива. Она не удалена.';
+    else error.value = trouble(e);
+  } finally {
+    busy.value = false;
+  }
+}
 async function upload(files?: FileList | null) {
   dragging.value = false;
   if (!files?.length || busy.value) return;
@@ -242,7 +299,7 @@ async function upload(files?: FileList | null) {
           После включения модуля посетители увидят все работы, кроме архивных.
         </template>
         <template v-else-if="!activeCount">
-          Загрузите работу{{ archivedCount ? ' или верните её из архива' : '' }}, чтобы галерея
+          Загрузите работу{{ canRestore ? ' или верните её из архива' : '' }}, чтобы галерея
           появилась на сайте.
         </template>
         <template v-else>
@@ -318,12 +375,18 @@ async function upload(files?: FileList | null) {
           </label>
         </div>
         <p v-if="!activeCount && !showArchived">
-          Все работы в архиве. Включите «Показать архивные», чтобы вернуть их в галерею.
+          Все работы в архиве. Включите «Показать архивные», чтобы увидеть их.
         </p>
         <p v-else-if="!filtered.length">По этому запросу работ не найдено.</p>
         <div class="shelf">
           <article v-for="item in filtered" :key="item.id" :class="{ archived: item.archived }">
+            <div v-if="item.deletionPending" class="open pending">
+              <Trash2 :size="26" aria-hidden="true" />
+              <p>Удаление не завершено</p>
+              <small v-if="!canDelete">Обратитесь к администратору.</small>
+            </div>
             <button
+              v-else
               class="open"
               type="button"
               @click="edit(item)"
@@ -339,18 +402,30 @@ async function upload(files?: FileList | null) {
               }}</strong
               ><small
                 >{{ new Date(item.createdAt).toLocaleDateString('ru-RU') }} ·
-                {{ (item.size / 1048576).toFixed(1) }} МБ</small
+                {{ workSize(item) }}</small
               >
             </div>
             <footer>
-              <button class="btn" :disabled="busy" @click="edit(item)">Изменить</button>
+              <template v-if="!item.deletionPending">
+                <button class="btn" :disabled="busy" @click="edit(item)">Изменить</button>
+                <button
+                  class="btn"
+                  :disabled="busy"
+                  :class="{ 'btn--primary': item.archived }"
+                  @click="toggleArchive(item)"
+                >
+                  {{ item.archived ? 'Вернуть из архива' : 'Отправить в архив' }}
+                </button>
+              </template>
               <button
-                class="btn"
+                v-if="item.archived && canDelete"
+                type="button"
+                class="btn remove"
                 :disabled="busy"
-                :class="{ 'btn--primary': item.archived }"
-                @click="toggleArchive(item)"
+                @click="deleteWork(item)"
               >
-                {{ item.archived ? 'Вернуть из архива' : 'Отправить в архив' }}
+                <Trash2 :size="17" aria-hidden="true" />
+                {{ deleteLabel(item) }}
               </button>
             </footer>
           </article>
@@ -589,6 +664,15 @@ article {
 .archived .work-thumb {
   opacity: 0.65;
 }
+.pending {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  text-align: center;
+  background: var(--color-surface-2);
+}
 .open:hover :deep(img) {
   transform: scale(1.04);
 }
@@ -620,6 +704,16 @@ article footer {
 article .btn {
   flex-grow: 1;
   padding: 0.4rem 0.5rem;
+  min-height: 44px;
+}
+article .remove {
+  flex-basis: 100%;
+  color: var(--color-danger);
+  border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
+}
+article .remove:hover:not(:disabled) {
+  border-color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface-1));
 }
 .close {
   margin-left: auto;

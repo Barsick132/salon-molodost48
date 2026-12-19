@@ -90,6 +90,25 @@ test('media includes archived records, immutable previews, old previews and priv
   );
 });
 
+test('only archived works pending deletion can omit media, with IDs still validated', () => {
+  const work = {
+    id,
+    mime: 'video/mp4',
+    size: 423,
+    thumbnail: true,
+    archived: true,
+    deletionPending: true,
+  };
+  const media = (...items) =>
+    requiredMedia({ ...tables(), content: [], gallery: [document('gallery', { items })] });
+  assert.deepEqual(media(work), []);
+  assert.equal(media({ ...work, archived: false }).length, 2);
+  assert.equal(media({ ...work, deletionPending: 'true' }).length, 2);
+  assert.throws(() => media(work, { ...work, archived: false }), /Invalid gallery data/);
+  assert.throws(() => media({ ...work, id: '../other' }), /Invalid gallery data/);
+  assert.throws(() => media({ ...work, mime: 'text/plain' }), /Invalid gallery data/);
+});
+
 test('initial import retains analytics, revisions, audit and roles without sessions or invites', async (t) => {
   const { run, dest, data, media, body } = await fixture(t);
   const member = {
