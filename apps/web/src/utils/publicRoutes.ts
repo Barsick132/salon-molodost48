@@ -1,10 +1,13 @@
 import type { PublicSettings } from '@molodost/shared';
 
-type Visibility = Pick<PublicSettings, 'pages' | 'gallery' | 'promotions' | 'vacancies'>;
+type Visibility = Pick<
+  PublicSettings,
+  'pages' | 'gallery' | 'products' | 'promotions' | 'vacancies'
+>;
 
 // Normalize known public routes only. Never rewrite media, admin or custom paths.
 export function canonicalPath(path: string) {
-  return /^\/(?:(?:contacts|gallery|services)|(?:promotions|vacancies)(?:\/[a-f0-9-]{36})?)\/?$/i.test(
+  return /^\/(?:(?:contacts|gallery|services)|(?:products|promotions|vacancies)(?:\/[a-f0-9-]{36})?)\/?$/i.test(
     path,
   )
     ? path.replace(/\/$/, '').toLowerCase()
@@ -14,6 +17,7 @@ export function publicNavigation(site: Visibility, homeLabel = 'Главная')
   return [
     { to: '/', label: homeLabel },
     ...(site.pages.servicesEnabled ? [{ to: '/services', label: 'Услуги' }] : []),
+    ...(site.products ? [{ to: '/products', label: site.products.title }] : []),
     ...(site.promotions ? [{ to: '/promotions', label: site.promotions.title }] : []),
     ...(site.gallery?.inNav ? [{ to: '/gallery', label: site.gallery.title }] : []),
     ...(site.vacancies ? [{ to: '/vacancies', label: site.vacancies.title }] : []),
@@ -38,6 +42,8 @@ export function availableLink(href: string, site: Visibility, origin: string) {
       return !!site.gallery;
     case 'promotions':
       return !!site.promotions;
+    case 'products':
+      return !!site.products;
     case 'vacancies':
       return !!site.vacancies;
     default:

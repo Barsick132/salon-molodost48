@@ -115,6 +115,7 @@ const sections: Record<string, string> = {
   services: 'Услуги и цены',
   vacancies: 'Вакансии',
   promotions: 'Акции',
+  products: 'Товары',
   media: 'Изображения',
 };
 const actions: Record<string, string> = {

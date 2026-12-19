@@ -18,8 +18,8 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{1
 
 export type Choice = 'allow' | 'deny' | null;
 export type ViewedPage =
-  | { page: Exclude<MetricPage, 'promotion' | 'vacancy'>; target?: never }
-  | { page: 'promotion' | 'vacancy'; target: string };
+  | { page: Exclude<MetricPage, 'promotion' | 'product' | 'vacancy'>; target?: never }
+  | { page: 'promotion' | 'product' | 'vacancy'; target: string };
 export type MeasureAction = (
   action: Exclude<MetricAction, 'view'>,
   area: MetricArea,
@@ -68,7 +68,8 @@ function validTarget(action: MetricAction, target?: string) {
   if (action === 'navigate') return target && Object.hasOwn(pageLabels, target);
   if (action === 'social') return socialNetworks.some((item) => item.key === target);
   if (action === 'category') return target && /^[a-z0-9-]{1,80}$/.test(target);
-  if (['work', 'promotion', 'vacancy'].includes(action)) return target && uuid.test(target);
+  if (['work', 'promotion', 'product', 'vacancy'].includes(action))
+    return target && uuid.test(target);
   return target === undefined;
 }
 

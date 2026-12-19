@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ContentIconField from '@/components/admin/ContentIconField.vue';
 import SwitchTrack from '@/components/ui/SwitchTrack.vue';
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { shallowRef, ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import {
   ArrowDown,
   ArrowLeft,
@@ -21,6 +21,9 @@ import {
   PromotionBlock,
   PromotionOptions,
   type Promotions,
+  ProductBlock,
+  ProductOptions,
+  type Products,
   type Gallery,
   type BlockPayloadByType,
 } from '@molodost/shared';
@@ -44,17 +47,49 @@ import { useRoute, useRouter } from 'vue-router';
 import { useMediaQuery } from '@vueuse/core';
 import { emptyGallery, chooseWorks } from '@/utils/gallery';
 import { selectedPromotions } from '@/utils/promotions';
+import { selectedProducts } from '@/utils/products';
 import PagePreview from '@/components/admin/PagePreview.vue';
 import GalleryFields from '@/components/admin/GalleryFields.vue';
 import PromotionFields from '@/components/admin/PromotionFields.vue';
+import ProductFields from '@/components/admin/ProductFields.vue';
 import BlockArt from '@/components/admin/BlockArt.vue';
 
 const gallery = ref<Gallery>(emptyGallery());
 const galleryFailed = ref(false);
 const galleryLoading = ref(false);
-const promotions = ref<Promotions>({ options: PromotionOptions.parse({}), items: [] });
-const promotionsFailed = ref(false);
-const promotionsLoading = ref(false);
+function listingSource<T>(path: string, initial: T) {
+  const data = shallowRef<T>(initial);
+  const failed = ref(false);
+  const loading = ref(false);
+  async function load() {
+    if (loading.value) return;
+    loading.value = true;
+    try {
+      data.value = await api<T>(path);
+      failed.value = false;
+    } catch {
+      failed.value = true;
+    } finally {
+      loading.value = false;
+    }
+  }
+  return { data, failed, loading, load };
+}
+const {
+  data: promotions,
+  failed: promotionsFailed,
+  loading: promotionsLoading,
+  load: getPromotions,
+} = listingSource<Promotions>('/admin/promotions', {
+  options: PromotionOptions.parse({}),
+  items: [],
+});
+const {
+  data: products,
+  failed: productsFailed,
+  loading: productsLoading,
+  load: getProducts,
+} = listingSource<Products>('/admin/products', { options: ProductOptions.parse({}), items: [] });
 const route = useRoute();
 const router = useRouter();
 const library = ref<HTMLDialogElement>();
@@ -66,6 +101,7 @@ const mobilePreview = ref<HTMLDialogElement>();
 const activeId = ref('');
 const galleryForm = ref<GalleryBlock>(GalleryBlock.parse({}));
 const promotionForm = ref<PromotionBlock>(PromotionBlock.parse({}));
+const productForm = ref<ProductBlock>(ProductBlock.parse({}));
 const blankFaq = (): BlockPayloadByType['faq'] => ({
   title: 'Перед визитом',
   items: [{ question: '', answer: '' }],
@@ -164,12 +200,14 @@ const TYPE_LABEL: Record<BlockType, string> = {
   'cta-strip': 'Запись',
   gallery: 'Фото и видео',
   promotions: 'Акции',
+  products: 'Товары',
   catalogue: 'Услуги',
   faq: 'Вопросы и ответы',
 };
 
 const choices: { type: BlockType; purpose: string }[] = [
   { type: 'gallery', purpose: 'Показать результат работы мастеров и дать ссылку на весь альбом.' },
+  { type: 'products', purpose: 'Собрать подборку средств и дать ссылку на весь каталог.' },
   { type: 'promotions', purpose: 'Выбрать акции для главной и дать ссылку на все предложения.' },
   { type: 'faq', purpose: 'Ответить на вопросы о подготовке к визиту, записи и переносе.' },
   { type: 'hero', purpose: 'Представить салон с помощью обложки, заголовка и кнопок.' },
@@ -185,6 +223,7 @@ function unavailable(type: BlockType) {
   if (type === 'catalogue' && !auth.canOpen('services')) return true;
   return (
     (type === 'gallery' && (galleryFailed.value || galleryLoading.value)) ||
+    (type === 'products' && (productsFailed.value || productsLoading.value)) ||
     (type === 'promotions' && (promotionsFailed.value || promotionsLoading.value))
   );
 }
@@ -199,6 +238,14 @@ function reason(b: BlockBase) {
     if (galleryFailed.value) return 'Галерея недоступна';
     if (!gallery.value.options.enabled) return 'Модуль выключен';
     if (!chooseWorks(gallery.value.items, b.payload).length) return 'Нет работ для показа';
+  }
+  if (b.type === 'products') {
+    if (productsLoading.value) return 'Загружаем товары…';
+    if (productsFailed.value) return 'Товары недоступны';
+    if (!products.value.options.enabled) return 'Модуль выключен';
+    if (!b.payload.selection.length) return 'Товары не выбраны';
+    if (!selectedProducts(products.value.items, b.payload.selection).length)
+      return 'Все товары подборки в архиве';
   }
   if (b.type === 'promotions') {
     if (promotionsFailed.value) return 'Акции недоступны';
@@ -353,6 +400,7 @@ function openCreate(type: BlockType) {
   compactPreview.value = false;
   galleryForm.value = GalleryBlock.parse({});
   promotionForm.value = PromotionBlock.parse({});
+  productForm.value = ProductBlock.parse({});
   faq.value = blankFaq();
   editing.value = { kind: 'new' };
   formError.value = '';
@@ -376,6 +424,7 @@ function closeEdit() {
 function populateForm(b: BlockBase) {
   motion.value = b.payload.motion !== false;
   if (b.type === 'promotions') promotionForm.value = PromotionBlock.parse(b.payload);
+  if (b.type === 'products') productForm.value = ProductBlock.parse(b.payload);
   if (b.type === 'gallery')
     galleryForm.value = { ...b.payload, selection: [...b.payload.selection] };
   if (b.type === 'faq')
@@ -412,6 +461,7 @@ function populateForm(b: BlockBase) {
 function buildPayload(type: BlockType) {
   if (type === 'gallery') return galleryForm.value;
   if (type === 'promotions') return promotionForm.value;
+  if (type === 'products') return productForm.value;
   if (type === 'faq') return faq.value;
   if (type === 'hero') {
     const [imageUrl = '', ...slides] = heroPhotos.value;
@@ -552,6 +602,7 @@ const summary = (b: BlockBase): string => {
   if (b.type === 'catalogue') return site.settings.servicesSection.title || 'Витрина каталога';
   if (b.type === 'gallery') return b.payload.title || gallery.value.options.title;
   if (b.type === 'promotions') return b.payload.title || promotions.value.options.title;
+  if (b.type === 'products') return b.payload.title || products.value.options.title;
   if (b.type === 'faq') return b.payload.title;
   if (b.type === 'cta-strip') return b.payload.title;
   return '';
@@ -570,27 +621,21 @@ async function getGallery() {
     galleryLoading.value = false;
   }
 }
-async function getPromotions() {
-  if (promotionsLoading.value) return;
-  promotionsLoading.value = true;
-  try {
-    promotions.value = await api<Promotions>('/admin/promotions');
-    promotionsFailed.value = false;
-  } catch {
-    promotionsFailed.value = true;
-  } finally {
-    promotionsLoading.value = false;
-  }
-}
 onMounted(async () => {
-  await Promise.all([refreshBlocks(), getGallery(), getPromotions(), site.fetch()]);
+  await Promise.all([refreshBlocks(), getGallery(), getPromotions(), getProducts(), site.fetch()]);
   if (disposed || store.error) return;
   const block = sortedBlocks.value.find((b) => b.id === route.query.edit);
-  if (route.query.edit === 'promotions' && !promotionsFailed.value) {
-    const first = sortedBlocks.value.find((b) => b.type === 'promotions');
+  const target = route.query.edit;
+  if ((target === 'promotions' || target === 'products') && !unavailable(target)) {
+    const first = sortedBlocks.value.find((b) => b.type === target);
     if (first) openEdit(first);
-    else openCreate('promotions');
-  } else if (block?.type === 'gallery' || block?.type === 'promotions') openEdit(block);
+    else openCreate(target);
+  } else if (
+    block?.type === 'gallery' ||
+    block?.type === 'promotions' ||
+    block?.type === 'products'
+  )
+    openEdit(block);
   else if (route.query.add === 'gallery' && !galleryFailed.value) openCreate('gallery');
   else if (route.query.focus === 'catalogue') {
     const catalogue = sortedBlocks.value.find((b) => b.type === 'catalogue');
@@ -644,6 +689,10 @@ onMounted(async () => {
     <div v-if="promotionsFailed" class="alert" role="alert">
       Не удалось загрузить акции.
       <button class="btn" :disabled="promotionsLoading" @click="getPromotions">Повторить</button>
+    </div>
+    <div v-if="productsFailed" class="alert" role="alert">
+      Не удалось загрузить товары.
+      <button class="btn" :disabled="productsLoading" @click="getProducts">Повторить</button>
     </div>
     <div v-if="site.error" class="alert" role="alert">
       Не удалось загрузить настройки сайта.
@@ -744,6 +793,9 @@ onMounted(async () => {
               <RouterLink v-if="b.type === 'promotions'" class="link-btn" to="/admin/promotions"
                 >Управлять акциями</RouterLink
               >
+              <RouterLink v-if="b.type === 'products'" class="link-btn" to="/admin/products"
+                >Управлять товарами</RouterLink
+              >
               <span v-if="reason(b)" class="reason">{{ reason(b) }}</span>
               <button
                 v-if="b.type !== 'catalogue'"
@@ -774,6 +826,7 @@ onMounted(async () => {
         :blocks="sortedBlocks"
         :gallery="gallery"
         :promotions="promotions"
+        :products="products"
         :focus-id="activeId"
         @edit="editFromPreview"
       />
@@ -792,6 +845,7 @@ onMounted(async () => {
           :blocks="sortedBlocks"
           :gallery="gallery"
           :promotions="promotions"
+          :products="products"
           @edit="editFromPreview"
         />
       </dialog>
@@ -881,6 +935,14 @@ onMounted(async () => {
                 :loading="promotionsLoading"
                 :failed="promotionsFailed"
                 @refresh="getPromotions"
+              />
+              <ProductFields
+                v-else-if="editType === 'products'"
+                v-model="productForm"
+                :products="products"
+                :loading="productsLoading"
+                :failed="productsFailed"
+                @refresh="getProducts"
               />
               <template v-else-if="editType === 'faq'">
                 <Field label="Заголовок блока"
@@ -1255,6 +1317,7 @@ onMounted(async () => {
             :blocks="draftBlocks"
             :gallery="gallery"
             :promotions="promotions"
+            :products="products"
             :focus-id="focusId"
           />
         </div>

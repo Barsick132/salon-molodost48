@@ -19,9 +19,11 @@ import BookingLink from '@/components/public/BookingLink.vue';
 
 import WorksDisplay from '@/components/public/WorksDisplay.vue';
 import PromotionsDisplay from '@/components/public/PromotionsDisplay.vue';
+import ProductsDisplay from '@/components/public/ProductsDisplay.vue';
 import { chooseWorks } from '@/utils/gallery';
 import { selectedPromotions } from '@/utils/promotions';
-import type { Gallery, Work, Promotion, Promotions } from '@molodost/shared';
+import { selectedProducts } from '@/utils/products';
+import type { Gallery, Work, Promotion, Promotions, Product, Products } from '@molodost/shared';
 import { usePublicRefresh } from '@/composables/usePublicRefresh';
 import { initialPageKey } from '@/utils/initialPage';
 import { usePageMeasurement } from '@/composables/useMeasurement';
@@ -30,6 +32,7 @@ const props = defineProps<{
   preview?: BlockBase[];
   gallery?: Gallery;
   promotions?: Promotions;
+  products?: Products;
   focusId?: string;
 }>();
 const site = useSiteStore();
@@ -44,7 +47,7 @@ const measure = usePageMeasurement(
 );
 if (!props.preview)
   usePublicRefresh((newDay) => {
-    if (newDay || store.promotions.length) void store.fetchPublic();
+    if (newDay || store.promotions.length || store.products.length) void store.fetchPublic();
   });
 const categories = ref<ServiceCategorySummary[]>(initial?.categories ?? []);
 const catalogueError = ref(false);
@@ -96,10 +99,21 @@ const promotionSets = computed(() => {
   }
   return result;
 });
+const productSets = computed(() => {
+  const result = new Map<string, Product[]>();
+  const items = props.preview ? (props.products?.items ?? []) : store.products;
+  for (const b of pageBlocks.value) {
+    if (b.type !== 'products' || b.enabled === false) continue;
+    if (props.preview && props.focusId !== b.id && !props.products?.options.enabled) continue;
+    result.set(b.id, selectedProducts(items, b.payload.selection));
+  }
+  return result;
+});
 const sections = computed(() => {
   const list = pageBlocks.value.filter((b) => {
     if (b.enabled === false) return false;
     if (b.type === 'promotions') return promotionSets.value.get(b.id)?.length;
+    if (b.type === 'products') return productSets.value.get(b.id)?.length;
     if (b.type === 'gallery')
       return (
         workSets.value.get(b.id)?.length &&
@@ -246,28 +260,40 @@ watch(
         </div>
       </div>
 
-      <div v-else-if="b.type === 'promotions'" class="container">
+      <div v-else-if="b.type === 'promotions' || b.type === 'products'" class="container">
         <div class="catalogue-heading">
           <div>
             <h2>
               {{
                 b.payload.title ||
-                promotions?.options.title ||
-                site.settings.promotions?.title ||
-                'Акции'
+                props[b.type]?.options.title ||
+                site.settings[b.type]?.title ||
+                (b.type === 'products' ? 'Товары' : 'Акции')
               }}
             </h2>
             <p v-if="b.payload.description" class="description">{{ b.payload.description }}</p>
           </div>
           <RouterLink
             v-if="b.payload.showLink"
-            to="/promotions"
+            :to="'/' + b.type"
             class="all-link"
-            @click.capture="measure('navigate', 'promotions', 'promotions')"
-            >Все акции</RouterLink
+            @click.capture="measure('navigate', b.type, b.type)"
           >
+            {{ b.type === 'products' ? 'Все товары' : 'Все акции' }}
+          </RouterLink>
         </div>
-        <PromotionsDisplay :items="promotionSets.get(b.id) ?? []" home :preview="!!preview" />
+        <ProductsDisplay
+          v-if="b.type === 'products'"
+          :items="productSets.get(b.id) ?? []"
+          home
+          :preview="!!preview"
+        />
+        <PromotionsDisplay
+          v-else
+          :items="promotionSets.get(b.id) ?? []"
+          home
+          :preview="!!preview"
+        />
       </div>
       <div v-else-if="b.type === 'gallery'" class="container">
         <div class="catalogue-heading">
@@ -467,6 +493,7 @@ h2,
   font-weight: 750;
   color: var(--color-text-primary);
 }
+.products .products-display,
 .promotions .offers,
 .gallery .works {
   margin-top: clamp(1.5rem, 3.25vw, 3.5rem);

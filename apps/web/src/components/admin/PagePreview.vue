@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { Monitor, Smartphone } from '@lucide/vue';
-import { promotionStatus, type Gallery, type Promotions } from '@molodost/shared';
+import { promotionStatus, type Gallery, type Products, type Promotions } from '@molodost/shared';
 import type { BlockBase } from '@/stores/blocks';
 import { chooseWorks } from '@/utils/gallery';
 import { selectedPromotions } from '@/utils/promotions';
+import { selectedProducts } from '@/utils/products';
 import { useTheme } from '@/utils/theme';
 import { useSiteStore } from '@/stores/site';
 import { paletteStyles } from '@/utils/accent';
@@ -16,6 +17,7 @@ const props = defineProps<{
   blocks: BlockBase[];
   gallery: Gallery;
   promotions: Promotions;
+  products: Products;
   focusId?: string;
   interactive?: boolean;
 }>();
@@ -30,8 +32,13 @@ const width = ref(390);
 const viewport = computed(() => (device.value === 'phone' ? 390 : 1280));
 const zoom = computed(() => Math.min(1, width.value / viewport.value));
 const focused = computed(() => props.blocks.find((b) => b.id === props.focusId));
-const promotionNote = computed(() => {
-  if (!props.interactive || focused.value?.type !== 'promotions') return '';
+const selectionNote = computed(() => {
+  if (!props.interactive) return '';
+  if (focused.value?.type === 'products')
+    return selectedProducts(props.products.items, focused.value.payload.selection).length
+      ? ''
+      : 'Выберите товары для показа. Пустая подборка на сайте скрыта.';
+  if (focused.value?.type !== 'promotions') return '';
   const items = selectedPromotions(
     props.promotions.items,
     focused.value.payload.selection,
@@ -107,7 +114,7 @@ function scrollToFocus() {
 function jump() {
   nextTick(() => requestAnimationFrame(scrollToFocus));
 }
-watch([() => props.focusId, device, noWorks, promotionNote], jump);
+watch([() => props.focusId, device, noWorks, selectionNote], jump);
 watch(preference, (mode) => {
   if (target.value) target.value.ownerDocument.documentElement.dataset.theme = mode;
 });
@@ -198,7 +205,7 @@ onBeforeUnmount(() => {
     <p v-else-if="noWorks" role="note">
       В подборке пока нет доступных работ. Пустой блок на сайте скрыт.
     </p>
-    <p v-else-if="promotionNote" role="note">{{ promotionNote }}</p>
+    <p v-else-if="selectionNote" role="note">{{ selectionNote }}</p>
     <p v-else-if="!interactive">Нажмите на блок в макете, чтобы его изменить.</p>
     <div class="paper" ref="host">
       <iframe
@@ -220,6 +227,7 @@ onBeforeUnmount(() => {
           :preview="blocks"
           :gallery="previewGallery"
           :promotions="promotions"
+          :products="products"
           :focus-id="interactive ? focusId : undefined"
         />
       </main>

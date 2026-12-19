@@ -199,6 +199,7 @@ describe('shared/blocks — BlockPayloadByType', () => {
       catalogue: {},
       gallery: {},
       promotions: {},
+      products: {},
       faq: { items: [{ question: 'Как записаться?', answer: 'По телефону.' }] },
     };
     for (const type of BlockType.options) {

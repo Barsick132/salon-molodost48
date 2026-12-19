@@ -1,4 +1,8 @@
-import { PROMOTION_IMAGE_PREFIX, VACANCY_IMAGE_PREFIX } from '@molodost/shared';
+import {
+  PRODUCT_IMAGE_PREFIX,
+  PROMOTION_IMAGE_PREFIX,
+  VACANCY_IMAGE_PREFIX,
+} from '@molodost/shared';
 import { HttpError, json } from './http';
 
 export interface Bucket {
@@ -58,7 +62,11 @@ export function matchesFormat(data: ArrayBuffer, ext: string): boolean {
 }
 
 // Images within these namespaces must pass the corresponding publication check.
-const prefixes = { vacancies: VACANCY_IMAGE_PREFIX, promotions: PROMOTION_IMAGE_PREFIX };
+const prefixes = {
+  vacancies: VACANCY_IMAGE_PREFIX,
+  promotions: PROMOTION_IMAGE_PREFIX,
+  products: PRODUCT_IMAGE_PREFIX,
+};
 type ImageScope = 'media' | keyof typeof prefixes;
 const imageKey = (scope: ImageScope, name: string) =>
   scope === 'media' ? name : scope + '/' + name;

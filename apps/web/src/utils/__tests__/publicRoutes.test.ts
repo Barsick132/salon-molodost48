@@ -16,6 +16,7 @@ it('checks the same module flags for buttons and navigation without hiding a dir
     '/Vacancies/',
     '/promotions?from=home',
     '/promotions/offer',
+    '/products',
     origin + '/vacancies#more',
   ])
     expect(allowed(url)).toBe(false);
@@ -28,6 +29,10 @@ it('checks the same module flags for buttons and navigation without hiding a dir
   ])
     expect(allowed(url)).toBe(true);
   expect(publicNavigation(settings).map((x) => x.to)).not.toContain('/gallery');
+  settings.products = { title: 'Домашний уход' };
+  expect(allowed('/products/item')).toBe(true);
+  expect(publicNavigation(settings)).toContainEqual({ to: '/products', label: 'Домашний уход' });
+  expect(canonicalPath('/Products/')).toBe('/products');
   settings.promotions = { title: 'Акции' };
   expect(allowed('/promotions/')).toBe(true);
   expect(publicNavigation(settings).map((x) => x.to)).toContain('/promotions');
@@ -39,7 +44,7 @@ it('keeps only recognized internal authenticated destinations and editor paramet
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      ...['analytics', 'vacancies', 'promotions', 'blocks'].map((key) => ({
+      ...['analytics', 'vacancies', 'promotions', 'products', 'blocks'].map((key) => ({
         path: '/admin/' + key,
         name: 'admin-' + key,
         component: {},
@@ -53,6 +58,8 @@ it('keeps only recognized internal authenticated destinations and editor paramet
     '/admin/analytics',
     '/admin/blocks?edit=promotions',
     '/admin/promotions',
+    '/admin/products',
+    '/admin/blocks?edit=products',
     '/admin/vacancies',
     '/admin/blocks?focus=catalogue',
   ])

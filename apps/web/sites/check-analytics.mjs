@@ -178,6 +178,21 @@ async function checkClickTargets(db, send, report) {
   const globalClicks = (await report()).clicks.filter((row) => row.page === 'promotion');
   assert.equal(globalClicks.length, 2);
   assert.ok(globalClicks.every((row) => !row.target && !row.targetId));
+  const product = { id: crypto.randomUUID(), title: 'Масло', archived: false, price: 1200 };
+  const products = db.prepare(
+    "INSERT OR REPLACE INTO products(section,document,revision) VALUES('products',?,1)",
+  );
+  const setProducts = (enabled) =>
+    products.run(JSON.stringify({ options: { enabled }, items: [product] }));
+  setProducts(true);
+  const click = { page: 'products', action: 'product', area: 'products', target: product.id };
+  assert.equal(await send(click), 204);
+  assert.equal(await send({ page: 'product', target: product.id }), 204);
+  const row = (await report()).clicks.find((item) => item.action === 'product');
+  assert.equal(row.targetId, product.id);
+  assert.equal(row.target, product.title);
+  setProducts(false);
+  assert.equal(await send(click), 400);
 }
 
 export async function checkAnalytics(admin, guest, fetchSite, owner) {

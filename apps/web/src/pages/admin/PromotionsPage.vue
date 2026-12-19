@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useIntervalFn } from '@vueuse/core';
 import {
   Archive,
@@ -16,104 +16,53 @@ import {
   PromotionOptions,
   promotionStatus,
   promotionToday,
-  type Promotions,
-  type Promotion,
-  type PromotionDetails,
 } from '@molodost/shared';
-import { api, ApiError } from '@/api/client';
 import ModuleHeader from '@/components/admin/ModuleHeader.vue';
 import OrderControls from '@/components/admin/OrderControls.vue';
 import PromotionEditor from '@/components/admin/PromotionEditor.vue';
 import { Btn, Flash } from '@/components/ui';
-import type { BlockBase } from '@/stores/blocks';
-import { useSiteStore } from '@/stores/site';
 import { useDialog } from '@/composables/useDialog';
-import { useRowDrag } from '@/composables/useRowDrag';
+import { useAdminListing } from '@/composables/useAdminListing';
 import { promotionPeriod, promotionStatusLabel } from '@/utils/promotions';
-import { orderedIdsAfterMove } from '@/utils/reorder';
 
-type AdminPromotions = Promotions & { revision: number };
-const site = useSiteStore();
 const dialog = useDialog();
-const data = ref<AdminPromotions>({ options: PromotionOptions.parse({}), items: [], revision: 0 });
-const loading = ref(true);
-const failed = ref(false);
-const busy = ref(false);
-const error = ref('');
-const notice = ref('');
-const editor = ref<'settings' | 'new' | Promotion>();
-const showArchived = ref(false);
+const {
+  data,
+  loading,
+  failed,
+  busy,
+  error,
+  notice,
+  editor,
+  showArchived,
+  selected,
+  archivedCount,
+  filtered,
+  previousOrder,
+  load,
+  edit,
+  update,
+  save,
+  toggleArchive,
+  move,
+  startDrag,
+  dragOver,
+  dropOn,
+  endDrag,
+  dragClasses,
+} = useAdminListing('promotions', PromotionOptions.parse({}));
 const today = ref(promotionToday());
-useIntervalFn(() => {
+function refreshToday() {
   today.value = promotionToday();
-}, 60_000);
+}
+useIntervalFn(refreshToday, 60_000);
+watch(data, refreshToday);
 
 const rows = computed(() =>
-  data.value.items.map((item) => ({ item, status: promotionStatus(item, today.value) })),
-);
-const selected = ref(new Set<string>());
-const archivedCount = computed(
-  () => rows.value.filter(({ status }) => status === 'archived').length,
+  filtered.value.map((item) => ({ item, status: promotionStatus(item, today.value) })),
 );
 const activeCount = computed(() => rows.value.filter(({ status }) => status === 'active').length);
 const published = computed(() => data.value.options.enabled && activeCount.value > 0);
-const visible = (item: Promotion) => showArchived.value || !item.archived;
-const filtered = computed(() => rows.value.filter(({ item }) => visible(item)));
-const previousOrder = ref<string[]>();
-const { startDrag, dragOver, dropOn, endDrag, dragClasses } = useRowDrag<Promotion>(move);
-
-watch(showArchived, () => {
-  previousOrder.value = undefined;
-  endDrag();
-});
-
-async function load() {
-  loading.value = true;
-  failed.value = false;
-  try {
-    const [promotions, home] = await Promise.all([
-      api<AdminPromotions>('/admin/promotions'),
-      api<{ blocks: BlockBase[] }>('/admin/blocks'),
-    ]);
-    data.value = promotions;
-    selected.value = new Set(
-      home.blocks.flatMap((b) => (b.type === 'promotions' ? b.payload.selection : [])),
-    );
-  } catch {
-    failed.value = true;
-  } finally {
-    loading.value = false;
-  }
-}
-onMounted(load);
-
-function edit(target: 'settings' | 'new' | Promotion) {
-  notice.value = error.value = '';
-  editor.value = target;
-}
-
-async function update(path: string, body: unknown, message: string, undo?: string[]) {
-  if (busy.value) return;
-  busy.value = true;
-  error.value = notice.value = '';
-  try {
-    data.value = await api<AdminPromotions>('/admin/promotions' + path, {
-      method: path ? 'PUT' : 'POST',
-      body,
-      headers: { 'If-Match': String(data.value.revision) },
-    });
-    today.value = promotionToday();
-    previousOrder.value = undo;
-    notice.value = message;
-    editor.value = undefined;
-    await site.fetch(true);
-  } catch (e) {
-    error.value =
-      e instanceof ApiError ? e.message : 'Не удалось сохранить изменения. Проверьте соединение.';
-  } finally {
-    busy.value = false;
-  }
-}
 
 async function switchModule() {
   const enabled = !data.value.options.enabled;
@@ -133,30 +82,6 @@ async function switchModule() {
     { ...data.value.options, enabled },
     enabled ? 'Модуль включён' : 'Модуль выключен',
   );
-}
-
-function save(details: PromotionDetails | FormData) {
-  const id = typeof editor.value === 'object' ? editor.value.id : '';
-  return update(id ? '/' + id : '', details, id ? 'Изменения сохранены' : 'Акция добавлена');
-}
-
-function toggleArchive({ id, ...details }: Promotion) {
-  return update(
-    '/' + id,
-    { ...details, archived: !details.archived },
-    details.archived ? 'Акция возвращена из архива' : 'Акция отправлена в архив',
-  );
-}
-
-function move(row: Promotion, destination: -1 | 1 | string) {
-  const ids = orderedIdsAfterMove(data.value.items, row.id, destination, visible);
-  if (ids)
-    void update(
-      '/order',
-      { ids },
-      'Порядок сохранён',
-      data.value.items.map((item) => item.id),
-    );
 }
 </script>
 
@@ -245,7 +170,7 @@ function move(row: Promotion, destination: -1 | 1 | string) {
       </p>
       <div v-else class="list">
         <article
-          v-for="({ item, status }, index) in filtered"
+          v-for="({ item, status }, index) in rows"
           :key="item.id"
           class="promotion-row module-row"
           :class="[dragClasses(item), status]"

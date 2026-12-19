@@ -74,16 +74,19 @@ describe('web/stores/blocks — useBlocksStore', () => {
 
   it('clears the public promotion selection on reload and when opening the editor', async () => {
     const store = useBlocksStore();
-    const response = { blocks: [], promotions: [{ id: 'offer' }] };
+    const response = { blocks: [], promotions: [{ id: 'offer' }], products: [{ id: 'hair' }] };
     mockedApi.mockResolvedValueOnce(response).mockResolvedValueOnce({ blocks: [] });
     await store.fetchPublic();
     expect(store.promotions).toEqual(response.promotions);
+    expect(store.products).toEqual(response.products);
     await store.fetchPublic();
     expect(store.promotions).toEqual([]);
+    expect(store.products).toEqual([]);
     mockedApi.mockResolvedValueOnce(response).mockRejectedValueOnce(new Error('offline'));
     await store.fetchPublic();
     await store.fetchAdmin();
     expect(store.promotions).toEqual([]);
+    expect(store.products).toEqual([]);
   });
 
   it('clears the admin list when switching to public blocks', async () => {

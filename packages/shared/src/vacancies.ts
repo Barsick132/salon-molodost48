@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { listingOptions } from './listings.js';
 import { PhotoFocus } from './photos.js';
 
 export const MAX_VACANCIES = 60;
@@ -7,13 +8,7 @@ export const VacancyOrder = z
   .object({ ids: z.array(z.string().uuid()).max(MAX_VACANCIES) })
   .strict();
 
-export const VacancyOptions = z
-  .object({
-    enabled: z.boolean().default(false),
-    title: z.string().trim().min(1, 'Укажите название раздела').max(48).default('Вакансии'),
-    description: z.string().trim().max(500).default(''),
-  })
-  .strict();
+export const VacancyOptions = listingOptions('Вакансии');
 export type VacancyOptions = z.infer<typeof VacancyOptions>;
 
 function validContact(value: string) {

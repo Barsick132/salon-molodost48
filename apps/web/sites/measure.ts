@@ -13,6 +13,7 @@ import { currentMember } from './team-access';
 import { publicGallery, readGallery } from './gallery';
 import { HttpError, json, readJson } from './http';
 import { publicPromotions } from './promotions';
+import { productForShare } from './products';
 import { defaultCategories } from './services';
 import { readSection } from './storage';
 import { vacancyForShare } from './vacancies';
@@ -112,11 +113,14 @@ async function resolveTarget(
   const onDetail = ['view', 'book', 'phone', 'email', 'share', 'apply'].includes(action);
   const isOffer = action === 'promotion' || (page === 'promotion' && onDetail);
   const isJob = action === 'vacancy' || (page === 'vacancy' && onDetail);
-  if (isOffer || isJob) {
+  const isProduct = action === 'product' || (page === 'product' && onDetail);
+  if (isOffer || isJob || isProduct) {
     if (!target || !uuid.test(target)) return;
     const item = isOffer
       ? (await publicPromotions(env.DB))?.items.find((row) => row.id === target)
-      : await vacancyForShare(env.DB, target);
+      : isProduct
+        ? await productForShare(env.DB, target)
+        : await vacancyForShare(env.DB, target);
     if (item) return { id: item.id, label: item.title };
     // The card may have expired while open. Common site actions still work,
     // but never credit an unpublished or unknown item or count it as a view.

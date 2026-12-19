@@ -6,6 +6,7 @@ import { checkCatalog } from './check-catalog.mjs';
 import { checkBlocks } from './check-blocks.mjs';
 import { checkSettings } from './check-settings.mjs';
 import { checkVacancies } from './check-vacancies.mjs';
+import { checkProducts } from './check-products-browser.mjs';
 import { checkPromotions } from './check-promotions.mjs';
 import { checkAnalytics } from './check-analytics.mjs';
 import { checkSeo } from './check-seo.mjs';
@@ -172,6 +173,7 @@ export async function checkBrowser(fetchSite, owner, env) {
     const applicant = await createContext();
     await checkVacancies(page, await applicant.newPage());
     await checkPromotions(page, await applicant.newPage());
+    await checkProducts(page, await applicant.newPage());
     await applicant.close();
     await checkSettings(page, hold);
     expect(errors).toEqual([]);

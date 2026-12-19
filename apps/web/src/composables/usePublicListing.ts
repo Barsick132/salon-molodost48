@@ -1,11 +1,11 @@
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import type { Promotions, Vacancies } from '@molodost/shared';
+import type { Products, Promotions, Vacancies } from '@molodost/shared';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
 import { usePublicRefresh } from './usePublicRefresh';
 
-type Listings = { promotions: Promotions; vacancies: Vacancies };
+type Listings = { products: Products; promotions: Promotions; vacancies: Vacancies };
 export function usePublicListing<K extends keyof Listings>(section: K) {
   const route = useRoute();
   const site = useSiteStore();

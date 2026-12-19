@@ -4,6 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { checkVacancyStorage } from './check-vacancies.mjs';
 import { checkPromotionStorage } from './check-promotions.mjs';
+import { checkProductStorage } from './check-products.mjs';
 import { checkAnalyticsStorage } from './check-analytics.mjs';
 import { checkSeoStorage } from './check-seo.mjs';
 import { checkGoogleSettings } from './check-google.mjs';
@@ -98,7 +99,9 @@ for (const page of [
   '/services',
   '/contacts',
   '/promotions',
+  '/products',
   '/admin/promotions',
+  '/admin/products',
   '/vacancies',
   '/admin/vacancies',
   '/admin/services',
@@ -157,6 +160,7 @@ assert.equal((await putPalettes(palettes)).status, 200);
 
 await checkVacancyStorage({ fetchSite, owner, get, change });
 await checkPromotionStorage({ fetchSite, owner, get, change });
+await checkProductStorage({ fetchSite, owner, get, change });
 
 const album = '/api/admin/gallery';
 const publicAlbum = '/api/gallery';

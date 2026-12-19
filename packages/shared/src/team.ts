@@ -53,11 +53,21 @@ export const teamSections = {
     'services',
     'blocks',
     'promotions',
+    'products',
     'gallery',
     'vacancies',
   ],
-  admin: ['settings', 'analytics', 'services', 'blocks', 'promotions', 'gallery', 'vacancies'],
-  editor: ['blocks', 'promotions', 'gallery', 'vacancies'],
+  admin: [
+    'settings',
+    'analytics',
+    'services',
+    'blocks',
+    'promotions',
+    'products',
+    'gallery',
+    'vacancies',
+  ],
+  editor: ['blocks', 'promotions', 'products', 'gallery', 'vacancies'],
   analyst: ['analytics'],
 } as const;
 export function hasSection(role: TeamRole, section: string) {

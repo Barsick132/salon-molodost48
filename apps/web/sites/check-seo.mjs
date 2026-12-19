@@ -77,6 +77,7 @@ export async function checkSeoStorage({ fetchSite, get, owner, env }) {
     '/missing',
     '/gallery',
     '/promotions',
+    '/products',
     '/vacancies',
   ]) {
     const status = path.startsWith('/admin') ? 200 : 404;

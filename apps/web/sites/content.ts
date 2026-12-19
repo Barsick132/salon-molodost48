@@ -257,6 +257,8 @@ function makeBlock(id: string, data: CreateBlock): BlockBase {
     }
     case 'promotions':
       return { ...meta, type, payload: BlockPayloadByType.promotions.parse(payload) };
+    case 'products':
+      return { ...meta, type, payload: BlockPayloadByType.products.parse(payload) };
     case 'faq':
       return { ...meta, type, payload: BlockPayloadByType.faq.parse(payload) };
     case 'catalogue':

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { listingBlock, listingOptions } from './listings.js';
 import { PhotoFocus } from './photos.js';
 
 export const MAX_PROMOTIONS = 60;
@@ -16,13 +17,7 @@ const optionalDate = z
   .or(z.literal(''))
   .default('');
 
-export const PromotionOptions = z
-  .object({
-    enabled: z.boolean().default(false),
-    title: z.string().trim().min(1, 'Укажите название раздела').max(48).default('Акции'),
-    description: optionalText(500),
-  })
-  .strict();
+export const PromotionOptions = listingOptions('Акции');
 export type PromotionOptions = z.infer<typeof PromotionOptions>;
 
 export const PromotionImageUrl = z
@@ -59,19 +54,7 @@ export interface Promotions {
   items: Promotion[];
 }
 
-export const PromotionBlock = z
-  .object({
-    motion: z.boolean().optional(),
-    title: optionalText(120),
-    description: optionalText(500),
-    selection: z
-      .array(z.string().uuid())
-      .max(MAX_HOME_PROMOTIONS)
-      .refine((ids) => ids.length === new Set(ids).size, 'Выберите акции без повторов')
-      .default([]),
-    showLink: z.boolean().default(true),
-  })
-  .strict();
+export const PromotionBlock = listingBlock(MAX_HOME_PROMOTIONS, 'Выберите акции без повторов');
 export type PromotionBlock = z.infer<typeof PromotionBlock>;
 
 const salonDate = new Intl.DateTimeFormat('en', {

@@ -11,6 +11,7 @@ import {
   ChartNoAxesCombined,
   House,
   Images,
+  ShoppingBag,
   Scissors,
   Settings,
   UsersRound,
@@ -29,6 +30,7 @@ const items = computed(() =>
   [
     { to: '/admin/blocks', label: 'Главная страница', icon: House },
     { to: '/admin/services', label: 'Услуги и цены', icon: Scissors },
+    { to: '/admin/products', label: 'Товары', icon: ShoppingBag },
     { to: '/admin/promotions', label: 'Акции', icon: BadgePercent },
     { to: '/admin/gallery', label: 'Фото и видео', icon: Images },
     { to: '/admin/vacancies', label: 'Вакансии', icon: BriefcaseBusiness },

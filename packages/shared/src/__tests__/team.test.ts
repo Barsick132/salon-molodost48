@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hasSection, teamStart, teamRoleLabels, type TeamRole } from '../team.js';
 
-const content = ['blocks', 'promotions', 'gallery', 'vacancies'];
+const content = ['blocks', 'promotions', 'products', 'gallery', 'vacancies'];
 const management = [...content, 'services', 'settings', 'analytics'];
 const all = [...management, 'team'];
 const roles: [TeamRole, string, string[]][] = [

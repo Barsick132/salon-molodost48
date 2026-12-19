@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DEFAULT_BRAND_NAME } from './constants.js';
 import { GalleryBlock } from './gallery.js';
 import { PromotionBlock } from './promotions.js';
+import { ProductBlock } from './products.js';
 
 /**
  * Landing-page block type discriminator.
@@ -14,6 +15,7 @@ export const BlockType = z.enum([
   'catalogue',
   'gallery',
   'promotions',
+  'products',
   'faq',
 ]);
 export type BlockType = z.infer<typeof BlockType>;
@@ -136,6 +138,7 @@ export const BlockPayloadByType = {
   catalogue: z.object({ motion }),
   gallery: GalleryBlock,
   promotions: PromotionBlock,
+  products: ProductBlock,
   faq: z.object({
     motion,
     title: z.string().trim().min(1).max(120).default('Перед визитом'),
