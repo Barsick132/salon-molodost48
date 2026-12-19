@@ -1,0 +1,6 @@
+[Unit]
+Description=Activate a new Molodost release
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart molodost.service

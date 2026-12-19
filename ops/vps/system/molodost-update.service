@@ -1,0 +1,22 @@
+[Unit]
+Description=Check approved Molodost releases
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/srv/molodost/data/site.sqlite
+
+[Service]
+Type=oneshot
+User=molodost
+WorkingDirectory=/srv/molodost
+ExecStart=/bin/sh /usr/local/lib/molodost/update.sh
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/molodost
+ReadOnlyPaths=/srv/molodost/data
+InaccessiblePaths=/srv/molodost/private /var/backups/molodost
+MemoryMax=200M
+TimeoutStartSec=210

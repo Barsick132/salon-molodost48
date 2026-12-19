@@ -1,0 +1,21 @@
+[Unit]
+Description=Back up Molodost SQLite and media
+ConditionPathExists=/srv/molodost/data/site.sqlite
+
+[Service]
+Type=oneshot
+User=molodost
+WorkingDirectory=/srv/molodost/current
+ExecStart=/opt/molodost-node/bin/node ops/vps/backup.mjs /srv/molodost/data /var/backups/molodost
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/backups/molodost
+InaccessiblePaths=/srv/molodost/private
+MemoryMax=220M
+Nice=10
+TimeoutStartSec=10min

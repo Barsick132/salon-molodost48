@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -39,6 +42,9 @@ jobs:
         run: |
           pnpm run build:sites
           node apps/web/sites/smoke.mjs
+
+      - name: Test the VPS adapters against the built Worker
+        run: node --test ops/vps/*.test.mjs
 
       - name: Archive the tested release for Sites
         uses: actions/upload-artifact@v4
@@ -153,3 +159,70 @@ jobs:
           name: e2e-screenshots
           path: apps/web/tests-e2e/output/screens
           if-no-files-found: warn
+
+  vps-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, unit-tests, coverage, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: vps-releases
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: sites-release
+          path: dist
+
+      - name: Package the verified Worker, VPS runtime and migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist/server/index.js
+          test -s ops/vps/server.mjs
+          files=(dist/server/index.js drizzle/*.sql)
+          for path in ops/vps/*.mjs; do
+            [[ "$path" == *.test.mjs ]] || files+=("$path")
+          done
+          for path in "${files[@]}"; do
+            [[ -f "$path" && ! -L "$path" ]]
+          done
+          archive="$RUNNER_TEMP/vps.tar.gz"
+          tar -czf "$archive" --mtime=@0 --owner=0 --group=0 --numeric-owner -- "${files[@]}"
+          checksum=$(sha256sum "$archive" | cut -d ' ' -f1)
+          printf '{"commit":"%s","sha256":"%s"}\n' "$GITHUB_SHA" "$checksum" > "$RUNNER_TEMP/manifest.json"
+
+      - name: Publish both files in one fast-forward update of vps-releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=refs/heads/vps-releases
+          # An independent two-file tree keeps source and local configuration out of the release.
+          tree=$(
+            for file in manifest.json vps.tar.gz; do
+              blob=$(git hash-object -w "$RUNNER_TEMP/$file")
+              printf '100644 blob %s\t%s\n' "$blob" "$file"
+            done | git mktree
+          )
+          commit_args=("$tree")
+          previous=$(git ls-remote --refs origin "$ref")
+          if [[ -n "$previous" ]]; then
+            git fetch --no-tags --depth=1 origin "$ref"
+            if [[ "$tree" == "$(git rev-parse 'FETCH_HEAD^{tree}')" ]]; then
+              echo "This release is already published."
+              exit 0
+            fi
+            commit_args+=(-p "$(git rev-parse FETCH_HEAD)")
+          fi
+          release=$(git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit-tree "${commit_args[@]}" -m "VPS release $GITHUB_SHA")
+          current=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "The main branch has advanced. Skipping this release."
+            exit 0
+          fi
+          git push --atomic origin "$release:$ref"
