@@ -195,6 +195,9 @@
   border-radius: var(--radius-md);
   font-size: 0.85rem;
 }
+.card > .card__head + .flash {
+  margin-top: 0.85rem;
+}
 
 /* ── Page stacking & spacing primitives ── */
 .admin-stack > .card + .card { margin-top: 1.25rem; }
