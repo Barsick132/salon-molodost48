@@ -1,5 +1,5 @@
-import { expect, it, describe } from 'vitest';
-import { houses, exactHouse, parseCoordinates } from '@/components/map/geocode';
+import { expect, it, describe, vi } from 'vitest';
+import { houses, exactHouse, parseCoordinates, searchPhoton } from '@/components/map/geocode';
 import { defaultDistrict, location, localAddress } from '@/components/map/location';
 import { destination } from '@/components/map/geometry';
 import { defaultSettings, settingsRoute } from '../../../sites/content';
@@ -32,6 +32,69 @@ function localSettings() {
 const contactURL = new URL('https://salon.test/api/admin/site/contact');
 
 describe('переезд салона', () => {
+  // An English language preference used to translate the city alone. Russian
+  // street and house values were correct but the full address was discarded.
+  it.each([
+    [
+      'г. Липецк, ул. Ангарская, д. 23А',
+      'Липецк',
+      'Lipetsk',
+      'Ангарская улица',
+      '23А',
+      52.583635,
+      39.4761357,
+    ],
+    [
+      'г. Липецк, ул. Ангарская, д. 23',
+      'Липецк',
+      'Lipetsk',
+      'Ангарская улица',
+      '23',
+      52.5841229,
+      39.4770166,
+    ],
+    [
+      'г. Воронеж, ул. Кольцовская, д. 52',
+      'Воронеж',
+      'Voronezh',
+      'Кольцовская улица',
+      '52',
+      51.6680376,
+      39.1912078,
+    ],
+  ])(
+    'uses local names for %s, regardless of the browser language',
+    async (input, city, englishName, street, housenumber, lat, lon) => {
+      const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+        const language = new URL(String(url)).searchParams.get('lang');
+        if (language && language !== 'default') return new Response(null, { status: 400 });
+        const feature = {
+          geometry: { type: 'Point', coordinates: [lon, lat] },
+          properties: {
+            city: language === 'default' ? city : englishName,
+            street,
+            housenumber,
+            osm_key: 'building',
+            type: 'house',
+          },
+        };
+        const neighbour = {
+          ...feature,
+          geometry: { type: 'Point', coordinates: [lon + 0.001, lat] },
+          properties: { ...feature.properties, housenumber: housenumber === '23' ? '23А' : '23' },
+        };
+        return Response.json({ features: [neighbour, feature] });
+      });
+      try {
+        const places = await searchPhoton(input);
+        expect(exactHouse(places)).toEqual({ lat, lon });
+        expect(places[0]?.label).toBe([city, street, housenumber].join(', '));
+        expect(request).toHaveBeenCalledTimes(1);
+      } finally {
+        request.mockRestore();
+      }
+    },
+  );
   it('matches a specific house, not a nearby business, street or similarly named city', () => {
     const feature = (fields: object) => ({
       ...building,

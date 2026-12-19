@@ -201,7 +201,9 @@ const pointStyle = (point: Point) => ({ left: point.x + 'px', top: point.y + 'px
 <template>
   <section class="salon-map" ref="frame" :aria-label="'Схема проезда. ' + config.address">
     <div v-if="failed" class="map-error" role="status">
-      <strong>Не удалось загрузить карту</strong>
+      <strong>{{
+        preview ? 'Координаты определены, но карта не загрузилась' : 'Не удалось загрузить карту'
+      }}</strong>
       <span>{{ config.address }}</span>
       <button type="button" @click="failed = false">Повторить</button>
     </div>

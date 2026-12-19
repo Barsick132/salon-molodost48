@@ -303,6 +303,8 @@ export async function checkSettings(page, hold) {
   await expect(map.locator('.salon-map')).toHaveCount(0);
   await expect(map.getByLabel('Подпись к метке')).toHaveValue('');
   await expect(map.getByText(/Точная метка не задана/)).toBeVisible();
+  await button(contacts, 'Перейти к поиску на карте').click();
+  await expect(map).toBeFocused();
   await expect(button(map, 'Сохранить')).toBeDisabled();
   await visitor.reload();
   await expect(visitor.locator('.contact-card .address')).toHaveText(badAddress);
@@ -314,6 +316,8 @@ export async function checkSettings(page, hold) {
   await button(routes, 'Отмена').click();
   await button(map, 'Найти по адресу').click();
   await expect(map.getByRole('alert')).toContainText('Не нашли точный адрес');
+  const byAddress = map.getByRole('link', { name: 'найти дом в Яндекс Картах' });
+  expect(new URL(await byAddress.getAttribute('href')).searchParams.get('text')).toBe(badAddress);
   const pair = map.getByLabel('Широта и долгота');
   await pair.fill('999, 88');
   await button(map, 'Показать точку').click();
@@ -361,7 +365,46 @@ export async function checkSettings(page, hold) {
         })
       : route.fulfill({ status: 503, json: { error: { message: 'Недоступно' } } });
   });
+  // A browser using English must still get local city names. A failed tile
+  // cannot undo the geocoding result or hide the coordinates from the editor.
+  const lookup = async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.get('q')?.includes('кольцовская')) return route.fallback();
+    const city = url.searchParams.get('lang') === 'default' ? 'Воронеж' : 'Voronezh';
+    return route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: {
+        features: [
+          {
+            properties: {
+              osm_key: 'building',
+              city,
+              street: 'Кольцовская улица',
+              housenumber: '52',
+            },
+            geometry: { type: 'Point', coordinates: [39.1912078, 51.6680376] },
+          },
+        ],
+      },
+    });
+  };
+  const failedTile = (route) => route.abort();
+  await page.route(photon, lookup);
+  await page.route(tiles, failedTile);
+  await address.fill('г. Воронеж, ул. Кольцовская, д. 52');
+  await review.click();
+  await expect(draft.locator('.address')).toContainText('51.6680376, 39.1912078');
+  await expect(draft.getByText('Координаты определены, но карта не загрузилась')).toBeVisible();
+  const byCoords = draft.getByRole('link', { name: 'Открыть в Яндекс Картах' });
+  expect(new URL(await byCoords.getAttribute('href')).searchParams.get('text')).toBe(
+    '51.6680376,39.1912078',
+  );
+  await page.unroute(tiles, failedTile);
+  await page.unroute(photon, lookup);
+  await button(draft, 'Повторить').click();
+  await expect(draft.locator('.pin img')).toHaveAttribute('src', marker);
   await address.fill(moscow);
+  await expect(draft.locator('.address')).toHaveCount(0);
   await review.click();
   await expect(draft.locator('.salon-map')).toHaveCount(0);
   await expect(draft.getByText('Проверьте найденную точку')).toBeVisible();
@@ -382,6 +425,7 @@ export async function checkSettings(page, hold) {
   expect(throughSite).toBe(1);
   await save(contacts);
   await expect(map.locator('.address')).toContainText('52.5836350, 39.4761357');
+  await expect(button(contacts, 'Перейти к поиску на карте')).toHaveCount(0);
   await address.fill('Липецк, Тестовая, 7');
   await save(contacts);
   await expect(contacts.locator('.flash--ok')).toContainText('Сервис поиска недоступен');

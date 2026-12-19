@@ -128,6 +128,9 @@ export async function searchPhoton(address: string, signal?: AbortSignal) {
   url.searchParams.set('q', parts(address));
   url.searchParams.set('limit', '20');
   url.searchParams.set('countrycode', 'RU');
+  // Photon otherwise localises the city via Accept-Language (e.g. Lipetsk),
+  // breaking the exact address check. This server supports 'default', not 'ru'.
+  url.searchParams.set('lang', 'default');
   if (signal?.aborted) throw signal.reason;
   const controller = new AbortController();
   const abort = () => controller.abort();

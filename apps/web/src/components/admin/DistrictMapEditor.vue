@@ -6,7 +6,7 @@ import { ImageUploader } from '@/components/ui';
 import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
 import SalonMap from '@/components/map/SalonMap.vue';
-import { type Point, destination } from '@/components/map/geometry';
+import type { Point } from '@/components/map/geometry';
 import type { Place } from '@/components/map/geocode';
 import MapAddress from './MapAddress.vue';
 import { matchesAddress } from '@/components/map/location';
@@ -35,7 +35,6 @@ function locate(origin?: MapOrigin) {
   error.value = '';
   previewMap.value?.reset();
 }
-const coords = computed(() => destination(config.value).replace(',', ', '));
 function place(pin: Point) {
   config.value = { ...config.value, ...pin };
   picking.value = false;
@@ -86,7 +85,7 @@ async function upload(file: File) {
   <div class="district-editor">
     <MapAddress
       :address="site.settings.contact.address"
-      :located="located"
+      :point="located ? config : undefined"
       :initial-places="initialPlaces"
       :saving="saving"
       v-model:pending="pending"
@@ -171,10 +170,6 @@ async function upload(file: File) {
           @zoom="config.level = $event"
         />
       </div>
-      <div class="address">
-        <span>{{ site.settings.contact.address }}</span>
-        <span>{{ coords }}</span>
-      </div>
       <p class="field__hint">
         Масштаб меняется кнопками на схеме. Сохраните карту, чтобы гости увидели изменения.
       </p>
@@ -192,8 +187,7 @@ async function upload(file: File) {
   min-width: 0;
 }
 .markers,
-.tools,
-.address {
+.tools {
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
@@ -239,17 +233,5 @@ button[aria-pressed='true'] {
 }
 .error {
   color: var(--color-danger);
-}
-.address {
-  justify-content: space-between;
-  overflow-wrap: anywhere;
-  font-size: 0.92rem;
-  font-weight: 600;
-}
-.address span + span {
-  color: var(--color-text-secondary);
-  font-size: 0.875rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
 }
 </style>
