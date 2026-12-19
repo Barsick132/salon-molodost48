@@ -46,6 +46,9 @@ it('requires express consent for this stream and remembers previous refusals', (
   localStorage.setItem(choiceKey, 'allow');
   expect(tracker.readChoice()).toBeNull();
   tracker.report(home);
+  localStorage.setItem(choiceKey, 'allow:' + id);
+  expect(tracker.readChoice()).toBeNull();
+  tracker.report(home);
   localStorage.setItem(choiceKey, 'allow:G-DIFFERENT1');
   expect(tracker.readChoice()).toBeNull();
   tracker.report(home, 'phone', 'footer');
@@ -55,15 +58,15 @@ it('requires express consent for this stream and remembers previous refusals', (
   expect(win.fetch).not.toHaveBeenCalled();
   expect(win.dataLayer).toEqual([]);
   expect(appendChild).not.toHaveBeenCalled();
-  tracker.choose('allow');
-  expect(localStorage.getItem(choiceKey)).toBe('allow:' + id);
+  tracker.choose('both');
+  expect(tracker.readChoice()).toBe('both');
   tracker.report(home);
   expect(appendChild).toHaveBeenCalledTimes(1);
 });
 
 it('reports one manual page_view per visible route and only sends non-identifying fields', async () => {
   const { tracker, win, appendChild, script, commands } = browser();
-  tracker.choose('allow');
+  tracker.choose('both');
   win.fetch.mockRejectedValueOnce(Error('rejected'));
   tracker.report(home);
   await flushPromises();
@@ -120,7 +123,7 @@ it('reports one manual page_view per visible route and only sends non-identifyin
 
 it('stops reporting and deletes only the salon’s GA cookies when consent is withdrawn', async () => {
   const { tracker, win, cookies, commands, script } = browser();
-  tracker.choose('allow');
+  tracker.choose('both');
   tracker.report(home);
   script.dispatchEvent(new Event('load'));
   await flushPromises();
@@ -134,7 +137,7 @@ it('stops reporting and deletes only the salon’s GA cookies when consent is wi
     '_ga_ABC1234567=; Path=/; Max-Age=0; SameSite=Lax',
   ]);
   expect(commands('event')).toHaveLength(1);
-  tracker.choose('allow');
+  tracker.choose('both');
   tracker.report(home);
   await flushPromises();
   expect(Reflect.get(win, 'ga-disable-' + id)).toBe(false);
@@ -145,7 +148,7 @@ it.each(['withdraw', 'exit', 'blocked'])(
   'discards pending events when %s precedes script load',
   async (reason) => {
     const { tracker, win, commands, script } = browser();
-    tracker.choose('allow');
+    tracker.choose('both');
     tracker.report(home);
     if (reason === 'withdraw') tracker.choose('deny');
     if (reason === 'exit') tracker.stop();
@@ -159,7 +162,7 @@ it.each(['withdraw', 'exit', 'blocked'])(
 
 it('retries a failed tag on new activity without replaying events or leaking detail IDs', async () => {
   const { tracker, script, appendChild, commands, win } = browser();
-  tracker.choose('allow');
+  tracker.choose('both');
   tracker.report(home);
   script.dispatchEvent(new Event('error'));
   await flushPromises();
@@ -192,14 +195,14 @@ it('retries a failed tag on new activity without replaying events or leaking det
 
 it('bounds repeated tag failures and skips retries after withdrawal', async () => {
   const { tracker, script, appendChild, commands } = browser();
-  tracker.choose('allow');
+  tracker.choose('both');
   tracker.report(home);
   script.dispatchEvent(new Event('error'));
   await flushPromises();
   tracker.choose('deny');
   tracker.report(home, 'book', 'header');
   expect(appendChild).toHaveBeenCalledOnce();
-  tracker.choose('allow');
+  tracker.choose('both');
   for (let i = 0; i < 5; i++) {
     tracker.report(home, 'book', 'header');
     script.dispatchEvent(new Event('error'));
@@ -222,4 +225,84 @@ it('keeps the salon report independent of absent, malformed or blocked GA tags',
   tracker.report(home);
   expect(appendChild).not.toHaveBeenCalled();
   expect(win.fetch).toHaveBeenCalledOnce();
+});
+
+it('keeps the local visit and its view when GA4 is granted, then withdrawn separately', async () => {
+  const { tracker, win, appendChild, script, cookies, commands } = browser();
+  tracker.choose('allow');
+  tracker.report(home);
+  tracker.report(home, 'phone', 'footer');
+  expect(appendChild).not.toHaveBeenCalled();
+  expect(win.fetch).toHaveBeenCalledTimes(2);
+  expect(browser().tracker.readChoice()).toBe('allow');
+  tracker.choose('both');
+  tracker.report(home);
+  tracker.report(home);
+  script.dispatchEvent(new Event('load'));
+  await flushPromises();
+  expect(commands('event').map((e) => e[1])).toEqual(['page_view']);
+  expect(win.fetch).toHaveBeenCalledTimes(2);
+  tracker.choose('allow');
+  tracker.report(home, 'book', 'header');
+  await flushPromises();
+  expect(Reflect.get(win, 'ga-disable-' + id)).toBe(true);
+  expect(cookies).toHaveLength(2);
+  expect(commands('event')).toHaveLength(1);
+  expect(win.fetch).toHaveBeenCalledTimes(3);
+  const local = win.fetch.mock.calls.map(([, opts]) => JSON.parse(String(opts.body)));
+  expect(local.map((event) => event.action)).toEqual(['view', 'phone', 'book']);
+  expect(new Set(local.map((event) => event.visitor)).size).toBe(1);
+});
+
+it('allows Google alone without a salon visit ID, even across a local-only consent change', async () => {
+  const { tracker, win, script, commands } = browser();
+  tracker.choose('google');
+  tracker.report(home);
+  tracker.report(home, 'phone', 'footer');
+  script.dispatchEvent(new Event('load'));
+  await flushPromises();
+  expect(commands('event').map((e) => e[1])).toEqual(['page_view', 'phone_click']);
+  expect(win.fetch).not.toHaveBeenCalled();
+  expect(localStorage.getItem('molodost.analytics.visit.v1')).toBeNull();
+  expect(browser().tracker.readChoice()).toBe('google');
+  tracker.choose('both');
+  tracker.report(home);
+  expect(win.fetch).toHaveBeenCalledOnce();
+  tracker.choose('google');
+  tracker.report(home);
+  expect(localStorage.getItem('molodost.analytics.visit.v1')).toBeNull();
+  await flushPromises();
+  expect(commands('event')).toHaveLength(2);
+});
+
+it('resets a separate Google grant on stream changes and cancels in-flight events on partial withdrawal', async () => {
+  const { tracker, script, commands, win } = browser();
+  tracker.choose('both');
+  tracker.report(home);
+  expect(browser().tracker.readChoice()).toBe('both');
+  const next = browser('G-DIFFERENT1');
+  next.tracker.report(home);
+  expect(next.appendChild).not.toHaveBeenCalled();
+  tracker.choose('allow');
+  script.dispatchEvent(new Event('load'));
+  await flushPromises();
+  expect(commands('event')).toHaveLength(0);
+  expect(commands('config')).toHaveLength(0);
+  expect(win.fetch).toHaveBeenCalledOnce();
+});
+
+it('preserves a consented source across SPA transitions for GA4 without a salon visit', async () => {
+  const { tracker, win, commands, script } = browser();
+  win.location.search = '?utm_source=vk';
+  tracker.choose('google');
+  tracker.report(home);
+  script.dispatchEvent(new Event('load'));
+  await flushPromises();
+  tracker.report(null);
+  win.location.search = '';
+  tracker.report({ page: 'services' });
+  tracker.report({ page: 'services' });
+  await flushPromises();
+  expect(commands('event').map(([, , fields]) => fields.salon_source)).toEqual(['vk', 'vk']);
+  expect(win.fetch).not.toHaveBeenCalled();
 });

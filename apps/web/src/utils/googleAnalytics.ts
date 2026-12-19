@@ -127,7 +127,12 @@ export function createGoogleAnalytics(win: AnalyticsWindow, value?: string) {
     }
   }
 
-  async function report({ page, action, area, source }: Measurement) {
+  async function report({
+    page,
+    action,
+    area,
+    source,
+  }: Pick<Measurement, 'page' | 'action' | 'area' | 'source'>) {
     // Never pass the original measurement, IDs, link, raw URL or form values.
     const fields = {
       page_location: win.location.origin + paths[page],

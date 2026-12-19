@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { text } from 'node:stream/consumers';
 import { createApp } from './server.mjs';
 
@@ -18,16 +19,27 @@ async function startApp(t, options) {
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  return server.address().port;
+  return { dir, port: server.address().port };
 }
 
+const live = {
+  SEARCH_INDEXING: 'true',
+  MEASUREMENT_ENABLED: 'true',
+  GOOGLE_ANALYTICS_ID: 'G-TEST123456',
+  GOOGLE_SITE_VERIFICATION: 'example-site-verification',
+};
+
 test('Private VPS preview uses the published Worker, isolates requests and checks owner login', async (t) => {
-  const port = await startApp(t, { ownerCode: 'example'.repeat(8) });
+  const { port } = await startApp(t, { ownerCode: 'example'.repeat(8), environment: live });
   const base = 'http://127.0.0.1:' + port;
   const get = (p, init = {}) => fetch(base + p, { redirect: 'manual', ...init });
   const page = await get('/');
   assert.match(await page.text(), /Молодость/i);
   assert.match(page.headers.get('x-robots-tag'), /noindex/);
+  assert.equal((await get('/sitemap.xml')).status, 404);
+  const settings = await (await get('/api/settings')).json();
+  assert.equal(settings.analyticsExcluded, true);
+  assert.equal(settings.googleAnalyticsId, undefined);
   assert.equal((await get('/readyz')).status, 200);
   const me = '/api/admin/auth/me';
   const request = await get(me, {
@@ -93,9 +105,9 @@ test('Google admin listener requires a trusted HTTPS domain, client ID and owner
 });
 
 // Emulate a TLS-terminating reverse proxy on loopback, retaining the external Host.
-async function googleApp(t) {
-  const port = await startApp(t, { origin, google });
-  return async (path, { method = 'GET', headers, body, cookie } = {}) => {
+async function googleApp(t, environment) {
+  const { port, dir } = await startApp(t, { origin, google, environment });
+  async function send(path, { method = 'GET', headers, body, cookie } = {}) {
     const req = request({
       hostname: '127.0.0.1',
       port,
@@ -117,11 +129,161 @@ async function googleApp(t) {
       cookies: res.headers['set-cookie'] ?? [],
       body: res.headers['content-type']?.startsWith('application/json') ? JSON.parse(raw) : raw,
     };
+  }
+  return { send, dir };
+}
+
+function eventCount(dir) {
+  const db = new DatabaseSync(join(dir, 'site.sqlite'), { readOnly: true });
+  try {
+    return db.prepare('SELECT COUNT(*) AS total FROM analytics_events').get().total;
+  } finally {
+    db.close();
+  }
+}
+
+function view() {
+  return {
+    consent: true,
+    id: crypto.randomUUID(),
+    visitor: crypto.randomUUID(),
+    session: crypto.randomUUID(),
+    action: 'view',
+    area: 'content',
+    page: 'home',
+    source: 'direct',
+    device: 'mobile',
   };
 }
 
+test('Nginx lets the Worker serve the sitemap and set per-response indexing rules', async () => {
+  const nginx = await readFile(
+    new URL('system/nginx-google.conf.template', import.meta.url),
+    'utf8',
+  );
+  assert.doesNotMatch(nginx, /(?:add_header|proxy_hide_header)\s+X-Robots-Tag|sitemap\\?\.xml/i);
+  assert.match(
+    nginx,
+    /_owner\|signin-with-chatgpt\|signout-with-chatgpt\|callback\|readyz\|healthz/,
+  );
+});
+
+test('VPS search and measurement default off and require explicit true flags', async (t) => {
+  for (const environment of [
+    undefined,
+    { ...live, SEARCH_INDEXING: '1', MEASUREMENT_ENABLED: 'false' },
+  ]) {
+    const { send, dir } = await googleApp(t, environment);
+    const page = await send('/');
+    assert.match(page.headers['x-robots-tag'], /noindex/);
+    assert.doesNotMatch(page.body, /google-site-verification|G-TEST123456/);
+    assert.equal((await send('/sitemap.xml')).status, 404);
+    assert.doesNotMatch((await send('/robots.txt')).body, /Sitemap:/);
+    assert.equal((await send('/api/settings')).body.analyticsExcluded, true);
+    await send('/api/measure', { method: 'POST', body: view() });
+    assert.equal(eventCount(dir), 0);
+  }
+});
+
+test('Indexing is limited to public pages on the trusted HTTPS domain', async (t) => {
+  const { send } = await googleApp(t, { ...live, MEASUREMENT_ENABLED: 'false' });
+  const page = await send('/');
+  assert.equal(page.headers['x-robots-tag'], undefined);
+  assert.ok(page.body.includes('content="' + live.GOOGLE_SITE_VERIFICATION + '"'));
+  assert.ok(page.body.includes('rel="canonical" href="' + origin + '/"'));
+  assert.ok((await send('/robots.txt')).body.includes('Sitemap: ' + origin + '/sitemap.xml'));
+  const sitemap = await send('/sitemap.xml');
+  assert.equal(sitemap.status, 200);
+  assert.ok(sitemap.body.includes('<loc>' + origin + '/contacts</loc>'));
+  assert.ok(!sitemap.body.includes('<loc>' + origin + '/admin'));
+  for (const path of ['/admin', '/admin/invite', '/unknown', '/api/settings']) {
+    assert.match((await send(path)).headers['x-robots-tag'], /noindex/);
+  }
+  assert.equal((await send('/api/settings')).body.analyticsExcluded, true);
+});
+
+test('A temporary search hold keeps listings visible while removing them from search', async (t) => {
+  for (const hold of [true, false]) {
+    const { send, dir } = await googleApp(t, { ...live, SEARCH_HOLD_LISTINGS: String(hold) });
+    const id = crypto.randomUUID();
+    const document = {
+      options: { enabled: true, title: 'Акции', description: '' },
+      items: [
+        {
+          id,
+          title: 'Укладка',
+          description: 'Скидка',
+          archived: false,
+          startDate: '',
+          endDate: '',
+          badge: '',
+        },
+      ],
+    };
+    const db = new DatabaseSync(join(dir, 'site.sqlite'));
+    try {
+      db.prepare(
+        "INSERT INTO promotions(section, document, revision) VALUES ('promotions', ?, 1)",
+      ).run(JSON.stringify(document));
+    } finally {
+      db.close();
+    }
+    const map = (await send('/sitemap.xml')).body;
+    for (const path of ['/promotions', '/promotions/' + id]) {
+      const page = await send(path);
+      assert.equal(page.status, 200);
+      assert.equal(/noindex/.test(page.headers['x-robots-tag']), hold);
+      assert.equal(map.includes('<loc>' + origin + path + '</loc>'), !hold);
+    }
+    assert.ok(map.includes('<loc>' + origin + '/services</loc>'));
+  }
+});
+
+test('Consented visits reach SQLite while privacy signals and cross-site requests are respected', async (t) => {
+  const { send, dir } = await googleApp(t, { ...live, SEARCH_INDEXING: 'false' });
+  const settings = (await send('/api/settings')).body;
+  assert.equal(settings.analyticsExcluded, false);
+  assert.equal(settings.googleAnalyticsId, live.GOOGLE_ANALYTICS_ID);
+  const post = (headers, body = view()) => send('/api/measure', { method: 'POST', headers, body });
+  assert.equal((await post({ 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await post({ origin: 'https://other.example.test' })).status, 403);
+  assert.equal((await post({}, { ...view(), consent: false })).status, 400);
+  for (const headers of [
+    { dnt: '1' },
+    { 'sec-gpc': '1' },
+    { 'user-agent': 'Googlebot/2.1' },
+    { 'sec-purpose': 'prefetch' },
+    { purpose: 'prerender' },
+  ]) {
+    const excluded = (await send('/api/settings', { headers })).body;
+    assert.equal(excluded.analyticsExcluded, true);
+    assert.equal(excluded.googleAnalyticsId, undefined);
+    assert.doesNotMatch((await send('/', { headers })).body, /G-TEST123456/);
+    assert.equal((await post(headers)).status, 204);
+  }
+  assert.equal(eventCount(dir), 0);
+  const event = view();
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await post({ 'sec-fetch-site': 'same-origin' }, event)).status, 204);
+  }
+  assert.equal(eventCount(dir), 1);
+  assert.equal((await send('/sitemap.xml')).status, 404);
+});
+
+test('Malformed external IDs are ignored without disabling local measurement', async (t) => {
+  const { send } = await googleApp(t, {
+    ...live,
+    GOOGLE_ANALYTICS_ID: 'G-INVALID"><script>',
+    GOOGLE_SITE_VERIFICATION: 'example-site-verification"><script>',
+  });
+  assert.doesNotMatch((await send('/')).body, /google-site-verification|G-INVALID/);
+  const settings = (await send('/api/settings')).body;
+  assert.equal(settings.analyticsExcluded, false);
+  assert.equal(settings.googleAnalyticsId, undefined);
+});
+
 test('Google admin listener serves the app without the preview login or Sites identity', async (t) => {
-  const send = await googleApp(t);
+  const { send } = await googleApp(t);
   const page = await send('/admin');
   assert.equal(page.status, 200);
   assert.equal(page.headers['cross-origin-opener-policy'], 'same-origin-allow-popups');
@@ -147,7 +309,7 @@ test('Google admin listener serves the app without the preview login or Sites id
 });
 
 test('Google owner can invite an administrator, revoke access and sign out through the VPS', async (t) => {
-  const send = await googleApp(t);
+  const { send, dir } = await googleApp(t, live);
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const kid = 'vps-test';
   t.mock.method(globalThis, 'fetch', async (url) => {
@@ -206,6 +368,12 @@ test('Google owner can invite an administrator, revoke access and sign out throu
   const token = url.hash.slice(1);
   assert.match(token, /^[a-f0-9]{64}$/);
   const staff = session(await login(employee, 'staff', token), 'admin');
+  for (const cookie of [owner, staff]) {
+    assert.equal((await send('/api/settings', { cookie })).body.analyticsExcluded, true);
+    assert.doesNotMatch((await send('/', { cookie })).body, /G-TEST123456/);
+    await send('/api/measure', { method: 'POST', cookie, body: view() });
+  }
+  assert.equal(eventCount(dir), 0);
   const profile = (await send(me, { cookie: staff })).body;
   assert.equal(profile.role, 'admin');
   assert.equal((await send(team, { cookie: staff })).status, 403);

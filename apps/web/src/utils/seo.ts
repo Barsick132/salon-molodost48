@@ -52,7 +52,8 @@ function applyHead(head: SeoMetadata) {
 
 export function installSeo(router: Router) {
   const site = useSiteStore();
-  const serverRendered = !!document.head.querySelector('meta[name="robots"]');
+  const serverRobots = document.head.querySelector('meta[name="robots"]');
+  const indexing = !serverRobots?.hasAttribute('data-site-noindex');
   const initialPath = window.location.pathname;
   let pending: AbortController | undefined;
   let retry: number | undefined;
@@ -61,7 +62,7 @@ export function installSeo(router: Router) {
   // useful tab title when running without the Sites document renderer.
   const stop = watchEffect(() => {
     const route = router.currentRoute.value;
-    if (serverRendered && !route.meta.requiresAuth && route.name !== 'admin-login') return;
+    if (serverRobots && !route.meta.requiresAuth && route.name !== 'admin-login') return;
     const { loaded, seo, brand } = site.settings;
     if (!loaded || site.error) return;
     document.title = seo.title || brand.name;
@@ -69,7 +70,7 @@ export function installSeo(router: Router) {
   });
 
   const remove = router.afterEach(async (to, from, failure) => {
-    if (failure || !serverRendered) return;
+    if (failure || !serverRobots) return;
     if (from === START_LOCATION && to.path === initialPath) return;
     if (to.path === from.path && to.name === from.name) return;
     pending?.abort();
@@ -99,7 +100,7 @@ export function installSeo(router: Router) {
         : (known && fallbackTitle) || seo.title || brand.name,
       description: missing ? '' : seo.description || brand.tagline,
       siteName: brand.name,
-      robots: known ? 'index, follow' : 'noindex, nofollow',
+      robots: indexing && known ? 'index, follow' : 'noindex, nofollow',
       canonical: known ? window.location.origin + path : null,
       image: null,
       siteVerification: null,

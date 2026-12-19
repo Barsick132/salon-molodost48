@@ -41,9 +41,8 @@ server {
     gzip_types text/css application/javascript application/json image/svg+xml;
     limit_req zone=molodost_signin burst=8 nodelay;
     limit_req_status 429;
-    add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
     add_header X-Content-Type-Options nosniff always;
-    location ~ ^/(?:_owner|signin-with-chatgpt|signout-with-chatgpt|callback|readyz|healthz|sitemap\.xml)(?:/|$) {
+    location ~ ^/(?:_owner|signin-with-chatgpt|signout-with-chatgpt|callback|readyz|healthz)(?:/|$) {
         return 404;
     }
     location / {
@@ -53,7 +52,6 @@ server {
         proxy_set_header Connection "";
         proxy_set_header Authorization "";
         proxy_hide_header X-Molodost-Release;
-        proxy_hide_header X-Robots-Tag;
         proxy_hide_header X-Content-Type-Options;
         proxy_request_buffering off;
         proxy_buffering off;

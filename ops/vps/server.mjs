@@ -93,7 +93,7 @@ function ownerAccess(code) {
   };
 }
 
-function googleConfig(origin, google) {
+function googleConfig(origin, google, environment) {
   const url = new URL(origin);
   const email = google.email?.trim().toLowerCase();
   const client = google.clientId?.trim();
@@ -108,13 +108,29 @@ function googleConfig(origin, google) {
     !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.apps\.googleusercontent\.com$/.test(client)
   )
     throw Error('Invalid Google admin configuration');
-  return { ADMIN_EMAIL: email, GOOGLE_CLIENT_ID: client, VPS_GOOGLE_ONLY: true };
+  // Only the HTTPS listener may opt in. Never expose the process environment to the Worker.
+  const indexing = environment.SEARCH_INDEXING === 'true';
+  const measurement = environment.MEASUREMENT_ENABLED === 'true';
+  const analyticsId = environment.GOOGLE_ANALYTICS_ID?.trim() ?? '';
+  const verification = environment.GOOGLE_SITE_VERIFICATION?.trim() ?? '';
+  return {
+    ADMIN_EMAIL: email,
+    GOOGLE_CLIENT_ID: client,
+    VPS_GOOGLE_ONLY: true,
+    SEARCH_INDEXING: indexing,
+    SEARCH_HOLD_LISTINGS: environment.SEARCH_HOLD_LISTINGS === 'true',
+    MEASUREMENT_ENABLED: measurement,
+    GOOGLE_ANALYTICS_ID:
+      measurement && /^G-[A-Z0-9]{6,20}$/.test(analyticsId) ? analyticsId : undefined,
+    GOOGLE_SITE_VERIFICATION:
+      indexing && /^[a-zA-Z0-9_-]{10,200}$/.test(verification) ? verification : undefined,
+  };
 }
 
-export async function createApp({ dir, ownerCode, origin, google }) {
+export async function createApp({ dir, ownerCode, origin, google, environment = {} }) {
   if (google && ownerCode !== undefined) throw Error('Choose one login method per listener');
   const config = google
-    ? googleConfig(origin, google)
+    ? googleConfig(origin, google, environment)
     : { ADMIN_EMAIL: 'owner@localhost.invalid', VPS_PRIVATE_PREVIEW: true };
   const authenticate = google ? null : ownerAccess(ownerCode);
   const BUCKET = await openBucket(join(dir, 'media'));
@@ -141,8 +157,8 @@ export async function createApp({ dir, ownerCode, origin, google }) {
       return new Response(null, { status: 400 });
     const target = new URL(req.url, url);
     if (target.origin !== trustedOrigin) return new Response(null, { status: 400 });
-    if (target.pathname === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n');
-    if (target.pathname === '/api/measure') return new Response(null, { status: 204 });
+    if (!google && target.pathname === '/robots.txt')
+      return new Response('User-agent: *\nDisallow: /\n');
     if (
       google &&
       /^\/(?:_owner|signin-with-chatgpt|signout-with-chatgpt|callback)(?:\/|$)/i.test(
@@ -151,12 +167,18 @@ export async function createApp({ dir, ownerCode, origin, google }) {
     )
       return new Response(null, { status: 404 });
     // Never inherit identity, authorization or proxy headers from the network.
-    const headers = new Headers({ DNT: '1' });
+    const headers = new Headers();
     for (const key of [
       'accept',
       'content-type',
       'content-length',
       'origin',
+      'dnt',
+      'sec-gpc',
+      'user-agent',
+      'sec-purpose',
+      'purpose',
+      'sec-fetch-site',
       'range',
       'if-none-match',
       'if-modified-since',
@@ -197,7 +219,8 @@ export async function createApp({ dir, ownerCode, origin, google }) {
           res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
           res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
         }
-        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        // The preview also serves its own login page outside the Worker.
+        if (!google) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
         if (/^[a-f0-9]{40}$/.test(release)) res.setHeader('X-Molodost-Release', release);
         res.setHeader('X-Content-Type-Options', 'nosniff');
         if (!result.headers.has('cache-control')) res.setHeader('Cache-Control', 'no-store');
@@ -231,6 +254,7 @@ if (import.meta.main) {
           dir,
           origin: process.env.GOOGLE_ADMIN_ORIGIN,
           google: { clientId: process.env.GOOGLE_CLIENT_ID, email: process.env.ADMIN_EMAIL },
+          environment: process.env,
         })
       : await createApp({
           dir,

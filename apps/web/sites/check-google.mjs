@@ -42,7 +42,21 @@ export async function checkGoogle(guest, env) {
     await expect(banner).toContainText('Google Analytics');
     await expect(guest.locator('h1.hero__title')).toBeVisible();
     expect(loads).toBe(0);
-    await banner.getByRole('button', { name: 'Разрешить' }).click();
+    const salon = { name: 'Статистика салона', exact: true };
+    const google = { name: 'Google Analytics 4', exact: true };
+    const save = { name: 'Сохранить выбор', exact: true };
+    const preferences = guest.getByRole('button', { name: 'Настройки аналитики' });
+    const dialog = guest.getByRole('dialog', { name: 'Настройки аналитики' });
+    await expect(banner.getByRole('checkbox', salon)).not.toBeChecked();
+    await expect(banner.getByRole('checkbox', google)).not.toBeChecked();
+    await banner.getByRole('checkbox', salon).check();
+    await banner.getByRole('button', save).click();
+    await preferences.click();
+    await expect(dialog.getByRole('checkbox', salon)).toBeChecked();
+    await expect(dialog.getByRole('checkbox', google)).not.toBeChecked();
+    await dialog.getByRole('checkbox', google).check();
+    expect(loads).toBe(0);
+    await dialog.getByRole('button', save).click();
     await expect.poll(async () => (await events()).length).toBe(1);
     const book = guest.locator('.hero__cta-primary');
     await book.evaluate((el) => el.addEventListener('click', (e) => e.preventDefault()));
@@ -56,16 +70,22 @@ export async function checkGoogle(guest, env) {
     expect(logs[1][2]).toMatchObject({ salon_area: 'cover', salon_source: 'vk', send_to: id });
     expect(logs[3][2].page_location).toEqual(new URL(guest.url()).origin + '/services');
     expect(JSON.stringify(logs)).not.toMatch(/test-input|utm_source|visitor|session|#cat-/i);
-    await guest.getByRole('button', { name: 'Настройки аналитики' }).click();
-    await guest
-      .getByRole('dialog', { name: 'Настройки аналитики' })
-      .getByRole('button', { name: 'Отклонить' })
-      .click();
+    await preferences.click();
+    await dialog.getByRole('checkbox', google).uncheck();
+    await dialog.getByRole('button', save).click();
     expect(await guest.evaluate((id) => window['ga-disable-' + id], id)).toBe(true);
     await guest.locator('header a.brand').click();
     await expect(guest.locator('h1.hero__title')).toBeVisible();
     expect(await events()).toEqual(logs);
     expect(loads).toBe(1);
+    await preferences.click();
+    await expect(dialog.getByRole('checkbox', salon)).toBeChecked();
+    await expect(dialog.getByRole('checkbox', google)).not.toBeChecked();
+    await dialog.getByRole('button', { name: 'Отклонить все' }).click();
+    expect(
+      await guest.evaluate(() => localStorage.getItem('molodost.analytics.visit.v1')),
+    ).toBeNull();
+
     console.log(
       'GA4 consent, clean event payloads, SPA page views, click goals and withdrawal passed.',
     );

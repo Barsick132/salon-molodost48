@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useSiteStore } from '@/stores/site';
 import { nextTick, ref, watchEffect, onMounted, onBeforeUnmount } from 'vue';
-import { RouterView } from 'vue-router';
+import { RouterView, useRoute } from 'vue-router';
 import SiteHeader from '@/components/public/SiteHeader.vue';
 import SiteFooter from '@/components/public/SiteFooter.vue';
 import AnalyticsConsent from '@/components/public/AnalyticsConsent.vue';
 import { usePublicRefresh } from '@/composables/usePublicRefresh';
 import { provideMeasurement } from '@/composables/useMeasurement';
+import type { Choice } from '@/utils/measurement';
 
 // Keep the booking widget off the admin entry point and out of the critical render path.
 const site = useSiteStore();
@@ -20,10 +21,21 @@ onBeforeUnmount(() => window.removeEventListener('storage', teamChange));
 usePublicRefresh((newDay) => {
   if (newDay) void site.fetch(true);
 });
-const { enabled, googleId, choice, choose } = provideMeasurement(
-  () => site.settings.loaded && !site.error && site.settings.analyticsExcluded === false,
+// A query alone cannot change consent on the live site. In Sites the preview has no tracker.
+const route = useRoute();
+const preview =
+  route.query.preview === 'analytics' &&
+  !!document.head.querySelector('meta[name="robots"][data-sites-staging]');
+const measurement = provideMeasurement(
+  () =>
+    !preview && site.settings.loaded && !site.error && site.settings.analyticsExcluded === false,
   () => site.settings.googleAnalyticsId,
 );
+const { enabled, googleId, choice } = measurement;
+function choose(value: Exclude<Choice, null>) {
+  if (preview) choice.value = value;
+  else measurement.choose(value);
+}
 const settings = ref<HTMLDialogElement>();
 const showingSettings = ref(false);
 async function showSettings() {
@@ -50,24 +62,33 @@ watchEffect(() => {
   </div>
   <template v-else-if="site.settings.loaded">
     <SiteHeader />
-    <AnalyticsConsent v-if="enabled && !choice" :google="!!googleId" @choose="choose" />
+    <p v-if="preview" class="preview-note" role="status">
+      Предпросмотр · Статистика не собирается. Выбор сбросится при обновлении страницы.
+    </p>
+    <AnalyticsConsent
+      v-if="(enabled || preview) && !choice"
+      :key="googleId"
+      :google="preview || !!googleId"
+      @choose="choose"
+    />
     <main>
       <RouterView />
     </main>
     <SiteFooter>
-      <button v-if="enabled" type="button" class="preferences" @click="showSettings">
+      <button v-if="enabled || preview" type="button" class="preferences" @click="showSettings">
         Настройки аналитики
       </button>
     </SiteFooter>
     <dialog
-      v-if="enabled && showingSettings"
+      v-if="(enabled || preview) && showingSettings"
       ref="settings"
       aria-label="Настройки аналитики"
       @click.self="settings?.close()"
       @close="showingSettings = false"
     >
       <AnalyticsConsent
-        :google="!!googleId"
+        :key="googleId"
+        :google="preview || !!googleId"
         :choice="choice"
         @choose="
           choose($event);
@@ -80,6 +101,14 @@ watchEffect(() => {
 </template>
 
 <style scoped>
+.preview-note {
+  margin: 0;
+  padding: 0.55rem 1rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--on-accent);
+  background: var(--accent);
+}
 .preferences,
 .close {
   min-height: 44px;

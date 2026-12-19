@@ -26,7 +26,7 @@ afterEach(() => {
   document.head.replaceChildren();
 });
 
-async function setup() {
+async function setup(staging = false) {
   setActivePinia(createPinia());
   const site = useSiteStore();
   site.settings.loaded = true;
@@ -41,10 +41,33 @@ async function setup() {
   });
   document.head.innerHTML =
     '<title>Первый ответ</title><meta name="robots" content="index"><meta name="google-site-verification" content="home_only">';
+  if (staging)
+    document.head.innerHTML =
+      '<title>Тест</title><meta name="robots" content="noindex, nofollow" data-site-noindex>';
   stop = installSeo(router);
   await router.push('/');
   return { router, site };
 }
+
+it('keeps a non-indexable site excluded while SPA metadata is pending or unavailable', async () => {
+  const { router } = await setup(true);
+  let finish!: (result: SeoMetadata) => void;
+  request.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const robots = () => document.querySelector('meta[name=robots]')?.getAttribute('content');
+  await router.push('/contacts');
+  expect(robots()).toMatch(/^noindex/);
+  finish({ ...head, robots: 'noindex, nofollow' });
+  await flushPromises();
+  expect(robots()).toMatch(/^noindex/);
+  request.mockRejectedValueOnce(new Error('503'));
+  await router.push('/services');
+  await flushPromises();
+  expect(robots()).toMatch(/^noindex/);
+});
 
 it('preserves the first document and ignores stale metadata after rapid navigation', async () => {
   const { router } = await setup();

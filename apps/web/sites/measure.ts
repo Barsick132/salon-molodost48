@@ -52,6 +52,7 @@ const hour = new Intl.DateTimeFormat('en', {
 });
 
 export async function excludeMeasurement(request: Request, env: Env) {
+  if (env.MEASUREMENT_ENABLED !== true) return true;
   const headers = request.headers;
   if (
     headers.get('dnt') === '1' ||
