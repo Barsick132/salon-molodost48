@@ -195,11 +195,14 @@ it('keeps the Sites consent preview in memory without loading GA or sending visi
   const { page, events } = await visit(true, undefined, '/contacts?preview=analytics');
   try {
     expect(page.text()).toContain('Предпросмотр');
+    expect(page.find('header + main').exists()).toBe(true);
+    expect(page.get('footer + aside').text()).toContain('Предпросмотр');
     const toggles = page.findAll('aside input[type="checkbox"]');
     expect(toggles).toHaveLength(2);
     for (const field of toggles) await field.setValue(true);
     await page.get('aside .actions button:last-child').trigger('click');
     expect(page.find('aside').exists()).toBe(false);
+    expect(page.text()).not.toContain('Предпросмотр');
     await page.get('header .burger').trigger('click');
     await page.get('footer .preferences').trigger('click');
     await flushPromises();

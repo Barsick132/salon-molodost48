@@ -38,19 +38,66 @@ export async function checkGoogle(guest, env) {
     );
   try {
     await guest.goto('/?utm_source=vk&private=test-input');
-    const banner = guest.locator('aside[aria-label="Аналитика сайта"]');
+    const banner = guest.locator('aside.consent-bar[aria-label="Аналитика сайта"]');
     await expect(banner).toContainText('Google Analytics');
     await expect(guest.locator('h1.hero__title')).toBeVisible();
+    const viewport = guest.viewportSize();
+    const dialog = guest.getByRole('dialog', { name: 'Настройки аналитики' });
+    for (const size of [
+      { width: 960, height: 900 },
+      { width: 1280, height: 720 },
+      { width: 320, height: 740 },
+      { width: 375, height: 812 },
+    ]) {
+      await guest.setViewportSize(size);
+      await expect(guest.locator('header.site-header + main')).toBeVisible();
+      await expect
+        .poll(() => banner.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)))
+        .toBe(size.height);
+      await expect
+        .poll(() =>
+          banner.evaluate((el) =>
+            ['.hero__cta-primary', '.cover-base button'].every(
+              (selector) =>
+                document.querySelector(selector).getBoundingClientRect().bottom <=
+                el.getBoundingClientRect().top,
+            ),
+          ),
+        )
+        .toBe(true);
+      if (size.width === 375) {
+        await banner.getByRole('button', { name: 'Настроить аналитику' }).click();
+        await expect(dialog.getByRole('checkbox')).toHaveCount(2);
+        await expect(dialog.locator('input:checked')).toHaveCount(0);
+        await dialog.getByRole('button', { name: 'Закрыть' }).click();
+        await expect(dialog).toBeHidden();
+      }
+      await guest.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect
+        .poll(() =>
+          banner.evaluate(
+            (el) =>
+              document.querySelector('footer').getBoundingClientRect().bottom <=
+              el.getBoundingClientRect().top + 1,
+          ),
+        )
+        .toBe(true);
+      await guest.evaluate(() => window.scrollTo(0, 0));
+      await expect
+        .poll(() => banner.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)))
+        .toBe(size.height);
+    }
+    await guest.setViewportSize({ width: 1280, height: 900 });
     expect(loads).toBe(0);
     const salon = { name: 'Статистика салона', exact: true };
     const google = { name: 'Google Analytics 4', exact: true };
     const save = { name: 'Сохранить выбор', exact: true };
     const preferences = guest.getByRole('button', { name: 'Настройки аналитики' });
-    const dialog = guest.getByRole('dialog', { name: 'Настройки аналитики' });
     await expect(banner.getByRole('checkbox', salon)).not.toBeChecked();
     await expect(banner.getByRole('checkbox', google)).not.toBeChecked();
     await banner.getByRole('checkbox', salon).check();
     await banner.getByRole('button', save).click();
+    await guest.setViewportSize(viewport);
     await preferences.click();
     await expect(dialog.getByRole('checkbox', salon)).toBeChecked();
     await expect(dialog.getByRole('checkbox', google)).not.toBeChecked();

@@ -62,15 +62,6 @@ watchEffect(() => {
   </div>
   <template v-else-if="site.settings.loaded">
     <SiteHeader />
-    <p v-if="preview" class="preview-note" role="status">
-      Предпросмотр · Статистика не собирается. Выбор сбросится при обновлении страницы.
-    </p>
-    <AnalyticsConsent
-      v-if="(enabled || preview) && !choice"
-      :key="googleId"
-      :google="preview || !!googleId"
-      @choose="choose"
-    />
     <main>
       <RouterView />
     </main>
@@ -79,6 +70,15 @@ watchEffect(() => {
         Настройки аналитики
       </button>
     </SiteFooter>
+    <AnalyticsConsent
+      v-if="(enabled || preview) && !choice"
+      :key="googleId"
+      class="consent-bar"
+      :preview="preview"
+      :google="preview || !!googleId"
+      @choose="choose"
+      @settings="showSettings"
+    />
     <dialog
       v-if="(enabled || preview) && showingSettings"
       ref="settings"
@@ -88,6 +88,7 @@ watchEffect(() => {
     >
       <AnalyticsConsent
         :key="googleId"
+        :preview="preview"
         :google="preview || !!googleId"
         :choice="choice"
         @choose="
@@ -101,13 +102,18 @@ watchEffect(() => {
 </template>
 
 <style scoped>
-.preview-note {
-  margin: 0;
-  padding: 0.55rem 1rem;
-  text-align: center;
-  font-size: 0.875rem;
-  color: var(--on-accent);
-  background: var(--accent);
+/* Keep its own space after the footer, even when the visitor leaves it open. */
+.consent-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  flex: none;
+  max-height: 50vh;
+  max-height: 50dvh;
+  overflow-y: auto;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--color-border);
+  box-shadow: 0 -4px 20px rgb(0 0 0 / 8%);
 }
 .preferences,
 .close {
