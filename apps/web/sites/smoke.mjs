@@ -91,6 +91,7 @@ try {
     searches++;
     assert.equal(new URL(url).origin, 'https://photon.komoot.io');
     assert.equal(new URL(url).searchParams.get('q'), 'липецк ангарская 23а');
+    assert.equal(new URL(url).searchParams.get('lang'), 'default');
     assert.equal(init.credentials, 'omit');
     assert.equal(init.headers, undefined);
     return Response.json({

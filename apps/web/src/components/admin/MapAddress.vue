@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue';
-import { ChevronDown, LocateFixed, Search, MapPin } from '@lucide/vue';
-import type { MapOrigin } from '@molodost/shared';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { ChevronDown, ExternalLink, LocateFixed, Search, MapPin } from '@lucide/vue';
+import { destination } from '@/components/map/geometry';
+import type { DistrictMap, MapOrigin } from '@molodost/shared';
 import { findHouses } from '@/components/map/search';
 import { exactHouse, parseCoordinates, type Place } from '@/components/map/geocode';
 import { localAddress } from '@/components/map/location';
 
 const props = defineProps<{
   address: string;
-  located: boolean;
+  point?: DistrictMap;
   saving: boolean;
   draft?: boolean;
   initialPlaces?: Place[];
@@ -19,6 +20,13 @@ const text = ref('');
 const busy = ref(false);
 const error = ref('');
 const results = ref<Place[]>(props.initialPlaces ?? []);
+const coords = computed(() => props.point && destination(props.point));
+const mapLink = computed(() => {
+  const url = new URL('https://yandex.ru/maps/');
+  url.searchParams.set('text', coords.value ?? props.address);
+  if (coords.value) url.searchParams.set('z', '18');
+  return url.href;
+});
 const controller = new AbortController();
 watch([busy, text], () => (pending.value = busy.value || !!text.value.trim()), { immediate: true });
 onBeforeUnmount(() => {
@@ -72,14 +80,23 @@ async function search() {
         }}
       </button>
     </div>
+    <div v-if="coords" class="line address">
+      <span role="status">
+        <strong>{{ error || results.length ? 'Текущая точка' : 'Координаты определены' }}</strong>
+        {{ coords.replace(',', ', ') }}
+      </span>
+      <a :href="mapLink" target="_blank" rel="noopener noreferrer">
+        Открыть в Яндекс Картах <ExternalLink :size="15" aria-hidden="true" />
+      </a>
+    </div>
     <p v-if="draft" class="field__hint" role="status">
       {{
-        located
+        point
           ? 'Это предпросмотр. Координаты обновятся на сайте после сохранения контактов.'
           : 'Можно проверить адрес до публикации. При переезде старая метка и подпись сбрасываются.'
       }}
     </p>
-    <p v-else-if="!located" class="field__hint" role="status">
+    <p v-else-if="!point" class="field__hint" role="status">
       Точная метка не задана. Найдите дом или введите координаты. До сохранения карты маршрут
       строится по адресу из «Контактов».
     </p>
@@ -98,7 +115,7 @@ async function search() {
         {{ place.label }} · {{ place.origin.lat }}, {{ place.origin.lon }}
       </button>
     </div>
-    <details :open="!located && !draft">
+    <details :open="!point && !draft">
       <summary><ChevronDown :size="18" aria-hidden="true" />Указать координаты вручную</summary>
       <div class="line">
         <input
@@ -122,6 +139,11 @@ async function search() {
       Нажмите «Показать точку» или очистите поле, чтобы сохранить карту.
     </p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
+    <p v-if="error && !coords && !text.trim()" class="field__hint">
+      Можно
+      <a :href="mapLink" target="_blank" rel="noopener noreferrer">найти дом в Яндекс Картах</a> и
+      вставить его координаты вручную.
+    </p>
     <small
       >Поиск по данным
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
@@ -146,10 +168,21 @@ async function search() {
 }
 .line,
 .street,
+.address a,
 button {
   display: flex;
   align-items: center;
   gap: 0.55rem;
+}
+.address {
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.address strong {
+  display: block;
+}
+.address a {
+  min-height: 2.5rem;
 }
 .line {
   flex-wrap: wrap;

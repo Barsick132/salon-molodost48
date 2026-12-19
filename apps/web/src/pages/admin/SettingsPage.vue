@@ -148,6 +148,11 @@ const DistrictMapEditor = defineAsyncComponent(
 );
 const DraftMap = defineAsyncComponent(() => import('@/components/map/SalonMap.vue'));
 const checkingDraft = ref(false);
+const mapSection = ref<HTMLElement>();
+function showMapSearch() {
+  mapSection.value?.focus({ preventScroll: true });
+  mapSection.value?.scrollIntoView({ block: 'start' });
+}
 const preview = ref<DistrictMap>();
 const suggestions = ref<{ address: string; places: Place[] }>();
 watch(
@@ -628,7 +633,7 @@ onMounted(loadAll);
               :key="contact.address"
               draft
               :address="contact.address"
-              :located="!!preview"
+              :point="preview"
               :saving="!!saving"
               v-model:pending="checkingDraft"
               @locate="previewAddress"
@@ -641,6 +646,15 @@ onMounted(loadAll);
               :logo="site.settings.logoUrl"
               preview
             />
+          </div>
+          <div
+            v-else-if="supportsDistrict && map_.provider === 'salon' && !addressDraft && !located"
+            class="field--full field__hint"
+          >
+            У сохранённого адреса пока нет метки.
+            <button class="link-btn" type="button" @click="showMapSearch">
+              Перейти к поиску на карте
+            </button>
           </div>
           <div class="field field--full">
             <span class="field__label">Телефоны</span>
@@ -852,7 +866,7 @@ onMounted(loadAll);
       </section>
 
       <!-- ====== MAP ====== -->
-      <section class="card">
+      <section ref="mapSection" class="card map-section" tabindex="-1" aria-label="Настройка карты">
         <header class="card__head">
           <div>
             <h2>Карта</h2>
@@ -1003,6 +1017,9 @@ onMounted(loadAll);
 </template>
 
 <style scoped>
+.map-section {
+  scroll-margin-top: 5rem;
+}
 .address-check {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
