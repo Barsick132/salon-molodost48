@@ -6,6 +6,7 @@ import teamSql from '../../../../../drizzle/0006_team.sql?raw';
 import gallerySql from '../../../../../drizzle/0001_gallery.sql?raw';
 import vacanciesSql from '../../../../../drizzle/0002_vacancies.sql?raw';
 import promotionsSql from '../../../../../drizzle/0003_promotions.sql?raw';
+import productsSql from '../../../../../drizzle/0007_products.sql?raw';
 
 const origin = 'https://salon.example';
 const owner = {
@@ -23,7 +24,7 @@ afterEach(() => {
 function fixture(loseAcknowledgement = false) {
   const db = new DatabaseSync(':memory:');
   databases.push(db);
-  db.exec(gallerySql + vacanciesSql + promotionsSql + teamSql);
+  db.exec(gallerySql + vacanciesSql + promotionsSql + productsSql + teamSql);
   const files = new Map<string, ArrayBuffer>();
   const queries: string[] = [];
   const env: Env = {
@@ -161,12 +162,13 @@ describe('gallery files', () => {
   });
 });
 
-describe.each(['vacancies', 'promotions'])('%s photo save', (section) => {
+describe.each(['vacancies', 'promotions', 'products'])('%s photo save', (section) => {
   it('keeps committed files and removes only the failed attempt on a stale save', async () => {
     const { files, request } = fixture();
     const save = (revision: number, id = '', title = 'Молодость') => {
       const body = new FormData();
-      body.append('details', JSON.stringify({ title, description: 'Описание' }));
+      const price = section === 'products' ? 1500 : undefined;
+      body.append('details', JSON.stringify({ title, description: 'Описание', price }));
       body.append('file', new Blob([jpeg], { type: 'image/jpeg' }), 'photo.jpg');
       return request('admin/' + section + (id ? '/' + id : ''), {
         method: id ? 'PUT' : 'POST',

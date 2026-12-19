@@ -37,11 +37,17 @@ function closeMenu() {
   <header
     class="site-header"
     :class="{
-      extended: site.settings.gallery?.inNav || site.settings.vacancies || site.settings.promotions,
+      extended:
+        site.settings.gallery?.inNav ||
+        site.settings.vacancies ||
+        site.settings.promotions ||
+        site.settings.products,
+      crowded: links.length > 6,
       full: links.length > 4,
       compact: links.length > 5 || links.some((link) => link.label.length > 16),
       'vacancy-open': route.name === 'vacancies',
       'promotion-open': route.name === 'promotions',
+      'product-open': route.name === 'products',
     }"
     @keydown.esc="closeMenu"
   >
@@ -166,8 +172,11 @@ function closeMenu() {
 .extended nav a {
   overflow-wrap: anywhere;
 }
-.extended .nav-desktop :is(a[href='/gallery'], a[href='/vacancies'], a[href='/promotions']) {
-  max-width: 12rem;
+.extended
+  .nav-desktop
+  :is(a[href='/gallery'], a[href='/vacancies'], a[href='/promotions'], a[href='/products']) {
+  max-width: var(--module-width, 12rem);
+  flex-shrink: 1;
   text-align: center;
   line-height: 1.25;
 }
@@ -186,9 +195,7 @@ function closeMenu() {
   }
   .extended .nav-desktop {
     gap: 1rem;
-  }
-  .extended .nav-desktop :is(a[href='/gallery'], a[href='/vacancies'], a[href='/promotions']) {
-    max-width: 7rem;
+    --module-width: 7rem;
   }
   .extended .toolbar-cta {
     max-width: 10rem;
@@ -203,6 +210,7 @@ nav a,
   position: relative;
 }
 nav a.router-link-exact-active::after,
+.product-open nav a[href='/products']::after,
 .promotion-open nav a[href='/promotions']::after,
 .vacancy-open nav a[href='/vacancies']::after {
   content: '';
@@ -237,13 +245,25 @@ nav a.router-link-exact-active::after,
   }
   .full .nav-desktop {
     gap: clamp(0.8rem, 1.35vw, 1.2rem);
+    --module-width: 9vw;
   }
   .full .nav-desktop a {
     flex-shrink: 0;
   }
-  .full .nav-desktop :is(a[href='/gallery'], a[href='/vacancies'], a[href='/promotions']) {
-    max-width: 9vw;
-    flex-shrink: 1;
+}
+@media (min-width: 1181px) {
+  .crowded .bar,
+  .crowded .nav-desktop {
+    gap: clamp(0.75rem, 1.2vw, 1.45rem);
+  }
+}
+@media (max-width: 1490px) {
+  .crowded .phone span {
+    display: none;
+  }
+  .crowded .phone {
+    min-width: 44px;
+    justify-content: center;
   }
 }
 @media (max-width: 1180px) {

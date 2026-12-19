@@ -4,7 +4,7 @@ import { activity, authorize, teamLoginRoute } from './team-access';
 import { analyticsReport } from './analytics-report';
 import { excludeMeasurement, recordMeasurement } from './measure';
 import { chooseWorks } from '../src/utils/gallery';
-import { settingSections, type Promotion, type Work } from '@molodost/shared';
+import { settingSections, type Work } from '@molodost/shared';
 import {
   ensureModuleSlots,
   blocksRoute,
@@ -13,8 +13,10 @@ import {
   settingsRoute,
 } from './content';
 import { HttpError, json, readJson } from './http';
+import { homeSelection } from './listings';
 import { type Bucket, serveMedia, upload } from './media';
 import { promotionMenu, promotionsRoute, publicPromotions } from './promotions';
+import { productMenu, productsRoute, publicProducts } from './products';
 import { defaultCategories, servicesRoute } from './services';
 import { vacancyMenu, vacanciesRoute } from './vacancies';
 import { type Database, readSection, withSection } from './storage';
@@ -60,7 +62,7 @@ async function route(request: Request, env: Env, log: { description?: string }):
     method !== 'GET' &&
     !(
       method === 'HEAD' &&
-      /^\/api\/(?:gallery\/files|(?:vacancies|promotions)\/images)\//.test(path)
+      /^\/api\/(?:gallery\/files|(?:vacancies|promotions|products)\/images)\//.test(path)
     )
   ) {
     throw new HttpError(405, 'method_not_allowed', 'Метод не поддерживается');
@@ -71,13 +73,15 @@ async function route(request: Request, env: Env, log: { description?: string }):
     return vacanciesRoute(request, env, admin);
   if (/^\/api\/(?:admin\/)?promotions(?:\/|$)/.test(path))
     return promotionsRoute(request, env, admin);
+  if (/^\/api\/(?:admin\/)?products(?:\/|$)/.test(path)) return productsRoute(request, env, admin);
   const body = read ? undefined : await readJson(request);
   if (path === '/api/settings' && method === 'GET') {
-    const [settings, gallery, vacancies, promotions] = await Promise.all([
+    const [settings, gallery, vacancies, promotions, products] = await Promise.all([
       readSection(env.DB, 'settings', defaultSettings),
       readGallery(env),
       vacancyMenu(env.DB),
       promotionMenu(env.DB),
+      productMenu(env.DB),
     ]);
     const active = gallery.options.enabled && gallery.items.some((i) => !i.archived);
     const analyticsExcluded = await excludeMeasurement(request, env);
@@ -92,6 +96,7 @@ async function route(request: Request, env: Env, log: { description?: string }):
       gallery: active ? { title: gallery.options.title, inNav: gallery.options.inNav } : null,
       vacancies,
       promotions,
+      products,
     });
   }
   if (path === '/api/settings' || /^\/api\/admin\/site(?:\/|$)/.test(path)) {
@@ -126,19 +131,18 @@ async function route(request: Request, env: Env, log: { description?: string }):
       ensureModuleSlots(blocks);
       const visible = publicGallery(gallery);
       const works = new Map<string, Work>();
-      const includeOffers = blocks.some(
-        (b) => b.enabled && b.type === 'promotions' && b.payload.selection.length,
-      );
-      const offers = includeOffers ? await publicPromotions(env.DB) : null;
-      const byId = new Map(offers?.items.map((item) => [item.id, item]));
-      const promotions = new Map<string, Promotion>();
+      const includes = (type: 'promotions' | 'products') =>
+        blocks.some((b) => b.enabled && b.type === type && b.payload.selection.length);
+      const [offers, catalogue] = await Promise.all([
+        includes('promotions') ? publicPromotions(env.DB) : null,
+        includes('products') ? publicProducts(env.DB) : null,
+      ]);
+      const promotions = homeSelection(offers);
+      const products = homeSelection(catalogue);
       const filtered = blocks.filter((b) => {
         if (!b.enabled) return false;
-        if (b.type === 'promotions') {
-          b.payload.selection = b.payload.selection.filter((id) => byId.has(id));
-          for (const id of b.payload.selection) promotions.set(id, byId.get(id)!);
-          return b.payload.selection.length > 0;
-        }
+        if (b.type === 'promotions') return promotions.include(b.payload);
+        if (b.type === 'products') return products.include(b.payload);
         if (b.type !== 'gallery') return true;
         if (!visible) return false;
         const selected = chooseWorks(visible.items, b.payload);
@@ -149,7 +153,8 @@ async function route(request: Request, env: Env, log: { description?: string }):
       return json({
         ...(blocksRoute(filtered, url, method, body) as object),
         works: [...works.values()],
-        promotions: [...promotions.values()],
+        promotions: [...promotions.selected.values()],
+        products: [...products.selected.values()],
       });
     }
     return json(

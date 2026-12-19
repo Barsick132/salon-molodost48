@@ -20,7 +20,7 @@ export function useListingPhoto<
     draft.value.photoFocus = 'center';
   }
 
-  function withPhoto(details: T) {
+  function withPhoto<D extends T>(details: D): D | FormData {
     if (!file.value) return details;
     const form = new FormData();
     form.append('details', JSON.stringify(details));

@@ -12,7 +12,9 @@ const paths: Record<MetricPage, string> = {
   contacts: '/contacts',
   gallery: '/gallery',
   promotions: '/promotions',
+  products: '/products',
   promotion: '/promotions',
+  product: '/products',
   vacancies: '/vacancies',
   vacancy: '/vacancies',
 };
@@ -28,6 +30,7 @@ const actions: Record<MetricAction, string> = {
   category: 'category_click',
   work: 'work_open',
   promotion: 'promotion_open',
+  product: 'product_open',
   vacancy: 'vacancy_open',
   apply: 'application_click',
   routeDialog: 'directions_open',

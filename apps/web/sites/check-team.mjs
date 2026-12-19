@@ -100,6 +100,7 @@ export async function checkTeam({ createContext, owner, fetchSite }) {
     await status('admin/gallery', 200);
     await status('admin/vacancies', 200);
     await status('admin/promotions', 200);
+    await status('admin/products', 200);
     await status('admin/site/brand', 403, 'PUT', { brandName: 'Редактор' });
     await status('admin/services', 403);
     await status('admin/analytics', 403);

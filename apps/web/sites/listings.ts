@@ -7,8 +7,14 @@ interface Schema<T> {
   parse(value: unknown): T;
 }
 
+const notFound = {
+  vacancies: 'Вакансия не найдена',
+  promotions: 'Акция не найдена',
+  products: 'Товар не найден',
+};
+
 interface ListingConfig<T> {
-  section: 'vacancies' | 'promotions';
+  section: keyof typeof notFound;
   limit: number;
   options: Schema<{ enabled: boolean; title: string; description: string }>;
   details: Schema<T>;
@@ -41,15 +47,29 @@ function formDetails(form: FormData): unknown {
   throw new HttpError(400, 'invalid_json', 'Некорректный JSON');
 }
 
-// Both modules use one ordered list with its own revision and protected image namespace.
+// Hide unavailable IDs in the public blocks without changing the saved selections.
+// Collect each chosen item once even when several blocks feature it.
+export function homeSelection<T extends { id: string }>(listing: { items: T[] } | null) {
+  const available = new Map(listing?.items.map((item) => [item.id, item]));
+  const selected = new Map<string, T>();
+  return {
+    selected,
+    include(payload: { selection: string[] }) {
+      payload.selection = payload.selection.filter((id) => {
+        const item = available.get(id);
+        if (!item) return false;
+        selected.set(id, item);
+        return true;
+      });
+      return payload.selection.length > 0;
+    },
+  };
+}
+
+// Each module uses one ordered list with its own revision and protected image namespace.
 export function listingRoutes<T extends { imageUrl: string }>(config: ListingConfig<T>) {
   const { section } = config;
-  const missing = () =>
-    new HttpError(
-      404,
-      'not_found',
-      section === 'vacancies' ? 'Вакансия не найдена' : 'Акция не найдена',
-    );
+  const missing = () => new HttpError(404, 'not_found', notFound[section]);
   const empty = () => ({
     options: config.options.parse({}),
     items: [] as (T & { id: string })[],

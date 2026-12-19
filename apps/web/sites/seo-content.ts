@@ -4,6 +4,8 @@ import {
   heroTitle,
   networkForUrl,
   type Gallery,
+  type Product,
+  type Products,
   type Promotion,
   type Promotions,
   type Vacancies,
@@ -14,6 +16,7 @@ import { publicNavigation, availableLink } from '../src/utils/publicRoutes';
 import { formatDuration, formatPrice } from '../src/types/services';
 import { chooseWorks, isVideo, workUrl } from '../src/utils/gallery';
 import { phoneToTel } from '../src/utils/phone';
+import { selectedProducts } from '../src/utils/products';
 import { promotionPeriod, selectedPromotions } from '../src/utils/promotions';
 import { applicationLink } from '../src/utils/vacancies';
 import type { Category } from './services';
@@ -25,6 +28,7 @@ export interface Page {
   description: string;
   image?: string;
   body: () => string;
+  demo?: boolean;
 }
 
 export function escapeHtml(value: string) {
@@ -99,8 +103,18 @@ export function contactPage(site: Settings): Page {
   };
 }
 
-function itemLinks(path: string, items: (Promotion | Vacancy)[]) {
-  return items.map((item) => '<p>' + link(path + '/' + item.id, item.title) + '</p>').join('');
+function itemLinks(path: string, items: (Promotion | Vacancy | Product)[]) {
+  return items
+    .map(
+      (item) =>
+        '<p>' +
+        link(
+          path + '/' + item.id,
+          'demo' in item && item.demo ? item.title + ' · Демо' : item.title,
+        ) +
+        '</p>',
+    )
+    .join('');
 }
 
 export function homePage(
@@ -164,6 +178,13 @@ export function homePage(
               return section(
                 b.payload.title,
                 p(b.payload.lead) + (site.cta.showInCtaStripBlock ? booking(site, origin) : ''),
+              );
+            case 'products':
+              return section(
+                b.payload.title || site.products?.title,
+                p(b.payload.description) +
+                  itemLinks('/products', selectedProducts(data.products, b.payload.selection)) +
+                  (b.payload.showLink ? link('/products', 'Все товары') : ''),
               );
             case 'promotions':
               return section(
@@ -245,7 +266,7 @@ export function galleryPage(site: Settings, gallery: Gallery): Page {
 export function listingPage(
   site: Settings,
   path: string,
-  list: Vacancies | Promotions,
+  list: Vacancies | Promotions | Products,
   origin: string,
   id?: string,
 ): Page | undefined {
@@ -253,6 +274,7 @@ export function listingPage(
   if (!id)
     return {
       title: options.title,
+      demo: items.every((item) => 'demo' in item && item.demo),
       description:
         options.description ||
         join(options.title, site.brand.name, items.map((i) => i.title).join(', ')),
@@ -261,6 +283,30 @@ export function listingPage(
     };
   const item = items.find((i) => i.id === id);
   if (!item) return;
+  if ('price' in item) {
+    const label = item.demo ? 'Демо · Товар не продаётся' : item.badge;
+    const info = join(
+      label,
+      item.brand,
+      item.category,
+      item.volume,
+      item.price.toLocaleString('ru-RU') + ' ₽',
+    );
+    return {
+      title: item.title,
+      description: join(info, item.description),
+      image: item.imageUrl,
+      demo: item.demo,
+      body: () =>
+        heading(item.title) +
+        p(info) +
+        picture(item.imageUrl, item.alt) +
+        p(item.description) +
+        (item.usage ? section('Как использовать', p(item.usage)) : '') +
+        (item.demo ? '' : link('/contacts', 'Уточнить наличие')) +
+        link(path, options.title),
+    };
+  }
   const facts =
     'salary' in item
       ? join(item.salary, item.schedule, item.experience)

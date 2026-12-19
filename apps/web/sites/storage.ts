@@ -12,17 +12,21 @@ export interface Database {
   batch(statements: Statement[]): Promise<unknown[]>;
 }
 
-type Section = 'settings' | 'blocks' | 'services' | 'gallery' | 'vacancies' | 'promotions';
-
 // The original content table only permits the three legacy section names.
-const table = (section: Section) =>
-  section === 'gallery' || section === 'vacancies' || section === 'promotions'
-    ? section
-    : 'content';
+const tables = {
+  settings: 'content',
+  blocks: 'content',
+  services: 'content',
+  gallery: 'gallery',
+  vacancies: 'vacancies',
+  promotions: 'promotions',
+  products: 'products',
+} as const;
+type Section = keyof typeof tables;
 
 export async function readSection<T>(db: Database, section: Section, defaults: () => T) {
   const row = await db
-    .prepare(`SELECT document, revision FROM ${table(section)} WHERE section = ?`)
+    .prepare(`SELECT document, revision FROM ${tables[section]} WHERE section = ?`)
     .bind(section)
     .first<{ document: string; revision: number }>();
 
@@ -48,12 +52,12 @@ export async function withSection<T>(
       revision === 0
         ? db
             .prepare(
-              `INSERT OR IGNORE INTO ${table(section)} (section, document, revision) VALUES (?, ?, 1)`,
+              `INSERT OR IGNORE INTO ${tables[section]} (section, document, revision) VALUES (?, ?, 1)`,
             )
             .bind(section, document)
         : db
             .prepare(
-              `UPDATE ${table(section)} SET document = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE section = ? AND revision = ?`,
+              `UPDATE ${tables[section]} SET document = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE section = ? AND revision = ?`,
             )
             .bind(document, section, revision);
     if ((await statement.run()).meta.changes !== 1) {

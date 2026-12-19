@@ -15,6 +15,7 @@ import {
   type PublicHome,
   type Work,
   type Promotion,
+  type Product,
 } from '@molodost/shared';
 export type { BlockBase, BlockType } from '@molodost/shared';
 
@@ -38,6 +39,7 @@ export const useBlocksStore = defineStore('blocks', () => {
   const blocks = ref<BlockBase[]>([]);
   const works = ref<Work[]>([]);
   const promotions = ref<Promotion[]>([]);
+  const products = ref<Product[]>([]);
   const revision = ref(0);
   const loading = ref(false);
   const error = ref<string | null>(null);
@@ -50,6 +52,7 @@ export const useBlocksStore = defineStore('blocks', () => {
     blocks: PublicBlock[];
     works?: Work[];
     promotions?: Promotion[];
+    products?: Product[];
     revision?: number;
   };
   async function load(path: '/blocks' | '/admin/blocks', initial?: BlockResponse) {
@@ -58,6 +61,7 @@ export const useBlocksStore = defineStore('blocks', () => {
       blocks.value = [];
       works.value = [];
       promotions.value = [];
+      products.value = [];
     }
     currentPath = path;
     loading.value = true;
@@ -68,6 +72,7 @@ export const useBlocksStore = defineStore('blocks', () => {
         blocks.value = res.blocks.map(normalize);
         works.value = res.works ?? [];
         promotions.value = res.promotions ?? [];
+        products.value = res.products ?? [];
         revision.value = res.revision ?? 0;
       }
     } catch (e) {
@@ -82,5 +87,5 @@ export const useBlocksStore = defineStore('blocks', () => {
   const fetchPublic = (initial?: PublicHome) => load('/blocks', initial);
   const fetchAdmin = () => load('/admin/blocks');
 
-  return { blocks, revision, works, promotions, loading, error, fetchPublic, fetchAdmin };
+  return { blocks, revision, works, promotions, products, loading, error, fetchPublic, fetchAdmin };
 });

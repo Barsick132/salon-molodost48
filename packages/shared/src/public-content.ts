@@ -4,6 +4,7 @@ import type { ServicesSectionDto } from './site.js';
 import type { Service, ServiceCategory } from './service.js';
 import type { Work } from './gallery.js';
 import type { Promotion } from './promotions.js';
+import type { Product } from './products.js';
 import type { BlockType, BlockPayloadByType } from './blocks.js';
 
 export interface SiteContact {
@@ -53,6 +54,7 @@ export interface PublicSettings {
   analyticsExcluded?: boolean;
   googleAnalyticsId?: string;
   promotions?: { title: string } | null;
+  products?: { title: string } | null;
   vacancies?: { title: string } | null;
   gallery?: { title: string; inNav: boolean } | null;
   brand: { name: string; tagline: string };
@@ -79,7 +81,12 @@ type ContentBlock<Visibility> = {
 }[BlockType];
 export type BlockBase = ContentBlock<{ enabled: boolean }>;
 export type PublicBlock = ContentBlock<{ enabled?: boolean }>;
-export type PublicHome = { blocks: PublicBlock[]; works: Work[]; promotions: Promotion[] };
+export type PublicHome = {
+  blocks: PublicBlock[];
+  works: Work[];
+  promotions: Promotion[];
+  products: Product[];
+};
 export type PublicCategory = ServiceCategory & { services: Service[] };
 
 export interface InitialPage {

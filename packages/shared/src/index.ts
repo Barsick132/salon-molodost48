@@ -18,6 +18,7 @@ export * from './photos.js';
 export * from './gallery.js';
 export * from './vacancies.js';
 export * from './promotions.js';
+export * from './products.js';
 
 export * from './public-content.js';
 

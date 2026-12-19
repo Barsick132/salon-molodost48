@@ -174,14 +174,20 @@ it('retries a failed tag on new activity without replaying events or leaking det
   fresh.dispatchEvent(new Event('load'));
   await flushPromises();
   tracker.report({ page: 'promotion', target: webcrypto.randomUUID() });
+  const productId = webcrypto.randomUUID();
+  tracker.report({ page: 'products' }, 'product', 'products', productId);
+  tracker.report({ page: 'product', target: productId });
   await flushPromises();
   expect(commands('config')).toHaveLength(1);
   expect(commands('event').map(([, name, fields]) => [name, fields.page_location])).toEqual([
     ['page_view', 'https://salon.example/vacancies'],
     ['application_click', 'https://salon.example/vacancies'],
     ['page_view', 'https://salon.example/promotions'],
+    ['page_view', 'https://salon.example/products'],
+    ['product_open', 'https://salon.example/products'],
+    ['page_view', 'https://salon.example/products'],
   ]);
-  expect(win.fetch).toHaveBeenCalledTimes(4);
+  expect(win.fetch).toHaveBeenCalledTimes(7);
 });
 
 it('bounds repeated tag failures and skips retries after withdrawal', async () => {

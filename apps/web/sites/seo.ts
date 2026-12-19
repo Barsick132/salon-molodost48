@@ -3,6 +3,7 @@ import {
   type InitialPage,
   type Gallery,
   type Promotions,
+  type Products,
   type Vacancies,
 } from '@molodost/shared';
 import type { SeoMetadata } from '../src/types/seo';
@@ -32,6 +33,7 @@ type PublicData = {
   gallery: Gallery;
   vacancies: Vacancies;
   promotions: Promotions;
+  products: Products;
 };
 
 // Execute the same public handlers as Vue in-process, never forwarding credentials
@@ -47,15 +49,18 @@ function publicReader(env: Env, origin: string) {
 
 export async function sitemap(env: Env, origin: string) {
   const read = publicReader(env, origin);
-  const [site, offers, jobs] = await Promise.all([
+  const [site, offers, jobs, products] = await Promise.all([
     read('settings'),
     read('promotions'),
     read('vacancies'),
+    read('products'),
   ]);
   if (!site) throw new Error('Cannot load settings');
   const paths = ['/', '/contacts'];
   if (site.pages.servicesEnabled) paths.push('/services');
   if (site.gallery) paths.push('/gallery');
+  const catalogue = products?.items.filter((item) => !item.demo);
+  if (catalogue?.length) paths.push('/products', ...catalogue.map((i) => '/products/' + i.id));
   if (offers) paths.push('/promotions', ...offers.items.map((i) => '/promotions/' + i.id));
   if (jobs) paths.push('/vacancies', ...jobs.items.map((i) => '/vacancies/' + i.id));
   return (
@@ -136,9 +141,10 @@ async function resolvePage(
     const data = await read('gallery');
     if (data) return galleryPage(site, data);
   }
-  const match = /^\/(promotions|vacancies)(?:\/([a-f0-9-]{36}))?$/.exec(path);
+  const match = /^\/(promotions|vacancies|products)(?:\/([a-f0-9-]{36}))?$/.exec(path);
   if (match) {
-    const module = match[1] === 'promotions' ? 'promotions' : 'vacancies';
+    const module = match[1];
+    if (module !== 'products' && module !== 'promotions' && module !== 'vacancies') return;
     const list = await read(module);
     if (list) return listingPage(site, '/' + module, list, origin, match[2]);
   }
@@ -170,7 +176,7 @@ export async function pageInfo(env: Env, origin: string, pathname: string, inclu
       ? site.seo.description || site.brand.tagline
       : (page?.description || '').replace(/\s+/g, ' ').trim().slice(0, 240),
     canonical: page ? origin + path : null,
-    robots: page ? 'index, follow, max-image-preview:large' : 'noindex, nofollow',
+    robots: page && !page.demo ? 'index, follow, max-image-preview:large' : 'noindex, nofollow',
     image,
     structuredData: home || path === '/contacts' ? salon(site, origin, image) : null,
     siteVerification:
