@@ -51,8 +51,8 @@ export async function sitemap(env: Env, origin: string) {
   const read = publicReader(env, origin);
   const [site, offers, jobs, products] = await Promise.all([
     read('settings'),
-    read('promotions'),
-    read('vacancies'),
+    env.SEARCH_HOLD_LISTINGS ? null : read('promotions'),
+    env.SEARCH_HOLD_LISTINGS ? null : read('vacancies'),
     read('products'),
   ]);
   if (!site) throw new Error('Cannot load settings');
@@ -164,7 +164,9 @@ export async function pageInfo(env: Env, origin: string, pathname: string, inclu
   const page = admin ? undefined : await resolvePage(path, site, read, origin, initial);
   const home = path === '/';
   const image = page ? absolute(origin, page.image || site.logoUrl) : null;
-  const verification = env.GOOGLE_SITE_VERIFICATION;
+  const indexing = env.SEARCH_INDEXING === true;
+  const held = env.SEARCH_HOLD_LISTINGS && /^\/(promotions|vacancies)(?:\/|$)/.test(path);
+  const verification = indexing && env.GOOGLE_SITE_VERIFICATION;
   const seo: SeoMetadata = {
     siteName: site.brand.name,
     title: admin
@@ -176,7 +178,10 @@ export async function pageInfo(env: Env, origin: string, pathname: string, inclu
       ? site.seo.description || site.brand.tagline
       : (page?.description || '').replace(/\s+/g, ' ').trim().slice(0, 240),
     canonical: page ? origin + path : null,
-    robots: page && !page.demo ? 'index, follow, max-image-preview:large' : 'noindex, nofollow',
+    robots:
+      indexing && page && !page.demo && !held
+        ? 'index, follow, max-image-preview:large'
+        : 'noindex, nofollow',
     image,
     structuredData: home || path === '/contacts' ? salon(site, origin, image) : null,
     siteVerification:
@@ -185,6 +190,12 @@ export async function pageInfo(env: Env, origin: string, pathname: string, inclu
   return {
     site,
     seo,
+    indexing,
+    sitesStaging:
+      !indexing &&
+      env.MEASUREMENT_ENABLED !== true &&
+      !env.VPS_PRIVATE_PREVIEW &&
+      !env.VPS_GOOGLE_ONLY,
     initial: page ? initial : undefined,
     status: page || admin ? 200 : 404,
     body: () =>
@@ -196,7 +207,11 @@ export async function pageInfo(env: Env, origin: string, pathname: string, inclu
   };
 }
 
-export function headTags(metadata: SeoMetadata) {
+export function headTags({
+  seo: metadata,
+  indexing,
+  sitesStaging,
+}: Awaited<ReturnType<typeof pageInfo>>) {
   const {
     canonical,
     robots,
@@ -207,7 +222,10 @@ export function headTags(metadata: SeoMetadata) {
     structuredData,
     siteVerification,
   } = metadata;
-  const tags = ['<meta name="robots" content="' + robots + '">'];
+  // A page-level noindex (admin, missing or demo) must not disable the whole SPA.
+  const scope = indexing ? '' : ' data-site-noindex';
+  const preview = sitesStaging ? ' data-sites-staging' : '';
+  const tags = ['<meta name="robots" content="' + robots + '"' + scope + preview + '>'];
   if (siteVerification)
     tags.push('<meta name="google-site-verification" content="' + siteVerification + '">');
   if (canonical) {

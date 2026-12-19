@@ -43,7 +43,7 @@ export function provideMeasurement(guest: () => boolean, google: () => string | 
       tracker = instance;
       function sync() {
         choice.value = instance.readChoice();
-        if (page && choice.value === 'allow') instance.report(page);
+        if (page) instance.report(page);
       }
       function storage(event: StorageEvent) {
         if (!event.key || event.key === choiceKey) sync();
@@ -76,7 +76,7 @@ export function provideMeasurement(guest: () => boolean, google: () => string | 
   function choose(value: Exclude<Choice, null>) {
     if (!tracker) return;
     choice.value = tracker.choose(value);
-    if (page && choice.value === 'allow') tracker.report(page);
+    if (page) tracker.report(page);
   }
   return { enabled, googleId, choice, choose };
 }

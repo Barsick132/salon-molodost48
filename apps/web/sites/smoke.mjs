@@ -9,6 +9,7 @@ import { checkAnalyticsStorage } from './check-analytics.mjs';
 import { checkBackup } from './check-backup.mjs';
 import { checkSeoStorage } from './check-seo.mjs';
 import { checkGoogleSettings } from './check-google.mjs';
+import { checkStaging } from './check-staging.mjs';
 
 const dist = new URL('../../../dist/', import.meta.url);
 const { default: worker } = await import(new URL('server/index.js', dist));
@@ -20,6 +21,8 @@ for (const name of (await readdir(migrations)).filter((s) => s.endsWith('.sql'))
 
 const images = new Map();
 const env = {
+  SEARCH_INDEXING: true,
+  MEASUREMENT_ENABLED: true,
   ADMIN_EMAIL: 'owner@example.org',
   DB: {
     batch(statements) {
@@ -84,6 +87,7 @@ const change = (path, method, body, headers = owner) =>
     body: JSON.stringify(body),
   });
 
+await checkStaging({ worker, env, db, origin });
 await checkBackup({ fetchSite, owner, db, images });
 await checkAnalyticsStorage({ fetchSite, owner, get, db });
 
@@ -207,8 +211,25 @@ assert.ok(themedHtml.includes('--color-accent:#fce670'));
 assert.ok(themedHtml.includes('--color-accent:#344156'));
 assert.equal((await putPalettes(palettes)).status, 200);
 
-await checkVacancyStorage({ fetchSite, owner, get, change });
-await checkPromotionStorage({ fetchSite, owner, get, change });
+// The launch can leave demo offers and job adverts visible without submitting them for search.
+async function checkHeldListing(path) {
+  const held = (url) =>
+    worker.fetch(new Request(origin + url), { ...env, SEARCH_HOLD_LISTINGS: true });
+  const section = path.slice(0, path.lastIndexOf('/'));
+  const xml = await (await held('/sitemap.xml')).text();
+  assert.ok(xml.includes(origin + '/contacts'));
+  assert.ok(!xml.includes(origin + section));
+  for (const url of [section, path]) {
+    const page = await held(url);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('x-robots-tag') ?? '', /noindex/);
+    assert.match(await page.text(), /name="robots" content="noindex/);
+    assert.match((await (await held('/api/seo?path=' + url)).json()).robots, /^noindex/);
+    assert.match((await get('/api/seo?path=' + url)).robots, /^index/);
+  }
+}
+await checkVacancyStorage({ fetchSite, owner, get, change, checkHeldListing });
+await checkPromotionStorage({ fetchSite, owner, get, change, checkHeldListing });
 await checkProductStorage({ fetchSite, owner, get, change });
 
 const album = '/api/admin/gallery';

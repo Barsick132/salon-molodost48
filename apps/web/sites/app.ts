@@ -32,6 +32,10 @@ export interface Env {
   GOOGLE_CLIENT_ID?: string;
   VPS_GOOGLE_ONLY?: boolean;
   VPS_PRIVATE_PREVIEW?: boolean;
+  // Only the production adapter opts in. A Sites deployment may still have old Google bindings.
+  SEARCH_INDEXING?: boolean;
+  SEARCH_HOLD_LISTINGS?: boolean;
+  MEASUREMENT_ENABLED?: boolean;
   GOOGLE_ANALYTICS_ID?: string;
   GOOGLE_SITE_VERIFICATION?: string;
 }

@@ -4,7 +4,7 @@ import { expect } from '@playwright/test';
 
 const photo = () => readFile(new URL('../public/images/copper.webp', import.meta.url));
 
-export async function checkPromotionStorage({ fetchSite, owner, get, change }) {
+export async function checkPromotionStorage({ fetchSite, owner, get, change, checkHeldListing }) {
   const admin = '/api/admin/promotions';
   const list = '/api/promotions';
   const menu = async () => (await get('/api/settings')).promotions;
@@ -59,6 +59,7 @@ export async function checkPromotionStorage({ fetchSite, owner, get, change }) {
   const share = async () => (await fetchSite('/promotions/' + first.id)).text();
   const sitemap = async () => (await fetchSite('/sitemap.xml')).text();
   const detailPath = '/promotions/' + first.id;
+  await checkHeldListing(detailPath);
   assert.ok((await sitemap()).includes(owner.origin + detailPath));
   assert.ok(!(await sitemap()).includes(future.id));
   assert.ok(!(await sitemap()).includes(past.id));

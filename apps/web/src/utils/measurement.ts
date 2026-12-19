@@ -16,7 +16,25 @@ const maxAge = 180 * 86_400_000;
 const timeout = 30 * 60_000;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 
-export type Choice = 'allow' | 'deny' | null;
+export type Choice = 'allow' | 'google' | 'both' | 'deny' | null;
+export const allowsSalon = (value: Choice) => value === 'allow' || value === 'both';
+export const allowsGoogle = (value: Choice) => value === 'google' || value === 'both';
+
+// Neither the former combined grant nor a different stream authorizes Google.
+function storedChoice(raw: string | null, id?: string): Choice {
+  if (raw === 'deny') return 'deny';
+  if (raw === 'v2:allow') return 'allow';
+  if (!id) {
+    if (raw === 'allow' || (raw?.startsWith('allow:') && validGoogleId(raw.slice(6))))
+      return 'allow';
+    if (raw?.startsWith('v2:both:') && validGoogleId(raw.slice(8))) return 'allow';
+    return null;
+  }
+  if (raw === 'v2:both:' + id) return 'both';
+  if (raw === 'v2:google:' + id) return 'google';
+  return null;
+}
+
 export type ViewedPage =
   | { page: Exclude<MetricPage, 'promotion' | 'product' | 'vacancy'>; target?: never }
   | { page: 'promotion' | 'product' | 'vacancy'; target: string };
@@ -164,8 +182,6 @@ function validVisit(raw: string | null, now: number) {
 
 export function createMeasurement(win: Window, googleId?: string) {
   const google = createGoogleAnalytics(win, googleId);
-  // A previous first-party opt-in cannot authorize sending data to a new recipient.
-  const grant = google ? 'allow:' + google.id : 'allow';
   let storage: Storage | undefined;
   try {
     storage = win.localStorage;
@@ -177,22 +193,15 @@ export function createMeasurement(win: Window, googleId?: string) {
   let storageFull = false;
   let lastView: Measurement | undefined;
   let retry = false;
+  let googleSession: { view: ViewedPage | null; active: number; source: MetricSource } | undefined;
 
-  function readChoice() {
-    const previous = choice;
-    try {
-      if (storage) {
-        const stored = storage.getItem(choiceKey);
-        const includesLocal =
-          !google && stored?.startsWith('allow:') && validGoogleId(stored.slice(6));
-        choice = stored === grant || includesLocal ? 'allow' : stored === 'deny' ? 'deny' : null;
-      }
-    } catch {
-      storage = undefined;
-      choice = null;
+  function applyChoice(value: Choice) {
+    if (allowsGoogle(choice) && !allowsGoogle(value)) {
+      google?.revoke();
+      googleSession = undefined;
     }
-    if (choice !== 'allow') {
-      if (previous === 'allow') google?.revoke();
+    choice = value;
+    if (!allowsSalon(choice)) {
       memory = undefined;
       storageFull = false;
       lastView = undefined;
@@ -205,24 +214,37 @@ export function createMeasurement(win: Window, googleId?: string) {
     return choice;
   }
 
-  function choose(value: Exclude<Choice, null>) {
-    if (choice === 'allow' && value === 'deny') google?.revoke();
-    choice = value;
+  function readChoice() {
+    if (!storage) return choice;
     try {
-      storage?.setItem(choiceKey, value === 'allow' ? grant : value);
+      return applyChoice(storedChoice(storage.getItem(choiceKey), google?.id));
     } catch {
-      // A full store may reject new entries while still allowing removal.
-      if (value === 'deny') {
-        try {
-          storage?.removeItem(choiceKey);
-          storage?.removeItem(visitKey);
-        } catch {
-          /* The browser is blocking storage. */
-        }
+      storage = undefined;
+      return applyChoice(null);
+    }
+  }
+
+  function choose(value: Exclude<Choice, null>) {
+    if (!google && allowsGoogle(value)) value = allowsSalon(value) ? 'allow' : 'deny';
+    const record =
+      !google || value === 'deny'
+        ? value
+        : value === 'allow'
+          ? 'v2:allow'
+          : 'v2:' + value + ':' + google.id;
+    try {
+      storage?.setItem(choiceKey, record);
+    } catch {
+      // A full store may still let us remove a grant that was just withdrawn.
+      try {
+        storage?.removeItem(choiceKey);
+        storage?.removeItem(visitKey);
+      } catch {
+        /* The browser is blocking storage. */
       }
       storage = undefined;
     }
-    return readChoice();
+    return applyChoice(value);
   }
 
   function sameView(view: ViewedPage, current: Visit) {
@@ -288,12 +310,37 @@ export function createMeasurement(win: Window, googleId?: string) {
   ) {
     if (!view) {
       lastView = undefined;
+      if (googleSession) googleSession.view = null;
       return;
     }
-    if (!canMeasure(win) || win.document.visibilityState === 'hidden' || readChoice() !== 'allow')
-      return;
+    if (!canMeasure(win) || win.document.visibilityState === 'hidden') return;
     if (view.target !== undefined && !uuid.test(view.target)) return;
+    const permission = readChoice();
+    const click = action && area && validTarget(action, target);
     try {
+      // Each counter observes its own first view. Enabling one must never duplicate the
+      // other's view, and Google-only activity must not allocate a salon visitor ID.
+      if (google && allowsGoogle(permission)) {
+        const now = Date.now();
+        const expired = googleSession && now - googleSession.active >= timeout;
+        const source: MetricSource = expired
+          ? 'direct'
+          : (googleSession?.source ?? trafficSource(win.location, win.document.referrer));
+        const page = view.page;
+        if (
+          expired ||
+          googleSession?.view?.page !== page ||
+          googleSession.view.target !== view.target
+        ) {
+          googleSession = { view, active: now, source };
+          void google.report({ page, source, action: 'view', area: 'content' });
+        }
+        if (click && action && area) {
+          googleSession.active = now;
+          void google.report({ page, source, action, area });
+        }
+      }
+      if (!allowsSalon(permission)) return;
       const current = visit(view, action);
       if (!current) return;
       const { session, visitor, source } = current;
@@ -314,18 +361,15 @@ export function createMeasurement(win: Window, googleId?: string) {
         retry = false;
         lastView = event('view', 'content', view.target);
         void send(lastView, true);
-        void google?.report(lastView);
       } else if (retry) {
         retry = false;
         void send(lastView);
       }
-      if (action && area && validTarget(action, target)) {
+      if (click && action && area) {
         const detail = ['book', 'phone', 'email', 'share', 'apply'].includes(action)
           ? view.target
           : undefined;
-        const click = event(action, area, target ?? detail);
-        void send(click);
-        void google?.report(click);
+        void send(event(action, area, target ?? detail));
       }
     } catch {
       /* Client restrictions must never interfere with navigation or booking. */

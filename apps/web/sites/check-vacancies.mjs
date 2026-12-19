@@ -4,7 +4,7 @@ import { expect } from '@playwright/test';
 
 const photo = () => readFile(new URL('../public/images/copper.webp', import.meta.url));
 
-export async function checkVacancyStorage({ fetchSite, owner, get, change }) {
+export async function checkVacancyStorage({ fetchSite, owner, get, change, checkHeldListing }) {
   const admin = '/api/admin/vacancies';
   const list = '/api/vacancies';
   const state = () => get(admin, owner);
@@ -78,6 +78,7 @@ export async function checkVacancyStorage({ fetchSite, owner, get, change }) {
   const shared = async () => (await fetchSite('/vacancies/' + first.id)).text();
   const sitemap = async () => (await fetchSite('/sitemap.xml')).text();
   const detailPath = '/vacancies/' + first.id;
+  await checkHeldListing(detailPath);
   assert.ok((await sitemap()).includes(owner.origin + detailPath));
   assert.match(await shared(), /property="og:title" content="Стилист — /);
   assert.ok(

@@ -3,7 +3,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [dev, main]
 
 permissions:
   contents: read
@@ -161,6 +161,7 @@ jobs:
           if-no-files-found: warn
 
   vps-release:
+    # A dev push or a PR may build and test the same code, but must never publish a VPS release.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [build, unit-tests, coverage, e2e]
     runs-on: ubuntu-latest

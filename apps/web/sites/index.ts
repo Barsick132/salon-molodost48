@@ -18,7 +18,7 @@ function renderDocument(html: string, info: Awaited<ReturnType<typeof pageInfo>>
     ? '<link rel="icon" href="' + escapeHtml(site.faviconUrl) + '">'
     : '';
   const extra =
-    headTags(seo) +
+    headTags(info) +
     '<style id="site-palettes">' +
     paletteStyles(site) +
     '</style>' +
@@ -46,10 +46,15 @@ export default {
     const url = new URL(request.url);
     const { pathname, origin } = url;
     const read = request.method === 'GET' || request.method === 'HEAD';
+    const indexing = env.SEARCH_INDEXING === true;
     if (pathname !== '/api/seo' && /^\/(api|media|healthz|readyz)(\/|$)/.test(pathname)) {
       const response = await handleApi(request, env);
       // JSON APIs should not appear as results. Keep public images and video crawlable.
-      if (!response.ok || !/^(image|video)\//.test(response.headers.get('content-type') ?? ''))
+      if (
+        !indexing ||
+        !response.ok ||
+        !/^(image|video)\//.test(response.headers.get('content-type') ?? '')
+      )
         response.headers.set('X-Robots-Tag', 'noindex');
       return response;
     }
@@ -60,21 +65,25 @@ export default {
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
     });
+    if (!indexing) headers.set('X-Robots-Tag', 'noindex, nofollow');
     const reply = (data: BodyInit | null, type: string, status = 200) => {
       headers.set('Content-Type', type);
       return new Response(get ? data : null, { status, headers });
     };
+    // Crawlers need to see noindex on URLs previously published from Sites.
     if (pathname === '/robots.txt')
       return reply(
-        'User-agent: *\nAllow: /\nSitemap: ' + origin + '/sitemap.xml\n',
+        'User-agent: *\nAllow: /\n' + (indexing ? 'Sitemap: ' + origin + '/sitemap.xml\n' : ''),
         'text/plain; charset=utf-8',
       );
     const canonical = canonicalPath(pathname);
     if (canonical !== pathname) return Response.redirect(origin + canonical + url.search, 301);
     if (pathname === '/index.html') return Response.redirect(origin + '/' + url.search, 301);
     try {
-      if (pathname === '/sitemap.xml')
+      if (pathname === '/sitemap.xml') {
+        if (!indexing) return reply(null, 'text/plain; charset=utf-8', 404);
         return reply(get ? await sitemap(env, origin) : null, 'application/xml; charset=utf-8');
+      }
       if (pathname === '/api/seo') {
         const path = url.searchParams.get('path') ?? '/';
         const { seo } = await pageInfo(env, origin, path);
@@ -103,7 +112,7 @@ export default {
           headers.set('X-Frame-Options', 'DENY');
           headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
         }
-        if (!info.seo.canonical) headers.set('X-Robots-Tag', info.seo.robots);
+        if (info.seo.robots.startsWith('noindex')) headers.set('X-Robots-Tag', info.seo.robots);
         return reply(
           get ? renderDocument(file.body, info) : null,
           'text/html; charset=utf-8',
