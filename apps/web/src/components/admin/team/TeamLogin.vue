@@ -8,7 +8,7 @@ import { useSiteStore } from '@/stores/site';
 import { adminReturnPath } from '@/utils/adminReturnPath';
 import { Btn } from '@/components/ui';
 
-type LoginInfo = { email?: string; clientId?: string; nonce?: string };
+type LoginInfo = { email?: string; clientId?: string; nonce?: string; googleOnly?: boolean };
 type GoogleIdentity = {
   initialize(options: {
     client_id: string;
@@ -94,7 +94,12 @@ async function load() {
   const { signal } = current;
   try {
     const data = await api<LoginInfo>('/team/login', { cache: 'no-store', signal });
-    if (!signal.aborted) info.value = data;
+    if (signal.aborted) return;
+    if (data.googleOnly && (!data.clientId || !data.nonce)) {
+      error.value = 'Вход через Google пока недоступен. Повторите попытку позже.';
+      return;
+    }
+    info.value = data;
   } catch {
     if (!signal.aborted)
       error.value = 'Не удалось загрузить способы входа. Проверьте подключение к интернету.';
@@ -223,6 +228,10 @@ function prepareGoogle() {
         У этого аккаунта нет доступа. Выберите другую учётную запись или откройте приглашение из
         письма.
       </p>
+      <p v-else-if="!invitation && info?.googleOnly">
+        Войдите в свой аккаунт Google. Если вас только что пригласили в команду, сначала откройте
+        ссылку из приглашения.
+      </p>
       <p v-else-if="!invitation">Вход для владельца и сотрудников салона.</p>
       <p v-if="!info && !error" role="status">Проверяем способы входа…</p>
       <p v-if="error" role="alert" class="issue">{{ error }}</p>
@@ -246,7 +255,7 @@ function prepareGoogle() {
         <Btn variant="primary" :loading="busy" @click="complete()">Принять приглашение</Btn>
         <a v-if="!busy" :href="signOut" target="_top" @click="remember">Сменить аккаунт</a>
       </template>
-      <template v-if="!invitation || (info && !info.clientId && !info.email)">
+      <template v-if="info && !info.googleOnly && (!invitation || (!info.clientId && !info.email))">
         <p v-if="invitation">
           Войдите через ChatGPT. На экране входа выберите «Продолжить с Google» и укажите адрес, на
           который пришло приглашение.

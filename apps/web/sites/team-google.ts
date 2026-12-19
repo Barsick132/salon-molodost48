@@ -2,7 +2,7 @@ import type { TeamMember } from '@molodost/shared';
 import type { Env } from './app';
 import { HttpError, json, readJson } from './http';
 import { googleClient } from './google-client';
-import { acceptInvite, digest, findMember, randomSecret } from './team';
+import { acceptInvite, digest, findMember, randomSecret, type Identity } from './team';
 
 export { googleClient };
 
@@ -39,9 +39,16 @@ function cookie(response: Response, name: string, value = '', maxAge = 0) {
 // to the sign-in widget, and the signed timestamp limits its server lifetime.
 export async function googleChallenge(env: Env, email?: string) {
   const clientId = googleClient(env);
+  const googleOnly = env.VPS_GOOGLE_ONLY === true;
+  if (googleOnly && !clientId)
+    throw new HttpError(503, 'google_unavailable', 'Вход через Google пока не настроен.');
   if (!clientId) return json({ email });
   const secret = seconds() + '.' + randomSecret();
-  const response = json({ email, clientId, nonce: await digest(secret) });
+  const response = json({
+    ...(googleOnly ? { googleOnly: true } : { email }),
+    clientId,
+    nonce: await digest(secret),
+  });
   cookie(response, challengeName, secret, challengeTtl);
   return response;
 }
@@ -163,6 +170,36 @@ async function verify(credential: string, clientId: string, nonce: string, issue
   }
 }
 
+// Only Google is authoritative for the initial Gmail binding. Later logins
+// also require the exact provider subject pinned on this VPS.
+function ownerEmail(env: Env) {
+  const email = env.ADMIN_EMAIL?.trim().toLowerCase();
+  return env.VPS_GOOGLE_ONLY === true && email && /^[a-z0-9.]+@gmail\.com$/.test(email)
+    ? email
+    : undefined;
+}
+
+async function bindOwnerSession(
+  env: Env,
+  identity: Identity,
+  nonceHash: string,
+  sessionHash: string,
+) {
+  // A single-row primary key serializes first sign-ins. A conflicting
+  // identity can neither replace the binding nor activate its session.
+  const [, activated] = await env.DB.batch([
+    env.DB.prepare(
+      'INSERT INTO vps_google_owner (slot,email,subject) VALUES (1,?,?) ON CONFLICT(slot) DO NOTHING',
+    ).bind(identity.email, identity.id),
+    env.DB.prepare(
+      'UPDATE team_google_logins SET session_hash=?, member_id=?, auth_epoch=NULL ' +
+        'WHERE nonce_hash=? AND expires_at>? AND EXISTS ' +
+        '(SELECT 1 FROM vps_google_owner WHERE slot=1 AND email=? AND subject=?)',
+    ).bind(sessionHash, identity.id, nonceHash, seconds(), identity.email, identity.id),
+  ]);
+  if ((activated as { meta: { changes: number } }).meta.changes !== 1) throw forbidden();
+}
+
 export async function googleLogin(request: Request, env: Env) {
   const clientId = googleClient(env);
   if (!clientId) throw forbidden();
@@ -182,7 +219,8 @@ export async function googleLogin(request: Request, env: Env) {
   if (token !== undefined && typeof token !== 'string') throw unauthorized();
   const nonce = await digest(secret);
   const { identity, exp } = await verify(body.credential, clientId, nonce, issued);
-  if (identity.email === env.ADMIN_EMAIL?.trim().toLowerCase()) throw forbidden();
+  const owner = identity.email === env.ADMIN_EMAIL?.trim().toLowerCase();
+  if (owner && (token !== undefined || identity.email !== ownerEmail(env))) throw forbidden();
 
   // Consume just once, even if two sign-in requests arrive together. Failures
   // never grant access. Tombstones survive logout until the challenge expires.
@@ -198,6 +236,30 @@ export async function googleLogin(request: Request, env: Env) {
   ]);
   if ((reserved as { meta: { changes: number } }).meta.changes !== 1) throw unauthorized();
 
+  const session = randomSecret();
+  const sessionHash = await digest(session);
+  let role: TeamMember['role'];
+  if (owner) {
+    await bindOwnerSession(env, identity, nonceHash, sessionHash);
+    role = 'owner';
+  } else {
+    role = await bindMemberSession(env, identity, token, nonceHash, sessionHash);
+  }
+  const remaining = expiry - seconds();
+  if (remaining <= 0) throw unauthorized();
+  const response = json({ role });
+  cookie(response, challengeName);
+  cookie(response, sessionName, session, remaining);
+  return response;
+}
+
+async function bindMemberSession(
+  env: Env,
+  identity: Identity,
+  token: string | undefined,
+  nonceHash: string,
+  sessionHash: string,
+) {
   const account =
     token === undefined
       ? await findMember(env, identity, true)
@@ -208,13 +270,12 @@ export async function googleLogin(request: Request, env: Env) {
     account.email === env.ADMIN_EMAIL?.trim().toLowerCase()
   )
     throw forbidden();
-  const session = randomSecret();
   const result = await env.DB.prepare(
     'UPDATE team_google_logins SET session_hash=?, member_id=?, auth_epoch=? WHERE nonce_hash=? AND expires_at>? ' +
       'AND EXISTS (SELECT 1 FROM team_memberships WHERE id=? AND active=1 AND auth_epoch=?)',
   )
     .bind(
-      await digest(session),
+      sessionHash,
       account.id,
       account.authEpoch,
       nonceHash,
@@ -223,12 +284,8 @@ export async function googleLogin(request: Request, env: Env) {
       account.authEpoch,
     )
     .run();
-  const remaining = expiry - seconds();
-  if (result.meta.changes !== 1 || remaining <= 0) throw unauthorized();
-  const response = json({ role: account.role });
-  cookie(response, challengeName);
-  cookie(response, sessionName, session, remaining);
-  return response;
+  if (result.meta.changes !== 1) throw unauthorized();
+  return account.role;
 }
 
 async function sessionKey(request: Request) {
@@ -247,6 +304,27 @@ export async function googleMember(
   if (!clientId) return null;
   const key = await sessionKey(request);
   if (!key) return null;
+  const email = ownerEmail(env);
+  if (email) {
+    // Member epochs are NOT NULL, so owner and member sessions cannot overlap.
+    const owner = await env.DB.prepare(
+      'SELECT o.subject AS id FROM team_google_logins AS s ' +
+        'JOIN vps_google_owner AS o ON o.slot=1 AND o.subject=s.member_id ' +
+        'WHERE s.auth_epoch IS NULL AND s.session_hash=? AND s.client_id=? AND s.expires_at>? AND o.email=?',
+    )
+      .bind(key, clientId, seconds(), email)
+      .first<{ id: string }>();
+    if (owner)
+      return {
+        id: owner.id,
+        email,
+        displayName: email.split('@')[0]!,
+        role: 'owner',
+        isActive: true,
+        createdAt: '',
+        lastLoginAt: null,
+      };
+  }
   const account = await env.DB.prepare(
     'SELECT m.id,m.email,m.display_name AS displayName,m.role,m.last_login AS lastLoginAt,m.accepted_at AS createdAt ' +
       'FROM team_google_logins AS s JOIN team_memberships AS m ON m.id=s.member_id AND m.auth_epoch=s.auth_epoch ' +

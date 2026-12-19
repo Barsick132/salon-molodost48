@@ -171,3 +171,31 @@ it('requires a new link for an expired invitation and keeps the old one out of t
   await click('Готово');
   expect(page.html()).not.toContain(invite.url);
 });
+
+it('keeps revocation available on the private preview without issuing unusable links', async () => {
+  const entry = {
+    id: 'pending',
+    email: invite.email,
+    role: invite.role,
+    status: 'pending' as const,
+    createdAt: '2025-01-01',
+    expiresAt: '2099-01-01',
+  };
+  const preview = { ...team, canInvite: false };
+  const { page, click } = await start({ ...preview, invitations: [entry] });
+  expect(page.text()).toContain('через Google');
+  expect(page.text()).not.toContain('Пригласить сотрудника');
+  const tab = page.findAll('button').find((b) => b.text().startsWith('Приглашения'))!;
+  await tab.trigger('click');
+  expect(page.text()).not.toContain('Новая ссылка');
+  await click('Отозвать');
+  mock.mockResolvedValueOnce(undefined).mockResolvedValueOnce(preview);
+  useDialog().answer(true);
+  await flushPromises();
+  expect(mock).toHaveBeenCalledWith(
+    '/admin/team/invites/pending',
+    expect.objectContaining({ method: 'DELETE' }),
+  );
+  expect(page.text()).toContain('Приглашений пока нет');
+  expect(page.text()).not.toContain('Пригласить сотрудника');
+});

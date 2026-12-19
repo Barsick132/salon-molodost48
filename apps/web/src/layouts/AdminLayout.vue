@@ -63,7 +63,8 @@ onMounted(() => {
     window.addEventListener('pageshow', syncAccess);
     window.addEventListener('storage', changed);
     window.addEventListener('team-refresh', syncAccess);
-    if (auth.user?.role !== 'owner') timer = window.setInterval(syncAccess, 60000);
+    if (auth.user?.provider === 'google' || auth.user?.role !== 'owner')
+      timer = window.setInterval(syncAccess, 60000);
   }
   updateLayout();
   window.addEventListener('resize', updateLayout);

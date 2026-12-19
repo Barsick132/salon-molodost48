@@ -30,6 +30,8 @@ export interface Env {
   RESEND_API_KEY?: string;
   TEAM_MAIL_FROM?: string;
   GOOGLE_CLIENT_ID?: string;
+  VPS_GOOGLE_ONLY?: boolean;
+  VPS_PRIVATE_PREVIEW?: boolean;
   GOOGLE_ANALYTICS_ID?: string;
   GOOGLE_SITE_VERIFICATION?: string;
 }

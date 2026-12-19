@@ -57,7 +57,7 @@ async function leave() {
     <div class="user">
       <span class="user__email">{{ auth.user?.email }}</span>
       <a
-        v-if="isSites && auth.user?.provider !== 'google'"
+        v-if="isSites && auth.user?.provider === 'sites'"
         @click="signal"
         href="/signout-with-chatgpt?return_to=%2F"
         target="_top"

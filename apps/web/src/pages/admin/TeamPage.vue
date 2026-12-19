@@ -26,6 +26,7 @@ import TeamDialog from '@/components/admin/team/TeamDialog.vue';
 
 const dialog = useDialog();
 const team = shallowRef<TeamOverview>();
+const canInvite = computed(() => !!team.value && team.value.canInvite !== false);
 const tabs = {
   active: 'Активные',
   invitations: 'Приглашения',
@@ -210,7 +211,7 @@ async function toggle(member: TeamMember) {
         >
           <RefreshCw :size="17" aria-hidden="true" />
         </Btn>
-        <Btn variant="primary" :disabled="disabled || !team" @click="openEditor('new')">
+        <Btn v-if="canInvite" variant="primary" :disabled="disabled" @click="openEditor('new')">
           <UserPlus :size="18" aria-hidden="true" /> Пригласить сотрудника
         </Btn>
       </div>
@@ -219,6 +220,10 @@ async function toggle(member: TeamMember) {
     <Flash v-if="notice" type="ok">{{ notice }}</Flash>
     <p v-if="loading && !team" role="status">Загружаем команду…</p>
     <template v-if="team">
+      <p v-if="!canInvite" class="page-sub">
+        Чтобы пригласить сотрудника или обновить ссылку, откройте админку по HTTPS и войдите через
+        Google.
+      </p>
       <div class="filter" role="group" aria-label="Раздел команды">
         <button
           v-for="(label, key) in tabs"
@@ -246,7 +251,10 @@ async function toggle(member: TeamMember) {
         </template>
         <template v-else-if="selected === 'invitations'">
           <p class="empty" v-if="!invitations.length">
-            Приглашений пока нет. Нажмите «Пригласить сотрудника», чтобы добавить коллегу.
+            Приглашений пока нет.
+            <template v-if="canInvite"
+              >Нажмите «Пригласить сотрудника», чтобы добавить коллегу.</template
+            >
           </p>
           <article v-for="invite in invitations" :key="invite.id" class="row">
             <div class="identity">
@@ -264,7 +272,7 @@ async function toggle(member: TeamMember) {
               <p v-else>Создано {{ stamp(invite.createdAt) }}</p>
             </div>
             <div class="actions" v-if="invite.status === 'pending' || invite.status === 'expired'">
-              <Btn :disabled="disabled" @click="rotate(invite)">
+              <Btn v-if="canInvite" :disabled="disabled" @click="rotate(invite)">
                 <RotateCcw :size="16" aria-hidden="true" />
                 {{ team.delivery === 'resend' ? 'Отправить снова' : 'Новая ссылка' }}
               </Btn>
