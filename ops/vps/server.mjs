@@ -1,5 +1,6 @@
-// This listener is only for a private rehearsal over an SSH tunnel.
+// Two isolated loopback listeners: private preview, or Google behind the HTTPS virtual host.
 import { createServer } from 'node:http';
+import { isIP } from 'node:net';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -92,14 +93,47 @@ function ownerAccess(code) {
   };
 }
 
-export async function createApp({ dir, ownerCode, origin }) {
-  const authenticate = ownerAccess(ownerCode);
+function googleConfig(origin, google) {
+  const url = new URL(origin);
+  const email = google.email?.trim().toLowerCase();
+  const client = google.clientId?.trim();
+  if (
+    url.origin !== origin ||
+    url.protocol !== 'https:' ||
+    isIP(url.hostname) ||
+    !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(url.hostname) ||
+    !email ||
+    !/^[a-z0-9.]+@gmail\.com$/.test(email) ||
+    !client ||
+    !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.apps\.googleusercontent\.com$/.test(client)
+  )
+    throw Error('Invalid Google admin configuration');
+  return { ADMIN_EMAIL: email, GOOGLE_CLIENT_ID: client, VPS_GOOGLE_ONLY: true };
+}
+
+export async function createApp({ dir, ownerCode, origin, google }) {
+  if (google && ownerCode !== undefined) throw Error('Choose one login method per listener');
+  const config = google
+    ? googleConfig(origin, google)
+    : { ADMIN_EMAIL: 'owner@localhost.invalid', VPS_PRIVATE_PREVIEW: true };
+  const authenticate = google ? null : ownerAccess(ownerCode);
   const BUCKET = await openBucket(join(dir, 'media'));
-  const { DB, close } = openDatabase(
+  const { DB, sqlite, close } = openDatabase(
     join(dir, 'site.sqlite'),
     new URL('../../drizzle/', import.meta.url),
   );
-  const env = { DB, BUCKET, ADMIN_EMAIL: 'owner@localhost.invalid' };
+  // Local identity binding is outside Sites and outside content imports.
+  if (google) {
+    try {
+      sqlite.exec(
+        'CREATE TABLE IF NOT EXISTS vps_google_owner (slot INTEGER PRIMARY KEY CHECK(slot=1), email TEXT NOT NULL, subject TEXT NOT NULL UNIQUE)',
+      );
+    } catch (error) {
+      close();
+      throw error;
+    }
+  }
+  const env = { DB, BUCKET, ...config };
   async function dispatch(req) {
     const trustedOrigin = origin ?? 'http://127.0.0.1:' + server.address().port;
     const url = new URL(trustedOrigin);
@@ -109,6 +143,13 @@ export async function createApp({ dir, ownerCode, origin }) {
     if (target.origin !== trustedOrigin) return new Response(null, { status: 400 });
     if (target.pathname === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n');
     if (target.pathname === '/api/measure') return new Response(null, { status: 204 });
+    if (
+      google &&
+      /^\/(?:_owner|signin-with-chatgpt|signout-with-chatgpt|callback)(?:\/|$)/i.test(
+        target.pathname,
+      )
+    )
+      return new Response(null, { status: 404 });
     // Never inherit identity, authorization or proxy headers from the network.
     const headers = new Headers({ DNT: '1' });
     for (const key of [
@@ -119,11 +160,22 @@ export async function createApp({ dir, ownerCode, origin }) {
       'range',
       'if-none-match',
       'if-modified-since',
+      'if-match',
+      'if-map-match',
     ]) {
       if (req.headers[key]) headers.set(key, req.headers[key]);
     }
-    const response = await authenticate(req, target, headers);
-    if (response) return response;
+    if (authenticate) {
+      const response = await authenticate(req, target, headers);
+      if (response) return response;
+    } else if (req.headers.cookie) {
+      // Never pass the preview cookie or other applications' cookies to the Worker.
+      const cookies = req.headers.cookie
+        .split(';')
+        .map((c) => c.trim())
+        .filter((c) => /^__Host-molodost-google(?:-challenge)?=/.test(c));
+      if (cookies.length) headers.set('cookie', cookies.join('; '));
+    }
     const init = { method: req.method, headers };
     if (!['GET', 'HEAD'].includes(req.method)) {
       init.duplex = 'half';
@@ -141,6 +193,10 @@ export async function createApp({ dir, ownerCode, origin }) {
           if (key !== 'set-cookie') res.setHeader(key, value);
         const cookies = result.headers.getSetCookie();
         if (cookies.length) res.setHeader('Set-Cookie', cookies);
+        if (google && result.headers.get('content-type')?.startsWith('text/html')) {
+          res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+          res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+        }
         res.setHeader('X-Robots-Tag', 'noindex, nofollow');
         if (/^[a-f0-9]{40}$/.test(release)) res.setHeader('X-Molodost-Release', release);
         res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -167,8 +223,20 @@ if (import.meta.main) {
   const dir = process.env.SITE_DATA;
   // Do not silently publish starter content if a mount or import is missing.
   await access(join(dir, 'site.sqlite'));
-  const ownerCode = (await readFile(process.env.OWNER_CODE_FILE, 'utf8')).trim();
-  const server = await createApp({ dir, ownerCode, origin: 'http://127.0.0.1:18080' });
-  server.listen(3100, '127.0.0.1');
+  const mode = process.env.VPS_MODE ?? 'preview';
+  if (!['preview', 'google'].includes(mode)) throw Error('Unknown VPS mode');
+  const server =
+    mode === 'google'
+      ? await createApp({
+          dir,
+          origin: process.env.GOOGLE_ADMIN_ORIGIN,
+          google: { clientId: process.env.GOOGLE_CLIENT_ID, email: process.env.ADMIN_EMAIL },
+        })
+      : await createApp({
+          dir,
+          ownerCode: (await readFile(process.env.OWNER_CODE_FILE, 'utf8')).trim(),
+          origin: 'http://127.0.0.1:18080',
+        });
+  server.listen(mode === 'google' ? 3101 : 3100, '127.0.0.1');
   process.once('SIGTERM', () => server.close());
 }

@@ -1,0 +1,38 @@
+[Unit]
+Description=Molodost Google sign-in for the salon team
+After=network.target molodost.service
+PartOf=molodost.service
+ConditionPathExists=/srv/molodost/data/site.sqlite
+ConditionPathExists=/etc/molodost/google-admin.env
+
+[Service]
+Type=simple
+User=molodost
+WorkingDirectory=/srv/molodost/current
+Environment=NODE_ENV=production
+Environment=SITE_DATA=/srv/molodost/data
+Environment=VPS_MODE=google
+EnvironmentFile=/etc/molodost/google-admin.env
+ExecStart=/opt/molodost-node/bin/node --max-old-space-size=160 ops/vps/server.mjs
+UMask=0077
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+MemoryHigh=220M
+MemoryMax=310M
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/molodost/data
+InaccessiblePaths=/srv/molodost/private /var/backups/molodost /etc/molodost
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

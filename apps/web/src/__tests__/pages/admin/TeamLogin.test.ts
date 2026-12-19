@@ -3,7 +3,9 @@ import { createPinia, setActivePinia } from 'pinia';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { api, ApiError } from '@/api/client';
+import AdminTopbar from '@/components/admin/AdminTopbar.vue';
 import TeamLogin from '@/components/admin/team/TeamLogin.vue';
+import { useAuthStore } from '@/stores/auth';
 
 vi.mock('@/api/client', async (original) => ({
   ...(await original<typeof import('@/api/client')>()),
@@ -24,6 +26,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   sessionStorage.clear();
   localStorage.clear();
 });
@@ -158,6 +161,70 @@ it('keeps regular ChatGPT login available and enforces a safe return path when G
   expect(page.get('a[href^="/signin-with-chatgpt"]').attributes('href')).toBe(
     '/signin-with-chatgpt?return_to=%2Fadmin',
   );
+});
+
+it('offers no fallback before the provider is known and retries Google-only owner login', async () => {
+  let reject!: () => void;
+  const pending = new Promise((_, fail) => {
+    reject = () => fail(new Error('Offline'));
+  });
+  const { page } = await visit('/admin/login?redirect=%2Fadmin%2Fservices', pending);
+  expect(page.get('[role=status]').text()).toContain('Проверяем');
+  expect(page.text()).not.toContain('ChatGPT');
+  reject();
+  await flushPromises();
+  expect(page.text()).not.toContain('ChatGPT');
+  expect(page.get('button').text()).toBe('Повторить');
+
+  request.mockResolvedValueOnce({ googleOnly: true, clientId: 'app', nonce: 'nonce' });
+  await page.get('button').trigger('click');
+  await flushPromises();
+  expect(page.text()).not.toContain('ChatGPT');
+  expect(page.find('a[href*="chatgpt"]').exists()).toBe(false);
+  let respond!: (response: { credential: string }) => void;
+  const initialize = vi.fn((options) => {
+    respond = options.callback;
+  });
+  vi.stubGlobal('google', { accounts: { id: { initialize, renderButton: vi.fn() } } });
+  await page.get('button').trigger('click');
+  request.mockResolvedValueOnce({ role: 'owner' });
+  respond({ credential: 'owner-login' });
+  await flushPromises();
+  expect(request).toHaveBeenLastCalledWith(
+    '/team/google',
+    expect.objectContaining({ method: 'POST', body: { credential: 'owner-login' } }),
+  );
+  expect(location.replace).toHaveBeenCalledWith('/admin/services');
+});
+
+it('fails closed if a Google-only invitation is missing client configuration', async () => {
+  const { page } = await visit(path, { googleOnly: true, email: 'employee@example.com' });
+  expect(page.text()).not.toContain('ChatGPT');
+  expect(page.text()).not.toContain('Принять приглашение');
+  expect(page.get('[role=alert]').text()).toContain('Google');
+  expect(page.get('button').text()).toBe('Повторить');
+  request.mockResolvedValueOnce({ googleOnly: true, clientId: 'app', nonce: 'second' });
+  await page.get('button').trigger('click');
+  await flushPromises();
+  expect(page.get('button').text()).toContain('Google');
+  expect(page.find('a[href*="chatgpt"]').exists()).toBe(false);
+});
+
+it('ends the Google session for the owner and keeps the hosted logout for a Sites owner', async () => {
+  vi.stubEnv('MODE', 'sites');
+  const auth = useAuthStore();
+  request.mockResolvedValueOnce({ role: 'owner', provider: 'sites' });
+  await auth.check();
+  const bar = mount(AdminTopbar, { global: { stubs: { ThemePicker: true } } });
+  expect(bar.get('.user__logout').attributes('href')).toBe('/signout-with-chatgpt?return_to=%2F');
+  request.mockResolvedValueOnce({ role: 'owner', provider: 'google' });
+  await auth.check();
+  expect(bar.find('a[href*="chatgpt"]').exists()).toBe(false);
+  await bar.get('button.user__logout').trigger('click');
+  await flushPromises();
+  expect(request).toHaveBeenLastCalledWith('/team/logout', { method: 'POST' });
+  expect(localStorage.getItem('molodost-team-auth')).toMatch(/^\d+$/);
+  expect(location.replace).toHaveBeenCalledWith('/');
 });
 
 it('retries with a fresh challenge, discarding old callbacks after a rejected Google identity', async () => {

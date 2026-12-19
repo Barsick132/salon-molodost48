@@ -31,6 +31,7 @@ export interface TeamAudit {
   createdAt: string;
 }
 export interface TeamOverview {
+  canInvite?: boolean;
   members: TeamMember[];
   invitations: TeamInvite[];
   audit: TeamAudit[];

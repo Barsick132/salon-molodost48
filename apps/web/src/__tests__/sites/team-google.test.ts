@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../../../sites/app';
+import { authorize } from '../../../sites/team-access';
 import {
   googleClient,
   googleChallenge,
@@ -95,6 +96,110 @@ function session(response: Response) {
   request.headers.set('cookie', cookie.split(';')[0]!);
   return request;
 }
+
+const gmail = 'salon.owner@gmail.com';
+function vps() {
+  const data = fixture();
+  data.env.VPS_GOOGLE_ONLY = true;
+  data.env.ADMIN_EMAIL = ' Salon.Owner@Gmail.com ';
+  data.db.exec(
+    'CREATE TABLE vps_google_owner (slot INTEGER PRIMARY KEY CHECK(slot=1), email TEXT NOT NULL, subject TEXT NOT NULL UNIQUE)',
+  );
+  return data;
+}
+
+describe('Google owner sign-in on the VPS', () => {
+  it('never offers this mode on Sites or grants ownership to a non-Gmail identity', async () => {
+    const { env } = fixture();
+    env.ADMIN_EMAIL = gmail;
+    expect(await (await googleChallenge(env)).json()).not.toHaveProperty('googleOnly');
+    const sites = await challenge(env);
+    await expect(sites.post(await sites.sign({ email: gmail }))).rejects.toMatchObject({
+      status: 403,
+    });
+    env.VPS_GOOGLE_ONLY = true;
+    env.ADMIN_EMAIL = 'salon@gmail.com.example.org';
+    const external = await challenge(env);
+    await expect(
+      external.post(await external.sign({ email: env.ADMIN_EMAIL })),
+    ).rejects.toMatchObject({
+      status: 403,
+    });
+    env.GOOGLE_CLIENT_ID = undefined;
+    await expect(googleChallenge(env)).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('binds only a verified owner without an invitation and never promotes the invited employee', async () => {
+    const { env, create, db } = vps();
+    const token = tokenOf(await create());
+    expect(await (await googleChallenge(env)).json()).toMatchObject({ googleOnly: true });
+    const invalid = await challenge(env);
+    await expect(
+      invalid.post(await invalid.sign({ email: gmail, email_verified: false })),
+    ).rejects.toMatchObject({ status: 401 });
+    const invited = await challenge(env);
+    await expect(invited.post(await invited.sign({ email: gmail }), token)).rejects.toMatchObject({
+      status: 403,
+    });
+    const other = await challenge(env);
+    await expect(other.post(await other.sign({ email: 'other@gmail.com' }))).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(db.prepare('SELECT * FROM vps_google_owner').get()).toBeUndefined();
+
+    const start = await challenge(env);
+    const credential = await start.sign({ email: gmail.toUpperCase(), sub: 'owner-1' });
+    const result = await start.post(credential);
+    expect(await result.json()).toEqual({ role: 'owner' });
+    const request = session(result);
+    expect(await authorize(request, env, '/api/admin/team')).toMatchObject({
+      provider: 'google',
+      user: { email: gmail, role: 'owner', isActive: true },
+    });
+    expect(db.prepare('SELECT * FROM vps_google_owner').get()).toMatchObject({
+      email: gmail,
+      subject: 'google:owner-1',
+    });
+    await expect(start.post(credential)).rejects.toMatchObject({ status: 401 });
+    const employee = await challenge(env);
+    const staff = session(await employee.post(await employee.sign(), token));
+    expect(await googleMember(staff, env)).toMatchObject({ role: 'editor' });
+    await expect(authorize(staff, env, '/api/admin/team')).rejects.toMatchObject({ status: 403 });
+    await googleLogout(request, env);
+    expect(await googleMember(request, env)).toBeNull();
+    const retry = await challenge(env);
+    const next = session(await retry.post(await retry.sign({ email: gmail, sub: 'owner-1' })));
+    expect((await googleMember(next, env))?.role).toBe('owner');
+  });
+
+  it('pins a single subject at first login and rechecks the binding and configuration on every request', async () => {
+    const { env, db } = vps();
+    const attempt = async (sub: string) => {
+      const login = await challenge(env);
+      return login.post(await login.sign({ email: gmail, sub, exp: seconds() + 120 }));
+    };
+    const results = await Promise.allSettled([attempt('owner-1'), attempt('owner-2')]);
+    const success = results.filter((item) => item.status === 'fulfilled');
+    expect(success).toHaveLength(1);
+    expect(results.find((item) => item.status === 'rejected')).toMatchObject({
+      reason: { status: 403 },
+    });
+    const request = session(success[0]!.value);
+    expect(await googleMember(request, env)).toMatchObject({ role: 'owner' });
+    await expect(attempt('different')).rejects.toMatchObject({ status: 403 });
+    for (const changes of [
+      { VPS_GOOGLE_ONLY: false },
+      { ADMIN_EMAIL: 'other@gmail.com' },
+      { GOOGLE_CLIENT_ID: 'other.apps.googleusercontent.com' },
+    ])
+      expect(await googleMember(request, { ...env, ...changes })).toBeNull();
+    db.exec("UPDATE vps_google_owner SET subject='google:changed'");
+    expect(await googleMember(request, env)).toBeNull();
+    const expiring = session(await attempt('changed'));
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 121000);
+    expect(await googleMember(expiring, env)).toBeNull();
+  });
+});
 
 describe('Google sign-in for invited team members', () => {
   it('only issues a nonce for a configured Google web client', async () => {

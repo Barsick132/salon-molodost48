@@ -170,6 +170,7 @@ async function overview(env: Env, owner: TeamMember): Promise<TeamOverview> {
     ).all<TeamAudit>(),
   ]);
   return {
+    ...(env.VPS_PRIVATE_PREVIEW === true ? { canInvite: false } : {}),
     members: [owner, ...members.results.map(member)],
     invitations: invites.results,
     audit: log.results,
@@ -309,6 +310,16 @@ export async function teamRoute(request: Request, env: Env, owner: TeamMember): 
     throw new HttpError(403, 'forbidden', 'Доступ только для владельца сайта.');
   const path = new URL(request.url).pathname;
   const method = request.method;
+  if (
+    env.VPS_PRIVATE_PREVIEW === true &&
+    method === 'POST' &&
+    path.startsWith('/api/admin/team/invites')
+  )
+    throw new HttpError(
+      403,
+      'private_preview',
+      'Для приглашения сотрудника войдите в админку через Google по HTTPS.',
+    );
   if (path === '/api/admin/team' && method === 'GET') return json(await overview(env, owner));
   if (path === '/api/admin/team/invites' && method === 'POST')
     return json(await invite(request, env, owner));
