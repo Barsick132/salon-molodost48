@@ -7,10 +7,11 @@ import { api, ApiError } from '@/api/client';
 import { useSiteStore } from '@/stores/site';
 import SalonMap from '@/components/map/SalonMap.vue';
 import { type Point, destination } from '@/components/map/geometry';
+import type { Place } from '@/components/map/geocode';
 import MapAddress from './MapAddress.vue';
 import { matchesAddress } from '@/components/map/location';
 
-defineProps<{ saving: boolean }>();
+defineProps<{ saving: boolean; initialPlaces?: Place[] }>();
 const pending = defineModel<boolean>('pending', { required: true });
 const config = defineModel<DistrictMap>({ required: true });
 const uploading = defineModel<boolean>('uploading', { required: true });
@@ -41,7 +42,7 @@ function place(pin: Point) {
   error.value = '';
 }
 function nudge(e: KeyboardEvent) {
-  if (!picking.value) return;
+  if (!picking.value || pending.value) return;
   const step = e.shiftKey ? 10 : 1;
   const d: Record<string, number[]> = {
     ArrowUp: [0, -step],
@@ -86,6 +87,7 @@ async function upload(file: File) {
     <MapAddress
       :address="site.settings.contact.address"
       :located="located"
+      :initial-places="initialPlaces"
       :saving="saving"
       v-model:pending="pending"
       @locate="locate"
@@ -126,6 +128,7 @@ async function upload(file: File) {
     <div v-if="located" class="tools">
       <button
         type="button"
+        :disabled="pending"
         :aria-pressed="picking"
         @click="
           picking = !picking;
@@ -139,6 +142,7 @@ async function upload(file: File) {
       </button>
       <button
         type="button"
+        :disabled="pending"
         @click="
           place({ x: 0, y: 0 });
           config.level = 2;
@@ -161,7 +165,7 @@ async function upload(file: File) {
           :brand="site.settings.brand.name"
           :logo="site.settings.logoUrl"
           preview
-          :picking="picking"
+          :picking="picking && !pending"
           @place="place"
           @outside="outside"
           @zoom="config.level = $event"

@@ -82,6 +82,50 @@ const change = (path, method, body, headers = owner) =>
   });
 
 await checkAnalyticsStorage({ fetchSite, owner, get, db });
+
+// An authenticated lookup can only search for an address. It never edits the site.
+const originalFetch = globalThis.fetch;
+try {
+  let searches = 0;
+  globalThis.fetch = async (url, init) => {
+    searches++;
+    assert.equal(new URL(url).origin, 'https://photon.komoot.io');
+    assert.equal(new URL(url).searchParams.get('q'), 'липецк ангарская 23а');
+    assert.equal(init.credentials, 'omit');
+    assert.equal(init.headers, undefined);
+    return Response.json({
+      features: [
+        {
+          properties: {
+            city: 'Липецк',
+            street: 'Ангарская улица',
+            osm_key: 'building',
+            housenumber: '23А',
+          },
+          geometry: { type: 'Point', coordinates: [39.4761357, 52.583635] },
+        },
+      ],
+    });
+  };
+  const query = { address: 'Липецк, Ангарская 23 А' };
+  const post = (body, headers = owner) => change('site/map/search', 'POST', body, headers);
+  assert.equal((await post(query, { origin })).status, 401);
+  assert.equal((await post(query, { ...owner, origin: 'https://other.example' })).status, 403);
+  assert.equal((await post({ address: '' })).status, 400);
+  assert.equal(searches, 0);
+  const before = await get('/api/settings');
+  const results = await post(query);
+  assert.equal(results.status, 200);
+  assert.deepEqual((await results.json())[0].origin, { lat: 52.583635, lon: 39.4761357 });
+  assert.equal(searches, 1);
+  assert.deepEqual(await get('/api/settings'), before);
+  globalThis.fetch = async () => {
+    throw new Error('offline');
+  };
+  assert.equal((await post(query)).status, 503);
+} finally {
+  globalThis.fetch = originalFetch;
+}
 await checkGoogleSettings({ get, owner, env });
 await checkSeoStorage({ fetchSite, get, owner, env });
 if (process.argv.includes('--browser')) {

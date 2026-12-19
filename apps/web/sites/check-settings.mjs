@@ -267,9 +267,22 @@ export async function checkSettings(page, hold) {
   let searches = 0;
   await page.route(photon, async (route) => {
     searches++;
+    const term = new URL(route.request().url()).searchParams.get('q');
+    if (term.includes('ангарская') || term.includes('тестовая')) return route.abort();
+    const office = {
+      properties: {
+        city: 'Москва',
+        street: 'Тверская улица',
+        housenumber: '13',
+        type: 'house',
+        osm_key: 'office',
+        name: 'Правительство Москвы',
+      },
+      geometry: { type: 'Point', coordinates: [37.6080742, 55.7612482] },
+    };
     await route.fulfill({
       headers: { 'access-control-allow-origin': '*' },
-      json: { features: [house] },
+      json: { features: [house, office] },
     });
   });
   const tile = (route) =>
@@ -327,9 +340,66 @@ export async function checkSettings(page, hold) {
   ).toBe('~51.6798068,39.1841693');
   await button(routes, 'Отмена').click();
   expect(searches).toBe(3);
+  // A draft address lookup cannot change the visitor's route until Save.
+  const review = button(contacts, 'Проверить на карте');
+  const draft = contacts.locator('.address-check');
+  const moscow = 'Москва, Тверская 13';
+  const lipetsk = 'Липецк, Ангарская 23 A';
+  const mock = '**/api/admin/site/map/search';
+  let throughSite = 0;
+  await page.route(mock, (route) => {
+    throughSite++;
+    return route.request().postDataJSON().address === lipetsk
+      ? route.fulfill({
+          json: [
+            {
+              label: 'Липецк, Ангарская улица, 23А',
+              origin: { lat: 52.583635, lon: 39.4761357 },
+              confirm: false,
+            },
+          ],
+        })
+      : route.fulfill({ status: 503, json: { error: { message: 'Недоступно' } } });
+  });
+  await address.fill(moscow);
+  await review.click();
+  await expect(draft.locator('.salon-map')).toHaveCount(0);
+  await expect(draft.getByText('Проверьте найденную точку')).toBeVisible();
+  const point = draft.getByRole('button', { name: /Правительство Москвы/ });
+  await expect(point).toBeVisible();
+  await point.click();
+  await expect(draft.locator('.pin img')).toHaveAttribute('src', marker);
+  await visitor.reload();
+  await expect(visitor.locator('.contact-card .address')).toHaveText(newAddress);
+  const beforeSave = searches;
+  await save(contacts);
+  expect(searches).toBe(beforeSave);
+  await expect(map.locator('.address')).toContainText('55.7612482, 37.6080742');
+  await address.fill(lipetsk);
+  await expect(draft.locator('.salon-map')).toHaveCount(0);
+  await review.click();
+  await expect(draft.locator('.pin img')).toHaveAttribute('src', marker);
+  expect(throughSite).toBe(1);
+  await save(contacts);
+  await expect(map.locator('.address')).toContainText('52.5836350, 39.4761357');
+  await address.fill('Липецк, Тестовая, 7');
+  await save(contacts);
+  await expect(contacts.locator('.flash--ok')).toContainText('Сервис поиска недоступен');
+  await expect(map.locator('.salon-map')).toHaveCount(0);
+  await address.fill(moscow);
+  await save(contacts);
+  await expect(map.locator('.salon-map')).toHaveCount(0);
+  await expect(map.getByRole('button', { name: /Правительство Москвы/ })).toBeVisible();
+  // Changing an unrelated contact field must not publish an unconfirmed location.
+  const beforeEmail = searches;
+  await contacts.getByLabel('Email').fill('desk@example.org');
+  await save(contacts);
+  expect(searches).toBe(beforeEmail);
+  await expect(map.getByRole('button', { name: /Правительство Москвы/ })).toBeVisible();
+  await expect(map.locator('.salon-map')).toHaveCount(0);
   await visitor.close();
-  await page.unroute(photon);
   await page.unroute(tiles);
+  await page.unroute(mock);
   await contacts.getByLabel('Адрес').fill('Липецк, Тестовая, 7');
   await contacts.getByLabel('Email').fill('test@example.org');
   await contacts.getByLabel('Телефон 1', { exact: true }).fill('');
@@ -397,7 +467,12 @@ export async function checkSettings(page, hold) {
   await page.keyboard.press('Escape');
   await profiles.last().fill(telegram);
   await page.setViewportSize({ width: 1280, height: 870 });
+  await page.unroute(photon);
+  await page.route(photon, (route) =>
+    route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { features: [] } }),
+  );
   await save(contacts);
+  await page.unroute(photon);
   await map.getByRole('combobox').selectOption('yandex');
   await map.getByLabel('Масштаб').fill('17');
   await save(map);

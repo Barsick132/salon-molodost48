@@ -9,7 +9,10 @@ import {
   localAddress,
   matchesAddress,
 } from '@/components/map/location';
-import { exactHouse, findHouses } from '@/components/map/geocode';
+import { exactHouse, type Place } from '@/components/map/geocode';
+import { findHouses } from '@/components/map/search';
+import MapAddress from '@/components/admin/MapAddress.vue';
+import type { DistrictMap, MapOrigin } from '@molodost/shared';
 import PaletteEditor from '@/components/admin/PaletteEditor.vue';
 import Lookup from '@/components/ui/Lookup.vue';
 import { networkOptions, socialRows } from '@/utils/socials';
@@ -143,6 +146,19 @@ function addNetwork() {
 const DistrictMapEditor = defineAsyncComponent(
   () => import('@/components/admin/DistrictMapEditor.vue'),
 );
+const DraftMap = defineAsyncComponent(() => import('@/components/map/SalonMap.vue'));
+const checkingDraft = ref(false);
+const preview = ref<DistrictMap>();
+const suggestions = ref<{ address: string; places: Place[] }>();
+watch(
+  () => contact.value.address,
+  () => {
+    preview.value = undefined;
+  },
+);
+function previewAddress(origin?: MapOrigin) {
+  preview.value = defaultDistrict(contact.value.address.trim(), site.settings.map.district, origin);
+}
 const mapUploading = ref(false);
 const pendingLocation = ref(false);
 const supportsDistrict = import.meta.env.MODE === 'sites' || import.meta.env.DEV;
@@ -255,21 +271,28 @@ async function save(section: Section, body: object) {
         ? body.address
         : '';
     const moving = newAddress !== '' && newAddress !== savedAddress.value;
-    if (
-      moving &&
-      supportsDistrict &&
-      site.settings.map.provider === 'salon' &&
-      !localAddress(newAddress)
-    ) {
-      // Don't hold a database write open while waiting for the address search.
-      const options = await findHouses(newAddress, lookup.signal).catch(() => []);
-      if (lookup.signal.aborted) return;
-      if (JSON.stringify(drafts.contact.value) !== submitted)
-        return showError(
-          'contact',
-          'Контакты изменились во время поиска. Проверьте адрес и сохраните ещё раз.',
-        );
-      body = { ...body, mapOrigin: exactHouse(options) };
+    const checking = moving && supportsDistrict && site.settings.map.provider === 'salon';
+    let unavailable = false;
+    if (checking) {
+      suggestions.value = undefined;
+      if (preview.value?.address === newAddress) {
+        body = { ...body, mapOrigin: preview.value.origin };
+      } else if (!localAddress(newAddress)) {
+        // Don't hold a database write open while waiting for the address search.
+        const options = await findHouses(newAddress, lookup.signal).catch(() => {
+          unavailable = true;
+          return [];
+        });
+        if (lookup.signal.aborted) return;
+        if (JSON.stringify(drafts.contact.value) !== submitted)
+          return showError(
+            'contact',
+            'Контакты изменились во время поиска. Проверьте адрес и сохраните ещё раз.',
+          );
+        const point = exactHouse(options);
+        if (!point && options.length) suggestions.value = { address: newAddress, places: options };
+        body = { ...body, mapOrigin: point };
+      }
     }
     const saved = await api<{ sectionRevision?: number; mapRevision?: number }>(
       '/admin/site/' + section,
@@ -299,12 +322,17 @@ async function save(section: Section, body: object) {
     if (site.error)
       return showError(section, 'Сохранено. Обновите страницу, чтобы загрузить изменения.');
     message.value[section] = { type: 'ok', text: messages[section] };
-    if (moving && site.settings.map.provider === 'salon') {
+    if (checking && site.settings.map.provider === 'salon') {
+      preview.value = undefined;
       message.value.contact = {
         type: 'ok',
         text: located.value
           ? 'Контакты и карта обновлены. Проверьте положение метки в разделе «Карта».'
-          : 'Контакты сохранены. Дом не определён однозначно. Уточните адрес или задайте координаты в разделе «Карта».',
+          : unavailable
+            ? 'Контакты сохранены. Сервис поиска недоступен. Повторите поиск в разделе «Карта» или укажите координаты.'
+            : suggestions.value?.places.length
+              ? 'Контакты сохранены. Выберите найденную точку в разделе «Карта» и сохраните её.'
+              : 'Контакты сохранены. Точное совпадение не найдено. Проверьте адрес или укажите координаты в разделе «Карта».',
       };
     }
   } catch (e) {
@@ -564,7 +592,7 @@ onMounted(loadAll);
           <Btn
             variant="primary"
             :loading="saving === 'contact'"
-            :disabled="!!saving"
+            :disabled="!!saving || checkingDraft || pendingLocation || mapUploading"
             @click="saveContact"
           >
             {{ saving === 'contact' ? 'Сохраняем…' : 'Сохранить' }}
@@ -587,13 +615,33 @@ onMounted(loadAll);
             <input v-model.trim="contact.email" maxlength="160" type="email" class="field__input" />
           </Field>
 
-          <p
-            v-if="addressDraft && site.settings.map.provider === 'salon'"
-            class="field--full field__hint"
+          <div
+            v-if="
+              addressDraft &&
+              contact.address.trim() &&
+              supportsDistrict &&
+              site.settings.map.provider === 'salon'
+            "
+            class="address-check field--full"
           >
-            При сохранении проверим новый адрес по данным OpenStreetMap. Старая точка и подпись
-            будут сброшены.
-          </p>
+            <MapAddress
+              :key="contact.address"
+              draft
+              :address="contact.address"
+              :located="!!preview"
+              :saving="!!saving"
+              v-model:pending="checkingDraft"
+              @locate="previewAddress"
+            />
+            <DraftMap
+              v-if="preview"
+              :key="preview.address"
+              :config="preview"
+              :brand="site.settings.brand.name"
+              :logo="site.settings.logoUrl"
+              preview
+            />
+          </div>
           <div class="field field--full">
             <span class="field__label">Телефоны</span>
             <div class="phones">
@@ -850,6 +898,9 @@ onMounted(loadAll);
             <DistrictMapEditor
               v-else
               :key="savedAddress"
+              :initial-places="
+                suggestions?.address === savedAddress ? suggestions.places : undefined
+              "
               v-model="map_.district"
               v-model:uploading="mapUploading"
               v-model:pending="pendingLocation"
@@ -952,6 +1003,18 @@ onMounted(loadAll);
 </template>
 
 <style scoped>
+.address-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  container-type: inline-size;
+  min-width: 0;
+}
+.address-check :deep(.salon-map) {
+  border-radius: var(--radius-md);
+  height: 22rem;
+  min-height: 18rem;
+}
 /*
  * Reusable primitives (.field, .btn, .icon-btn, .image-uploader,
  * .flash, .link-btn, .page-head, .card, .spinner) live in
