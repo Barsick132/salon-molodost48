@@ -1,0 +1,203 @@
+<script setup lang="ts">
+import { onBeforeUnmount, ref, watch } from 'vue';
+import { ChevronDown, LocateFixed, Search, MapPin } from '@lucide/vue';
+import type { MapOrigin } from '@molodost/shared';
+import { findHouses, parseCoordinates, type Place } from '@/components/map/geocode';
+import { localAddress } from '@/components/map/location';
+
+const props = defineProps<{ address: string; located: boolean; saving: boolean }>();
+const pending = defineModel<boolean>('pending', { required: true });
+const emit = defineEmits<{ locate: [point?: MapOrigin] }>();
+const text = ref('');
+const busy = ref(false);
+const error = ref('');
+const results = ref<Place[]>([]);
+const controller = new AbortController();
+watch([busy, text], () => (pending.value = busy.value || !!text.value.trim()), { immediate: true });
+onBeforeUnmount(() => {
+  controller.abort();
+  pending.value = false;
+});
+
+function apply(point?: MapOrigin) {
+  error.value = '';
+  text.value = '';
+  results.value = [];
+  emit('locate', point);
+}
+function manual() {
+  const point = parseCoordinates(text.value);
+  if (point) apply(point);
+  else error.value = 'Укажите широту и долготу через запятую. В дробной части используйте точку.';
+}
+async function search() {
+  if (busy.value) return;
+  if (localAddress(props.address)) return apply();
+  error.value = '';
+  results.value = [];
+  busy.value = true;
+  try {
+    const places = await findHouses(props.address, controller.signal);
+    if (controller.signal.aborted) return;
+    if (places.length === 1) apply(places[0]!.origin);
+    else if (places.length) results.value = places;
+    else
+      error.value =
+        'Не нашли точный адрес. Проверьте город, улицу и номер дома в «Контактах» или укажите координаты.';
+  } catch {
+    if (!controller.signal.aborted)
+      error.value = 'Поиск сейчас недоступен. Повторите позже или укажите координаты.';
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+<template>
+  <section class="position" aria-label="Положение салона">
+    <div class="line">
+      <div class="street">
+        <MapPin :size="20" aria-hidden="true" /><strong>{{ address }}</strong>
+      </div>
+      <button type="button" :disabled="saving || busy || !!text.trim()" @click="search">
+        <Search :size="18" aria-hidden="true" />{{ busy ? 'Ищем дом…' : 'Найти по адресу' }}
+      </button>
+    </div>
+    <p v-if="!located" class="field__hint" role="status">
+      Точная метка не задана. Найдите дом или введите координаты. До сохранения карты маршрут
+      строится по адресу из «Контактов».
+    </p>
+    <div v-if="results.length" class="choices">
+      <strong>Нашли несколько домов. Уточните точку</strong>
+      <button
+        v-for="place in results"
+        :key="place.label + place.origin.lat + ',' + place.origin.lon"
+        type="button"
+        :disabled="saving || !!text.trim()"
+        @click="apply(place.origin)"
+      >
+        {{ place.label }} · {{ place.origin.lat }}, {{ place.origin.lon }}
+      </button>
+    </div>
+    <details :open="!located">
+      <summary><ChevronDown :size="18" aria-hidden="true" />Указать координаты вручную</summary>
+      <div class="line">
+        <input
+          v-model="text"
+          type="text"
+          :disabled="busy || saving"
+          class="field__input"
+          aria-label="Широта и долгота"
+          maxlength="64"
+          placeholder="Широта, долгота"
+          @keydown.enter.prevent="manual"
+          @input="error = ''"
+        />
+        <button type="button" :disabled="busy || saving || !text.trim()" @click="manual">
+          <LocateFixed :size="18" aria-hidden="true" />Показать точку
+        </button>
+      </div>
+      <p class="field__hint">Скопируйте пару координат из карт. Сначала широта, затем долгота.</p>
+    </details>
+    <p v-if="text.trim()" class="field__hint">
+      Нажмите «Показать точку» или очистите поле, чтобы сохранить карту.
+    </p>
+    <p v-if="error" role="alert" class="error">{{ error }}</p>
+    <small
+      >Поиск по данным
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
+        >© OpenStreetMap contributors</a
+      ></small
+    >
+  </section>
+</template>
+<style scoped>
+.position,
+.choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.position {
+  border: 1px solid var(--color-border);
+  padding: 0.9rem;
+  border-radius: var(--radius-md);
+}
+.line,
+.street,
+button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.line {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.street,
+input {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+.street svg,
+button svg {
+  flex: none;
+}
+button {
+  justify-content: center;
+  font-weight: 600;
+  min-height: 44px;
+  border: 1px solid var(--color-border);
+  padding: 0.5rem 0.8rem;
+  border-radius: var(--radius-md);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button:hover:not(:disabled) {
+  border-color: var(--color-link);
+}
+summary,
+a {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+details[open] summary svg {
+  transform: rotate(180deg);
+}
+summary {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.9rem;
+  width: fit-content;
+}
+details[open] summary {
+  margin-bottom: 0.6rem;
+}
+details p {
+  margin-top: 0.4rem;
+}
+.error {
+  color: var(--color-danger);
+}
+small {
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+}
+@container (max-width:27rem) {
+  .line button {
+    width: 100%;
+  }
+}
+</style>

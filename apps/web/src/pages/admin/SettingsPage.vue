@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { Plus, Trash2 } from '@lucide/vue';
-import { ref, computed, onMounted, toRaw, watch, defineAsyncComponent } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, toRaw, watch, defineAsyncComponent } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { mapEmbedUrl, useSiteStore, type SiteSettings } from '@/stores/site';
-import { defaultDistrict } from '@/components/map/geometry';
+import {
+  defaultDistrict,
+  forAddress,
+  localAddress,
+  matchesAddress,
+} from '@/components/map/location';
+import { exactHouse, findHouses } from '@/components/map/geocode';
 import PaletteEditor from '@/components/admin/PaletteEditor.vue';
 import Lookup from '@/components/ui/Lookup.vue';
 import { networkOptions, socialRows } from '@/utils/socials';
@@ -138,6 +144,7 @@ const DistrictMapEditor = defineAsyncComponent(
   () => import('@/components/admin/DistrictMapEditor.vue'),
 );
 const mapUploading = ref(false);
+const pendingLocation = ref(false);
 const supportsDistrict = import.meta.env.MODE === 'sites' || import.meta.env.DEV;
 const map_ = ref({
   district: defaultDistrict(''),
@@ -145,12 +152,19 @@ const map_ = ref({
   iframeUrl: '',
   zoom: 15,
 });
+const savedAddress = computed(() => site.settings.contact.address);
+const addressDraft = computed(() => contact.value.address.trim() !== savedAddress.value);
+const located = computed(() => matchesAddress(map_.value.district, savedAddress.value));
+const lookup = new AbortController();
+onBeforeUnmount(() => lookup.abort());
+watch(savedAddress, (address) => {
+  if (loading.value) return;
+  const fresh = forAddress(address, site.settings.map.district);
+  const { imageUrl, marker, level } = map_.value.district;
+  map_.value.district = { ...fresh, imageUrl, marker, level };
+});
 const mapPreviewSrc = computed(() =>
-  mapEmbedUrl(
-    { ...map_.value, hidden: false },
-    site.settings.brand.name,
-    site.settings.contact.address,
-  ),
+  mapEmbedUrl({ ...map_.value, hidden: false }, site.settings.contact.address),
 );
 
 const cta = ref({
@@ -206,7 +220,7 @@ async function loadAll() {
       socials: socialRows(socials),
     };
     map_.value = {
-      district: pub.map.district ?? defaultDistrict(pub.contact.address),
+      district: forAddress(pub.contact.address, pub.map.district),
       provider: pub.map.hidden ? 'hidden' : pub.map.provider,
       iframeUrl: pub.map.iframeUrl || '',
       zoom: pub.map.zoom,
@@ -236,15 +250,43 @@ async function save(section: Section, body: object) {
   saving.value = section;
   delete message.value[section];
   try {
-    const saved = await api<{ sectionRevision?: number }>('/admin/site/' + section, {
-      method: 'PUT',
-      body,
-      headers:
-        import.meta.env.MODE === 'sites'
-          ? { 'If-Match': String(draftRevisions[section] ?? 0) }
-          : undefined,
-    });
+    const newAddress =
+      section === 'contact' && 'address' in body && typeof body.address === 'string'
+        ? body.address
+        : '';
+    const moving = newAddress !== '' && newAddress !== savedAddress.value;
+    if (
+      moving &&
+      supportsDistrict &&
+      site.settings.map.provider === 'salon' &&
+      !localAddress(newAddress)
+    ) {
+      // Don't hold a database write open while waiting for the address search.
+      const options = await findHouses(newAddress, lookup.signal).catch(() => []);
+      if (lookup.signal.aborted) return;
+      if (JSON.stringify(drafts.contact.value) !== submitted)
+        return showError(
+          'contact',
+          'Контакты изменились во время поиска. Проверьте адрес и сохраните ещё раз.',
+        );
+      body = { ...body, mapOrigin: exactHouse(options) };
+    }
+    const saved = await api<{ sectionRevision?: number; mapRevision?: number }>(
+      '/admin/site/' + section,
+      {
+        method: 'PUT',
+        body,
+        headers:
+          import.meta.env.MODE === 'sites'
+            ? {
+                'If-Match': String(draftRevisions[section] ?? 0),
+                ...(moving && { 'If-Map-Match': String(draftRevisions.map ?? 0) }),
+              }
+            : undefined,
+      },
+    );
     if (saved?.sectionRevision != null) draftRevisions[section] = saved.sectionRevision;
+    if (saved?.mapRevision != null) draftRevisions.map = saved.mapRevision;
     if (section === 'palettes') notifyPalettesSaved();
     await site.fetch(true);
     if (JSON.stringify(drafts[section].value) !== submitted) {
@@ -257,6 +299,14 @@ async function save(section: Section, body: object) {
     if (site.error)
       return showError(section, 'Сохранено. Обновите страницу, чтобы загрузить изменения.');
     message.value[section] = { type: 'ok', text: messages[section] };
+    if (moving && site.settings.map.provider === 'salon') {
+      message.value.contact = {
+        type: 'ok',
+        text: located.value
+          ? 'Контакты и карта обновлены. Проверьте положение метки в разделе «Карта».'
+          : 'Контакты сохранены. Дом не определён однозначно. Уточните адрес или задайте координаты в разделе «Карта».',
+      };
+    }
   } catch (e) {
     showError(
       section,
@@ -314,7 +364,8 @@ function saveMap() {
     const district = map_.value.district;
     if (district.marker === 'image' && !district.imageUrl)
       return showError('map', 'Загрузите иконку или выберите готовую метку.');
-    district.address = site.settings.contact.address;
+    if (addressDraft.value || !located.value)
+      return showError('map', 'Сначала сохраните адрес и укажите точку для него.');
     return save('map', { provider, district });
   }
   if (provider === 'custom') {
@@ -525,12 +576,24 @@ onMounted(loadAll);
 
         <div class="grid">
           <Field label="Адрес">
-            <input v-model.trim="contact.address" maxlength="300" class="field__input" />
+            <input
+              v-model.trim="contact.address"
+              :disabled="mapUploading"
+              maxlength="300"
+              class="field__input"
+            />
           </Field>
           <Field label="Email">
             <input v-model.trim="contact.email" maxlength="160" type="email" class="field__input" />
           </Field>
 
+          <p
+            v-if="addressDraft && site.settings.map.provider === 'salon'"
+            class="field--full field__hint"
+          >
+            При сохранении проверим новый адрес по данным OpenStreetMap. Старая точка и подпись
+            будут сброшены.
+          </p>
           <div class="field field--full">
             <span class="field__label">Телефоны</span>
             <div class="phones">
@@ -750,7 +813,11 @@ onMounted(loadAll);
           <Btn
             variant="primary"
             :loading="saving === 'map'"
-            :disabled="!!saving || mapUploading"
+            :disabled="
+              !!saving ||
+              mapUploading ||
+              (map_.provider === 'salon' && (addressDraft || !located || pendingLocation))
+            "
             @click="saveMap"
           >
             {{ saving === 'map' ? 'Сохраняем…' : 'Сохранить' }}
@@ -777,19 +844,17 @@ onMounted(loadAll);
             />
           </Field>
           <template v-if="map_.provider === 'salon'">
-            <p class="field--full field__hint">
-              Схема без рекламы вокруг ул. Пушкина, 4 в Липецке. Для другого района выберите карту
-              по адресу.
+            <p v-if="addressDraft" class="field--full field__hint" role="status">
+              Адрес ещё не сохранён. Сохраните «Контакты», чтобы обновить карту.
             </p>
-            <p
-              v-if="map_.district.address !== site.settings.contact.address"
-              class="field--full"
-              role="alert"
-            >
-              Адрес изменился. Схема скрыта от гостей, пока вы не проверите метку и не сохраните
-              карту.
-            </p>
-            <DistrictMapEditor v-model="map_.district" v-model:uploading="mapUploading" />
+            <DistrictMapEditor
+              v-else
+              :key="savedAddress"
+              v-model="map_.district"
+              v-model:uploading="mapUploading"
+              v-model:pending="pendingLocation"
+              :saving="!!saving"
+            />
           </template>
           <Field v-if="map_.provider === 'yandex'" label="Масштаб">
             <input v-model.number="map_.zoom" type="number" min="1" max="21" class="field__input" />

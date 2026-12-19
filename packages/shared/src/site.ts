@@ -72,13 +72,22 @@ export const MapDto = z.object({
 });
 export type MapDto = z.infer<typeof MapDto>;
 
-// The embedded, licence-key-free district map is served by the Sites Worker.
-// Coordinates are metres east and south of the centre of the local OSM extract.
+// Absolute reference for the house, with metre offsets for the entrance.
+// Legacy maps of the original address use the local vector extract.
+export const MapOrigin = z
+  .object({
+    lat: z.number().min(-85).max(85),
+    lon: z.number().min(-180).max(180),
+  })
+  .strict();
+export type MapOrigin = z.infer<typeof MapOrigin>;
+export const SitesContactDto = ContactDto.extend({ mapOrigin: MapOrigin.optional() });
 export const DistrictPin = z.object({
   x: z.number().int().min(-650).max(650),
   y: z.number().int().min(-540).max(540),
 });
 export const DistrictMap = DistrictPin.extend({
+  origin: MapOrigin.optional(),
   level: z.number().int().min(0).max(4),
   marker: z.enum(['logo', 'scissors', 'pin', 'image']),
   imageUrl: z

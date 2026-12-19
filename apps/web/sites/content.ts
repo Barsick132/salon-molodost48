@@ -1,7 +1,7 @@
 import {
   BlockPayloadByType,
   BrandDto,
-  ContactDto,
+  SitesContactDto,
   CreateBlock,
   CtaDto,
   DEFAULT_SITE_SETTINGS,
@@ -16,6 +16,7 @@ import {
 } from '@molodost/shared';
 import type { BlockBase, PublicSettings as Settings } from '@molodost/shared';
 import { HttpError } from './http';
+import { defaultDistrict, forAddress, matchesAddress } from '../src/components/map/location';
 
 export function defaultSettings(): Settings {
   const d = DEFAULT_SITE_SETTINGS;
@@ -121,6 +122,9 @@ export function settingsRoute(
 ): unknown {
   const path = url.pathname;
   settings.palettes = resolvePalettes(settings);
+  // Do not expose a stale address, pin or room number from a pre-migration row.
+  if (method === 'GET' && settings.map.district)
+    settings.map.district = forAddress(settings.contact.address, settings.map.district);
   if (method === 'GET' && path === '/api/settings') {
     // Older clients read this field. Ignore any independent value left in D1.
     settings.pages.servicesInNavEnabled = settings.pages.servicesEnabled;
@@ -131,14 +135,14 @@ export function settingsRoute(
 
   switch (path) {
     case '/api/admin/site/contact': {
-      const parsed = ContactDto.safeParse(body);
+      const parsed = SitesContactDto.safeParse(body);
       if (!parsed.success) {
         if (parsed.error.issues[0]?.path[0] === 'socials') {
           throw new HttpError(400, 'invalid_url', 'Проверьте соцсеть и адрес профиля.');
         }
         throw parsed.error;
       }
-      const patch = parsed.data;
+      const { mapOrigin, ...patch } = parsed.data;
       const contact = { ...settings.contact, ...patch };
       contact.socials = Object.fromEntries(
         Object.entries(contact.socials).filter(([, href]) => href),
@@ -155,6 +159,13 @@ export function settingsRoute(
         );
       }
       contact.workingHoursDisplay = formatWorkingHours(contact.workingHours);
+      if (contact.address !== settings.contact.address && settings.map.district) {
+        settings.map.district = defaultDistrict(
+          contact.address,
+          settings.map.district,
+          settings.map.provider === 'salon' ? mapOrigin : undefined,
+        );
+      }
       settings.contact = contact;
       return { ok: true, contact };
     }
@@ -168,11 +179,11 @@ export function settingsRoute(
         throw new HttpError(400, 'invalid_map', 'Укажите ссылку на карту');
       }
       if (map.provider === 'salon') {
-        if (!map.district || map.district.address !== settings.contact.address)
+        if (!matchesAddress(map.district, settings.contact.address))
           throw new HttpError(
             409,
             'map_location',
-            'Адрес изменился. Проверьте метку на карте и сохраните её ещё раз.',
+            'Проверьте адрес в контактах и укажите точку для него на карте.',
           );
         if (map.district.marker === 'image' && !map.district.imageUrl)
           throw new HttpError(400, 'invalid_map', 'Загрузите изображение метки.');

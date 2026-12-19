@@ -216,7 +216,7 @@ export async function checkSettings(page, hold) {
   await map.locator('.paper').click({ position: { x: 100, y: 155 } });
   await expect(button(map, 'Переместить метку')).toBeVisible();
   await expect(map.locator('.address')).not.toContainText('52.6019331, 39.5806405');
-  await button(map, 'К дому № 4').click();
+  await button(map, 'К исходной точке').click();
   await expect(map.locator('.address')).toContainText('52.6019331, 39.5806405');
   await button(map, 'Приблизить').click();
   await save(map);
@@ -248,7 +248,88 @@ export async function checkSettings(page, hold) {
     expect(target.searchParams.get('rtext')).toBe('~52.6019331,39.5806405');
   }
   await button(routes, 'Отмена').click();
+  // A second district must never inherit the Lipetsk point, even for a
+  // misspelled address. All upstream traffic is stubbed inside this test.
+  const address = contacts.getByLabel('Адрес');
+  const badAddress = 'г. Вронеж, ул.Московская, д. 5';
+  const newAddress = 'г. Воронеж, Московский проспект, д. 5';
+  const photon = 'https://photon.komoot.io/**';
+  const tiles = 'https://tile.openstreetmap.org/**';
+  const house = {
+    properties: {
+      osm_key: 'building',
+      city: 'Воронеж',
+      street: 'Московский проспект',
+      housenumber: '5',
+    },
+    geometry: { type: 'Point', coordinates: [39.1841693, 51.6798068] },
+  };
+  let searches = 0;
+  await page.route(photon, async (route) => {
+    searches++;
+    await route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { features: [house] },
+    });
+  });
+  const tile = (route) =>
+    route.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    });
+  await page.route(tiles, tile);
+  await visitor.route(tiles, tile);
+  await address.fill(badAddress);
+  await expect(map.locator('.salon-map')).toHaveCount(0);
+  await expect(button(map, 'Сохранить')).toBeDisabled();
+  expect(searches).toBe(0);
+  await save(contacts);
+  await expect(map.locator('.salon-map')).toHaveCount(0);
+  await expect(map.getByLabel('Подпись к метке')).toHaveValue('');
+  await expect(map.getByText(/Точная метка не задана/)).toBeVisible();
+  await expect(button(map, 'Сохранить')).toBeDisabled();
+  await visitor.reload();
+  await expect(visitor.locator('.contact-card .address')).toHaveText(badAddress);
+  await expect(district).toHaveCount(0);
+  await button(visitor, 'Как проехать?').click();
+  expect(
+    new URL(await routes.getByRole('link').getAttribute('href')).searchParams.get('rtext'),
+  ).toBe('~' + badAddress);
+  await button(routes, 'Отмена').click();
+  await button(map, 'Найти по адресу').click();
+  await expect(map.getByRole('alert')).toContainText('Не нашли точный адрес');
+  const pair = map.getByLabel('Широта и долгота');
+  await pair.fill('999, 88');
+  await button(map, 'Показать точку').click();
+  await expect(map.getByRole('alert')).toContainText('широту и долготу');
+  await pair.fill('51.678, 39.18');
+  await button(map, 'Показать точку').click();
+  await expect(map.locator('.address')).toContainText('51.6780000, 39.1800000');
+  await save(map);
+  await page.reload();
+  await expect(map.locator('.address')).toContainText('51.6780000, 39.1800000');
+  await map.getByLabel('Подпись к метке').fill('Старая дверь');
+  await address.fill(newAddress);
+  await save(contacts);
+  await expect(map.locator('.address')).toContainText('51.6798068, 39.1841693');
+  await expect(map.getByLabel('Подпись к метке')).toHaveValue('');
+  await expect(map.locator('.pin img')).toHaveAttribute('src', marker);
+  // Update is atomic: no second save of the map is necessary.
+  await visitor.reload();
+  await expect(district.locator('.pin img')).toHaveAttribute('src', marker);
+  await expect(district.locator('img.tile').first()).toHaveAttribute('referrerpolicy', 'origin');
+  await district.locator('.marker').click();
+  expect(
+    new URL(await routes.getByRole('link').getAttribute('href')).searchParams.get('rtext'),
+  ).toBe('~51.6798068,39.1841693');
+  await button(routes, 'Отмена').click();
+  expect(searches).toBe(3);
   await visitor.close();
+  await page.unroute(photon);
+  await page.unroute(tiles);
   await contacts.getByLabel('Адрес').fill('Липецк, Тестовая, 7');
   await contacts.getByLabel('Email').fill('test@example.org');
   await contacts.getByLabel('Телефон 1', { exact: true }).fill('');

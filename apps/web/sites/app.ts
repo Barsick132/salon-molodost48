@@ -114,11 +114,30 @@ async function route(request: Request, env: Env, log: { description?: string }):
             'Раздел изменился в другой вкладке. Скопируйте свои правки и обновите страницу.',
           );
         }
+        const expectedMap = request.headers.get('if-map-match');
+        if (
+          section === 'contact' &&
+          expectedMap !== null &&
+          expectedMap !== String(versions.map ?? 0)
+        )
+          throw new HttpError(
+            409,
+            'conflict',
+            'Карта изменена в другой вкладке. Обновите страницу и проверьте адрес.',
+          );
+        const district = settings.map.district;
         const result = settingsRoute(settings, url, method, body) as object;
+        // A move replaces the district in the same atomic settings write.
+        const moved = section === 'contact' && district !== settings.map.district;
+        if (moved) versions.map = revision + 1;
         versions[section] = revision + 1;
         if (section === 'brand' && body && typeof body === 'object' && 'accentColor' in body)
           versions.palettes = revision + 1;
-        return { ...result, sectionRevision: versions[section] };
+        return {
+          ...result,
+          sectionRevision: versions[section],
+          ...(moved && { mapRevision: versions.map }),
+        };
       }),
     );
   }
