@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Plus, Trash2 } from '@lucide/vue';
+import { Download, Plus, Trash2 } from '@lucide/vue';
+import { useAuthStore } from '@/stores/auth';
 import { ref, computed, onMounted, onBeforeUnmount, toRaw, watch, defineAsyncComponent } from 'vue';
 import { api, ApiError } from '@/api/client';
 import { mapEmbedUrl, useSiteStore, type SiteSettings } from '@/stores/site';
@@ -45,6 +46,7 @@ import {
 } from '@molodost/shared';
 
 const site = useSiteStore();
+const auth = useAuthStore();
 const loading = ref(true);
 const loadError = ref(false);
 const messages = {
@@ -1012,11 +1014,35 @@ onMounted(loadAll);
           </div>
         </div>
       </section>
+      <section v-if="auth.user?.role === 'owner'" class="card">
+        <header class="card__head">
+          <div>
+            <h2>Выгрузка данных</h2>
+            <p>
+              Сохранённые настройки, разделы и архивы, статистика и журнал действий. В файле только
+              ссылки на фото и видео. Храните его в защищённом месте.
+            </p>
+          </div>
+          <a class="export-link" href="/api/admin/site/backup" download="molodost-backup.json">
+            <Download :size="18" aria-hidden="true" /> Скачать JSON
+          </a>
+        </header>
+      </section>
     </template>
   </div>
 </template>
 
 <style scoped>
+.export-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  white-space: nowrap;
+  color: inherit;
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
 .map-section {
   scroll-margin-top: 5rem;
 }

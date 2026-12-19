@@ -1,0 +1,36 @@
+[Unit]
+Description=Molodost private preview
+After=network.target
+ConditionPathExists=/srv/molodost/data/site.sqlite
+ConditionPathExists=/srv/molodost/current/ops/vps/server.mjs
+
+[Service]
+Type=simple
+User=molodost
+WorkingDirectory=/srv/molodost/current
+Environment=NODE_ENV=production
+Environment=SITE_DATA=/srv/molodost/data
+Environment=OWNER_CODE_FILE=/srv/molodost/private/owner-code
+ExecStart=/opt/molodost-node/bin/node --max-old-space-size=192 ops/vps/server.mjs
+UMask=0077
+Restart=on-failure
+RestartSec=4
+TimeoutStopSec=20
+MemoryHigh=300M
+MemoryMax=420M
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/molodost/data
+InaccessiblePaths=/var/backups/molodost
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

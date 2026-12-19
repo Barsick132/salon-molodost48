@@ -1,0 +1,10 @@
+[Unit]
+Description=Poll successful main builds for Molodost
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=10min
+RandomizedDelaySec=20
+
+[Install]
+WantedBy=timers.target

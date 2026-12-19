@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch for atomic Molodost release switches
+
+[Path]
+PathChanged=/srv/molodost/restart
+
+[Install]
+WantedBy=multi-user.target
