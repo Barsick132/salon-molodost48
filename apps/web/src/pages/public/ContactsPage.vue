@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { MapPin } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, defineAsyncComponent } from 'vue';
+import RouteDialog from '@/components/public/RouteDialog.vue';
+import { destination, location } from '@/components/map/geometry';
 import { mapEmbedUrl, useSiteStore } from '@/stores/site';
 import { phoneToTel } from '@/utils/phone';
 import { publicProfiles } from '@/utils/socials';
 import SocialLinks from '@/components/public/SocialLinks.vue';
 import { usePageMeasurement } from '@/composables/useMeasurement';
 
+const SalonMap = defineAsyncComponent(() => import('@/components/map/SalonMap.vue'));
 const measure = usePageMeasurement(() => ({ page: 'contacts' }));
 const site = useSiteStore();
 const contact = computed(() => site.settings.contact);
@@ -15,32 +18,23 @@ const networks = computed(() => publicProfiles(contact.value.socials));
 const mapIframeSrc = computed(() =>
   mapEmbedUrl(site.settings.map, site.settings.brand.name, contact.value.address),
 );
-const dialog = ref<HTMLDialogElement>();
-const routeLink = ref<HTMLAnchorElement>();
-const start = ref('');
-const routeUrl = computed(() => {
-  const destination = contact.value.address;
-  const url = new URL('https://yandex.ru/maps/');
-  url.searchParams.set('mode', 'routes');
-  url.searchParams.set('rtt', 'auto');
-  url.searchParams.set('rtext', start.value.trim().replaceAll('~', ' ') + '~' + destination);
-  return url.href;
-});
+const district = computed(() => location(site.settings.map, contact.value.address));
+const routeDialog = ref<InstanceType<typeof RouteDialog>>();
+function showRoute() {
+  measure('routeDialog', 'contacts');
+  routeDialog.value?.open();
+}
 </script>
 
 <template>
   <div class="contact-page container">
     <h1>Контакты</h1>
-    <div class="contact-grid" :class="{ 'contact-grid--compact': !mapIframeSrc }">
+    <div class="contact-grid" :class="{ 'contact-grid--compact': !mapIframeSrc && !district }">
       <div class="contact-card">
         <section v-if="contact.address" class="location">
           <h2>Адрес</h2>
           <p class="address">{{ contact.address }}</p>
-          <button
-            class="site-action route-btn"
-            @click.capture="measure('routeDialog', 'contacts')"
-            @click="dialog?.showModal()"
-          >
+          <button class="site-action route-btn" @click="showRoute">
             <MapPin :size="18" aria-hidden="true" />
             Как проехать?
           </button>
@@ -73,7 +67,15 @@ const routeUrl = computed(() => {
           <SocialLinks class="socials" :profiles="networks" />
         </section>
       </div>
-      <div v-if="mapIframeSrc" class="map-wrap">
+      <div v-if="district" class="map-wrap district-wrap">
+        <SalonMap
+          :config="district"
+          :brand="site.settings.brand.name"
+          :logo="site.settings.logoUrl"
+          @route="showRoute"
+        />
+      </div>
+      <div v-else-if="mapIframeSrc" class="map-wrap">
         <iframe
           :src="mapIframeSrc"
           referrerpolicy="no-referrer"
@@ -82,35 +84,11 @@ const routeUrl = computed(() => {
         />
       </div>
     </div>
-    <dialog ref="dialog" aria-labelledby="route-title" @close="start = ''">
-      <form method="dialog" @submit.prevent="dialog?.close()">
-        <h2 id="route-title">Построить маршрут</h2>
-        <label>
-          Откуда вы поедете?
-          <input
-            v-model="start"
-            type="text"
-            placeholder="Адрес или остановка"
-            autofocus
-            @keydown.enter.prevent="routeLink?.click()"
-          />
-        </label>
-        <p>Куда — {{ contact.address }}</p>
-        <div class="route-actions">
-          <a
-            ref="routeLink"
-            class="site-action route-btn"
-            :href="routeUrl"
-            @click.capture="measure('directions', 'contacts')"
-            target="_blank"
-            rel="noopener noreferrer"
-            @click="dialog?.close()"
-            >Открыть в Яндекс Картах</a
-          >
-          <button type="submit">Отмена</button>
-        </div>
-      </form>
-    </dialog>
+    <RouteDialog
+      ref="routeDialog"
+      :address="contact.address"
+      :destination="district ? destination(district) : undefined"
+    />
   </div>
 </template>
 
@@ -119,8 +97,7 @@ const routeUrl = computed(() => {
   padding-block: clamp(2.5rem, 5vw, 5.5rem) clamp(3rem, 7vw, 7rem);
   color: var(--color-text-primary);
 }
-h1,
-#route-title {
+h1 {
   font: 500 clamp(3.5rem, 7vw, 7.5rem)/1.06 var(--display);
   letter-spacing: -0.035em;
   text-transform: uppercase;
@@ -208,55 +185,10 @@ h1 {
 .contact-grid--compact section {
   border-bottom: none;
 }
-dialog {
-  width: min(34rem, calc(100% - 2rem));
-  margin: auto;
-  padding: clamp(1.35rem, 4vw, 2.5rem);
-  border: none;
-  border-top: 4px solid var(--accent);
-  color: inherit;
-  background: var(--color-surface-1);
-}
-dialog::backdrop {
-  background: rgb(0 0 0 / 65%);
-}
-#route-title {
-  font-size: clamp(1.95rem, 6vw, 2.8rem);
-}
-form,
-label {
-  display: grid;
-  gap: 1.5rem;
-  overflow-wrap: anywhere;
-}
-label {
-  gap: 0.4rem;
-}
-input {
-  width: 100%;
+.district-wrap {
   min-width: 0;
-  border: none;
-  border-bottom: 1px solid var(--color-border-strong);
-  border-radius: 0;
-  padding: 0.75rem 0;
-  background: transparent;
-  color: inherit;
-}
-input::placeholder {
-  color: var(--color-text-muted);
-  opacity: 1;
-}
-.route-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
-}
-.route-actions button {
-  min-height: 44px;
-  font-weight: 600;
-}
-.route-actions button:hover {
-  color: var(--color-link);
+  border: 1px solid var(--color-border);
+  min-height: 23rem;
 }
 @media (max-width: 800px) {
   h1 {

@@ -81,7 +81,7 @@ const DEFAULTS: SiteSettings = {
 // Keep the admin preview and the public map identical. Never load an
 // unvalidated draft URL into an iframe in an authenticated admin page.
 export function mapEmbedUrl(map: SiteMap, name: string, address: string): string {
-  if (map.provider === 'hidden' || map.hidden) return '';
+  if (map.provider === 'hidden' || map.provider === 'salon' || map.hidden) return '';
   if (map.provider === 'custom') {
     try {
       const url = new URL(map.iframeUrl || '');

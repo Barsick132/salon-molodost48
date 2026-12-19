@@ -197,6 +197,58 @@ export async function checkSettings(page, hold) {
   await expect(background).toHaveValue(darkDefault.background);
   await expect(action('Сбросить обе')).toBeDisabled();
 
+  // The local district map is served by the site, with no embedded provider.
+  const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+  await map.getByRole('combobox').selectOption('salon');
+  await expect(map.locator('iframe')).toHaveCount(0);
+  await expect(map.locator('.pin img')).toHaveAttribute('src', logo);
+  await map.getByLabel('Подпись к метке').fill('Помещение № 6');
+  await button(map, 'Ножницы').click();
+  await expect(map.locator('.pin .lucide-scissors')).toBeVisible();
+  await button(map, 'Своя иконка').click();
+  await button(map, 'Сохранить').click();
+  await expect(map.locator('.flash--error')).toBeVisible();
+  await map.locator('input[type=file]').setInputFiles(file);
+  await expect(map.locator('.pin img')).toHaveAttribute('src', /^\/media\//);
+  const marker = await map.locator('.pin img').getAttribute('src');
+  expect(marker).not.toBe(logo);
+  await button(map, 'Переместить метку').click();
+  await map.locator('.paper').click({ position: { x: 100, y: 155 } });
+  await expect(button(map, 'Переместить метку')).toBeVisible();
+  await expect(map.locator('.address')).not.toContainText('52.6019331, 39.5806405');
+  await button(map, 'К дому № 4').click();
+  await expect(map.locator('.address')).toContainText('52.6019331, 39.5806405');
+  await button(map, 'Приблизить').click();
+  await save(map);
+  const visitor = await page.context().newPage();
+  await visitor.setViewportSize({ width: 375, height: 840 });
+  await visitor.goto('/contacts');
+  const district = visitor.locator('.salon-map');
+  await expect(district.locator('.pin img')).toHaveAttribute('src', marker);
+  await expect(district).toContainText('Помещение № 6');
+  await expect(visitor.locator('.map-wrap iframe')).toHaveCount(0);
+  await expect(district.locator('.credit')).toHaveAttribute(
+    'href',
+    'https://www.openstreetmap.org/copyright',
+  );
+  await button(district, 'Приблизить').click();
+  await expect(button(district, 'Приблизить')).toBeDisabled();
+  await button(district, 'К салону').click();
+  await expect(button(district, 'Приблизить')).toBeEnabled();
+  await district.locator('.marker').click();
+  const routes = visitor.getByRole('dialog');
+  for (const [mode, code] of [
+    ['Пешком', 'pd'],
+    ['Общественный транспорт', 'mt'],
+    ['На авто', 'auto'],
+  ]) {
+    await routes.getByRole('radio', { name: mode }).check();
+    const target = new URL(await routes.getByRole('link').getAttribute('href'));
+    expect(target.searchParams.get('rtt')).toBe(code);
+    expect(target.searchParams.get('rtext')).toBe('~52.6019331,39.5806405');
+  }
+  await button(routes, 'Отмена').click();
+  await visitor.close();
   await contacts.getByLabel('Адрес').fill('Липецк, Тестовая, 7');
   await contacts.getByLabel('Email').fill('test@example.org');
   await contacts.getByLabel('Телефон 1', { exact: true }).fill('');

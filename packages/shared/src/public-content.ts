@@ -1,6 +1,6 @@
 import type { WorkingHours } from './working-hours.js';
 import type { ThemePalettes } from './palettes.js';
-import type { ServicesSectionDto } from './site.js';
+import type { DistrictMap, ServicesSectionDto } from './site.js';
 import type { Service, ServiceCategory } from './service.js';
 import type { Work } from './gallery.js';
 import type { Promotion } from './promotions.js';
@@ -27,7 +27,8 @@ export interface SiteContact {
   socials: Record<string, string>;
 }
 export interface SiteMap {
-  provider: 'yandex' | 'custom' | 'hidden';
+  provider: 'yandex' | 'custom' | 'hidden' | 'salon';
+  district?: DistrictMap;
   iframeUrl: string | null;
   zoom: number;
   hidden: boolean;
