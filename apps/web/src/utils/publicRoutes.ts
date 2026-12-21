@@ -7,7 +7,7 @@ type Visibility = Pick<
 
 // Normalize known public routes only. Never rewrite media, admin or custom paths.
 export function canonicalPath(path: string) {
-  return /^\/(?:(?:contacts|gallery|services)|(?:products|promotions|vacancies)(?:\/[a-f0-9-]{36})?)\/?$/i.test(
+  return /^\/(?:(?:contacts|gallery|services(?:\/[a-z0-9-]+)?)|(?:products|promotions|vacancies)(?:\/[a-f0-9-]{36})?)\/?$/i.test(
     path,
   )
     ? path.replace(/\/$/, '').toLowerCase()

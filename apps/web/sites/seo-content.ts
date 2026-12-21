@@ -12,6 +12,8 @@ import {
   type Vacancy,
   type Work,
 } from '@molodost/shared';
+import { categoryCopy, localTitle } from '../src/utils/categoryCopy';
+import { location } from '../src/components/map/location';
 import { publicNavigation, availableLink } from '../src/utils/publicRoutes';
 import { formatDuration, formatPrice } from '../src/types/services';
 import { chooseWorks, isVideo, workUrl } from '../src/utils/gallery';
@@ -29,6 +31,7 @@ export interface Page {
   image?: string;
   body: () => string;
   demo?: boolean;
+  catalogue?: Category[];
 }
 
 export function escapeHtml(value: string) {
@@ -55,13 +58,14 @@ function booking(site: Settings, origin: string) {
   return availableLink(url, site, origin) ? link(url, label) : '';
 }
 
-function contacts({ contact }: Settings) {
+function contacts({ contact, map }: Settings) {
   const profiles = Object.values(contact.socials).map((url) => {
     const network = networkForUrl(url);
     return network ? link(url, network.label) : '';
   });
   return (
     p(contact.address) +
+    p(location(map, contact.address)?.note) +
     p(contact.workingHoursDisplay) +
     [
       ...contact.phones.map((phone) => link(phoneToTel(phone), phone)),
@@ -92,10 +96,11 @@ export function renderPage(page: Page, site: Settings, path: string, origin: str
 export function contactPage(site: Settings): Page {
   const { contact } = site;
   return {
-    title: 'Контакты',
+    title: join('Контакты', contact.address),
     description: join(
       site.brand.name,
       contact.address,
+      location(site.map, contact.address)?.note,
       contact.workingHoursDisplay,
       contact.phones[0],
     ),
@@ -208,13 +213,21 @@ export function homePage(
   };
 }
 
+function priceList(category: Category) {
+  return category.services
+    .map((s) => p(join(s.name, formatDuration(s), formatPrice(s))) + p(s.description))
+    .join('');
+}
+
 export function servicesPage(site: Settings, categories: Category[]): Page {
   const title = site.servicesSection.title || 'Услуги и цены';
+  const address = site.contact.address;
   return {
-    title,
+    title: localTitle(title === 'Услуги и цены' ? title + ' салона красоты' : title, address),
     description:
       site.servicesSection.description ||
-      join(title, site.brand.name, site.contact.address, categories.map((c) => c.name).join(', ')),
+      join(title, site.brand.name, address, categories.map((c) => c.name).join(', ')),
+    catalogue: categories,
     image: categories.find((c) => c.imageUrl)?.imageUrl,
     body: () =>
       heading(title) +
@@ -223,17 +236,33 @@ export function servicesPage(site: Settings, categories: Category[]): Page {
           (c) =>
             '<section id="cat-' +
             escapeHtml(c.slug) +
-            '">' +
-            section(
-              c.name,
-              p(c.description) +
-                c.services
-                  .map((s) => p(join(s.name, formatDuration(s), formatPrice(s))) + p(s.description))
-                  .join(''),
-            ) +
+            '"><h2>' +
+            link('/services/' + c.slug, c.name) +
+            '</h2>' +
+            p(c.description) +
+            priceList(c) +
             '</section>',
         )
         .join(''),
+  };
+}
+
+export function categoryPage(site: Settings, category: Category, origin: string): Page {
+  const { heading: title, intro } = categoryCopy(category, site.contact.address);
+  return {
+    title,
+    description: join(intro || title, site.contact.address, site.contact.workingHoursDisplay),
+    image: category.imageUrl,
+    catalogue: [category],
+    body: () =>
+      link('/services', 'Все услуги') +
+      heading(title) +
+      picture(category.imageUrl, category.name) +
+      p(intro) +
+      priceList(category) +
+      (site.cta.showInCtaStripBlock && !/^\/services(?:[/?#]|$)/i.test(site.cta.url)
+        ? booking(site, origin)
+        : ''),
   };
 }
 
@@ -255,7 +284,7 @@ export function galleryPage(site: Settings, gallery: Gallery): Page {
   const { items, options } = gallery;
   const first = items.find((item) => !isVideo(item) || item.thumbnail);
   return {
-    title: options.title,
+    title: localTitle(options.title, site.contact.address),
     description: options.description || join(options.title, site.brand.name, site.contact.address),
     image: first && workUrl(first, false, true),
     body: () =>

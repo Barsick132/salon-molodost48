@@ -7,6 +7,8 @@ import {
   type Vacancies,
 } from '@molodost/shared';
 import type { SeoMetadata } from '../src/types/seo';
+import { addressParts } from '../src/utils/categoryCopy';
+import { location, destination } from '../src/components/map/geometry';
 import { canonicalPath } from '../src/utils/publicRoutes';
 import { phoneToTel } from '../src/utils/phone';
 import { type Env, handleApi } from './app';
@@ -14,6 +16,7 @@ import { defaultSettings } from './content';
 import { readSection } from './storage';
 import type { Category } from './services';
 import {
+  categoryPage,
   contactPage,
   escapeHtml,
   galleryPage,
@@ -57,7 +60,11 @@ export async function sitemap(env: Env, origin: string) {
   ]);
   if (!site) throw new Error('Cannot load settings');
   const paths = ['/', '/contacts'];
-  if (site.pages.servicesEnabled) paths.push('/services');
+  if (site.pages.servicesEnabled) {
+    const catalogue = await read('services');
+    if (catalogue)
+      paths.push('/services', ...catalogue.categories.map((c) => '/services/' + c.slug));
+  }
   if (site.gallery) paths.push('/gallery');
   const catalogue = products?.items.filter((item) => !item.demo);
   if (catalogue?.length) paths.push('/products', ...catalogue.map((i) => '/products/' + i.id));
@@ -76,13 +83,46 @@ function absolute(origin: string, url?: string | null) {
   return /^https:\/\//i.test(url) ? url : null;
 }
 
-function salon(site: Settings, origin: string, image: string | null) {
+function offers(categories: Category[], origin: string) {
+  return {
+    '@type': 'OfferCatalog',
+    name: 'Услуги',
+    itemListElement: categories.map((c) => ({
+      '@type': 'OfferCatalog',
+      name: c.name,
+      url: origin + '/services/' + c.slug,
+      itemListElement: c.services.map(({ name, priceFrom, priceTo }) => {
+        const exact = priceFrom != null && (priceTo == null || priceFrom === priceTo);
+        return {
+          '@type': 'Offer',
+          itemOffered: { '@type': 'Service', name },
+          ...(exact
+            ? { price: priceFrom, priceCurrency: 'RUB' }
+            : priceTo != null
+              ? {
+                  priceSpecification: {
+                    '@type': 'PriceSpecification',
+                    priceCurrency: 'RUB',
+                    minPrice: priceFrom ?? undefined,
+                    maxPrice: priceTo,
+                  },
+                }
+              : {}),
+        };
+      }),
+    })),
+  };
+}
+
+function salon(site: Settings, origin: string, image: string | null, catalogue?: Category[]) {
   const { contact, brand } = site;
   const wh = contact.workingHours;
   const week = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const days =
     wh.mode === 'daily' ? week.map((_, day) => ({ day, isClosed: false, ...wh.daily })) : wh.weekly;
-  const address = contact.address.match(/^(?:г\.?\s+|город\s+)([^,]+),\s*(.+)$/iu);
+  const { city, street } = addressParts(contact.address);
+  const pin = location(site.map, contact.address);
+  const [latitude, longitude] = pin ? destination(pin).split(',').map(Number) : [];
   return {
     '@context': 'https://schema.org',
     '@type': 'BeautySalon',
@@ -95,9 +135,11 @@ function salon(site: Settings, origin: string, image: string | null) {
     address: {
       '@type': 'PostalAddress',
       addressCountry: 'RU',
-      addressLocality: address?.[1],
-      streetAddress: address?.[2] || contact.address,
+      addressLocality: city || undefined,
+      streetAddress: street,
     },
+    geo: pin ? { '@type': 'GeoCoordinates', latitude, longitude } : undefined,
+    hasOfferCatalog: catalogue?.length ? offers(catalogue, origin) : undefined,
     telephone: contact.phones.map((phone) => phoneToTel(phone).slice(4)).filter(Boolean),
     email: contact.email || undefined,
     sameAs: Object.values(contact.socials).filter((url) => networkForUrl(url)),
@@ -132,10 +174,14 @@ async function resolvePage(
     return homePage(site, data, catalogue?.categories ?? [], origin);
   }
   if (path === '/contacts') return contactPage(site);
-  if (path === '/services' && site.pages.servicesEnabled) {
+  const service = /^\/services(?:\/([a-z0-9-]+))?$/.exec(path);
+  if (service && site.pages.servicesEnabled) {
     const data = await read('services');
     if (data && initial) initial.categories = data.categories;
-    if (data) return servicesPage(site, data.categories);
+    if (!data) return;
+    if (!service[1]) return servicesPage(site, data.categories);
+    const category = data.categories.find((c) => c.slug === service[1]);
+    return category && categoryPage(site, category, origin);
   }
   if (path === '/gallery' && site.gallery) {
     const data = await read('gallery');
@@ -183,7 +229,10 @@ export async function pageInfo(env: Env, origin: string, pathname: string, inclu
         ? 'index, follow, max-image-preview:large'
         : 'noindex, nofollow',
     image,
-    structuredData: home || path === '/contacts' ? salon(site, origin, image) : null,
+    structuredData:
+      home || path === '/contacts' || page?.catalogue
+        ? salon(site, origin, image, page?.catalogue)
+        : null,
     siteVerification:
       home && verification && /^[a-zA-Z0-9_-]{10,200}$/.test(verification) ? verification : null,
   };

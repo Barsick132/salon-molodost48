@@ -11,7 +11,7 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: '', name: 'home', component: () => import('@/pages/public/HomePage.vue') },
       {
-        path: 'services',
+        path: 'services/:slug([a-z0-9-]+)?',
         name: 'services',
         component: () => import('@/pages/public/ServicesPage.vue'),
       },
@@ -118,7 +118,7 @@ export const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior(to, _from, savedPosition) {
-    if (to.name === 'services' && to.hash.startsWith('#cat-')) return false;
+    if (to.name === 'services' && !to.params.slug && to.hash.startsWith('#cat-')) return false;
     if (savedPosition) return savedPosition;
     return { top: 0 };
   },

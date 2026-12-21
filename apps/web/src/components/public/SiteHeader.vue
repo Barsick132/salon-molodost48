@@ -47,6 +47,7 @@ function closeMenu() {
       compact: links.length > 5 || links.some((link) => link.label.length > 16),
       'vacancy-open': route.name === 'vacancies',
       'promotion-open': route.name === 'promotions',
+      'services-open': route.name === 'services',
       'product-open': route.name === 'products',
     }"
     @keydown.esc="closeMenu"
@@ -210,6 +211,7 @@ nav a,
   position: relative;
 }
 nav a.router-link-exact-active::after,
+.services-open nav a[href='/services']::after,
 .product-open nav a[href='/products']::after,
 .promotion-open nav a[href='/promotions']::after,
 .vacancy-open nav a[href='/vacancies']::after {

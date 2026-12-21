@@ -1,8 +1,77 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 
+const missingCategory = '/services/unknown-category';
+
+// Keep temporary changes local to the smoke suite's in-memory SQLite database.
+async function checkSeoVisibility({ fetchSite, get, owner, env }, settings) {
+  const sql = (statement) => env.DB.prepare(statement).bind().run();
+  const update = async (path, body, method = 'PUT') => {
+    const headers = { ...owner, 'Content-Type': 'application/json' };
+    if (path.startsWith('services'))
+      headers['If-Match'] = String((await get('/api/admin/services', owner)).revision);
+    const result = await fetchSite('/api/admin/' + path, {
+      method,
+      headers,
+      body: JSON.stringify(body),
+    });
+    assert.equal(result.status, 200, path);
+    return result.json();
+  };
+  await sql('SAVEPOINT seo_visibility');
+  try {
+    const pin = { lat: 52.60191, lon: 39.58062 };
+    await update('site/map', {
+      provider: 'salon',
+      district: {
+        address: settings.contact.address,
+        origin: pin,
+        x: 0,
+        y: 0,
+        level: 2,
+        marker: 'logo',
+        imageUrl: '',
+        note: '',
+      },
+    });
+    for (const path of ['/', '/contacts']) {
+      const { structuredData } = await get('/api/seo?path=' + path);
+      assert.equal(structuredData.geo['@type'], 'GeoCoordinates');
+      assert.equal(Number(structuredData.geo.latitude), pin.lat);
+      assert.equal(Number(structuredData.geo.longitude), pin.lon);
+    }
+    await update('site/map', { provider: 'hidden' });
+    assert.equal((await get('/api/seo?path=/contacts')).structuredData.geo, undefined);
+
+    const slug = 'new-category';
+    const url = '/services/' + slug;
+    const sitemap = async () => (await fetchSite('/sitemap.xml')).text();
+    const { category } = await update(
+      'services/categories',
+      { slug, name: 'Новое направление' },
+      'POST',
+    );
+    assert.ok(!(await sitemap()).includes(url));
+    assert.equal((await fetchSite(url)).status, 404);
+    await update('services', { categoryId: category.id, name: 'Новая услуга' }, 'POST');
+    assert.ok((await sitemap()).includes(owner.origin + url + '</loc>'));
+    assert.equal((await fetchSite(url)).status, 200);
+    await update('services/categories/' + category.id, { isActive: false }, 'PATCH');
+    assert.ok(!(await sitemap()).includes(url));
+    const hidden = await fetchSite(url);
+    assert.equal(hidden.status, 404);
+    assert.match(hidden.headers.get('x-robots-tag'), /noindex/);
+    await update('site/visibility', { servicesPageEnabled: false });
+    assert.ok(!(await sitemap()).includes('/services'));
+  } finally {
+    await sql('ROLLBACK TO seo_visibility');
+    await sql('RELEASE seo_visibility');
+  }
+}
+
 // The Worker must provide a meaningful document even before Vue starts.
-export async function checkSeoStorage({ fetchSite, get, owner, env }) {
+export async function checkSeoStorage(context) {
+  const { fetchSite, get, owner, env } = context;
   const { origin } = owner;
   const settings = await get('/api/settings');
   const redirect = await fetchSite('/Services?utm_source=test');
@@ -18,7 +87,11 @@ export async function checkSeoStorage({ fetchSite, get, owner, env }) {
   assert.equal((await snapshot(owner)).settings.analyticsExcluded, true);
   assert.equal((await snapshot({ dnt: '1' })).settings.analyticsExcluded, true);
   assert.equal((await snapshot()).settings.analyticsExcluded, false);
-  assert.deepEqual((await snapshot()).categories, (await get('/api/services')).categories);
+  const { categories } = await get('/api/services');
+  assert.deepEqual((await snapshot()).categories, categories);
+  const byPath = new Map(categories.map((c) => ['/services/' + c.slug, c]));
+  const allServices = categories.flatMap((c) => c.services);
+  const serviceNames = new Set(allServices.map((s) => s.name));
   const robots = await fetchSite('/robots.txt');
   assert.equal(robots.status, 200);
   assert.match(robots.headers.get('content-type'), /^text\/plain/);
@@ -29,10 +102,10 @@ export async function checkSeoStorage({ fetchSite, get, owner, env }) {
   assert.equal(sitemap.status, 200);
   assert.match(sitemap.headers.get('content-type'), /xml/);
   const xml = await sitemap.text();
-  const paths = ['/', '/contacts', '/services'];
+  const paths = ['/', '/contacts', '/services', ...byPath.keys()];
   assert.deepEqual(
     [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]).sort(),
-    paths.map((path) => origin + path),
+    paths.map((path) => origin + path).sort(),
   );
 
   const titles = new Set();
@@ -51,16 +124,51 @@ export async function checkSeoStorage({ fetchSite, get, owner, env }) {
     titles.add(head.title);
     descriptions.add(head.description);
     assert.ok(head.description);
-    const content = html.split('<div id="app">')[1];
+    // Do not count JSON-LD or the serialized data for Vue as visible HTML.
+    const content = html.split('<div id="app">')[1]?.split('<script')[0];
     assert.ok(content);
-    if (path === '/services') {
-      assert.ok(content.includes('Стрижка'));
+    assert.equal(content.match(/<h1\b/g)?.length, 1, path);
+    const json = html.match(/<script[^>]*type="application\/ld\+json"[^>]*>(.*?)<\/script>/s);
+    assert.ok(json);
+    const schema = JSON.parse(json[1]);
+    assert.deepEqual(schema, head.structuredData);
+    assert.match(JSON.stringify(schema), /BeautySalon/);
+    if (path === '/services' || byPath.has(path)) {
+      assert.ok(schema.hasOfferCatalog, path);
+      // Compare whole row labels. «Стрижка» also occurs in several longer names.
+      const rows = [...content.matchAll(/<p>([^<]+)<\/p>/g)]
+        .map((match) => match[1].split(' · ')[0])
+        .filter((name) => serviceNames.has(name));
+      const expected = byPath.get(path)?.services ?? allServices;
+      const offers = schema.hasOfferCatalog.itemListElement.flatMap(
+        (group) => group.itemListElement,
+      );
+      assert.deepEqual(
+        offers.map((item) => item.itemOffered.name),
+        expected.map((s) => s.name),
+      );
+      for (const [i, { priceFrom, priceTo }] of expected.entries()) {
+        if (priceTo != null && priceFrom !== priceTo) {
+          assert.equal(offers[i].priceSpecification.maxPrice, priceTo);
+          assert.equal(offers[i].priceSpecification.minPrice, priceFrom ?? undefined);
+          assert.equal(offers[i].priceSpecification.priceCurrency, 'RUB');
+        } else if (priceFrom != null) {
+          assert.equal(offers[i].price, priceFrom);
+          assert.equal(offers[i].priceCurrency, 'RUB');
+        } else {
+          assert.equal(offers[i].price, undefined);
+        }
+      }
+      assert.deepEqual(
+        rows,
+        expected.map((service) => service.name),
+        path,
+      );
+      if (path === '/services') {
+        for (const route of byPath.keys())
+          assert.ok(content.includes('href="' + route + '"'), route);
+      }
     } else {
-      const json = html.match(/<script[^>]*type="application\/ld\+json"[^>]*>(.*?)<\/script>/s);
-      assert.ok(json);
-      const schema = JSON.parse(json[1]);
-      assert.deepEqual(schema, head.structuredData);
-      assert.match(JSON.stringify(schema), /BeautySalon/);
       assert.ok(content.includes(settings.contact.address));
     }
     if (path === '/') {
@@ -75,6 +183,7 @@ export async function checkSeoStorage({ fetchSite, get, owner, env }) {
     '/admin/login',
     '/admin/analytics',
     '/missing',
+    missingCategory,
     '/gallery',
     '/promotions',
     '/products',
@@ -90,6 +199,7 @@ export async function checkSeoStorage({ fetchSite, get, owner, env }) {
     assert.equal(header.status, status);
     assert.equal(await header.text(), '');
   }
+  await checkSeoVisibility(context, settings);
   const previous = env.GOOGLE_SITE_VERIFICATION;
   try {
     env.GOOGLE_SITE_VERIFICATION = 'test-Site_Verification123';
@@ -165,8 +275,35 @@ export async function checkSeo(admin, guest, hold) {
   await expect(schema).toHaveCount(1);
   await guest.locator('.service-row a').first().click();
   await expect(canonical).toHaveAttribute('href', origin + '/services');
-  await expect(schema).toHaveCount(0);
+  await expect.poll(() => schema.textContent()).toContain('hasOfferCatalog');
   expect(requests).toEqual(['/contacts', '/', '/services']);
+  await expect(guest.locator('section.category').first()).toBeVisible();
+  const sections = await guest.locator('section.category').evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      path: '/services/' + node.id.slice(4),
+      names: [...node.querySelectorAll('.service-row__name')].map((el) => el.textContent.trim()),
+    })),
+  );
+  for (const { path, names } of sections) {
+    await guest.locator(`a[href="${path}"]`).first().click();
+    await expect(canonical).toHaveAttribute('href', origin + path);
+    await expect.poll(() => schema.textContent()).toContain('hasOfferCatalog');
+    await expect(guest.locator('.service-row__name')).toHaveText(names);
+    await expect(guest.locator('h1')).toHaveCount(1);
+    // A direct visit from search must survive the handoff from HTML to Vue.
+    await guest.reload();
+    await expect(guest.locator('.service-row__name')).toHaveText(names);
+    await expect(canonical).toHaveAttribute('href', origin + path);
+    await expect(guest.locator('h1')).toHaveCount(1);
+    await desktop.locator('a[href="/services"]').click();
+    await expect(canonical).toHaveAttribute('href', origin + '/services');
+    await expect(guest.locator('section.category')).toHaveCount(sections.length);
+  }
+  const unknown = await guest.goto(missingCategory);
+  expect(unknown.status()).toBe(404);
+  await expect(guest.locator('.nf__code')).toHaveText('404');
+  await expect(guest.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  await expect(canonical).toHaveCount(0);
   const missing = await guest.goto('/gallery');
   expect(missing.status()).toBe(404);
   await expect(guest.locator('.nf__code')).toHaveText('404');
