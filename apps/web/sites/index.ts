@@ -9,6 +9,24 @@ type Asset = { body: string; type: string; binary: boolean };
 declare const __SITE_FILES__: Record<string, Asset>;
 const files = new Map(Object.entries(__SITE_FILES__));
 
+// Google Sites paths still appear in search results and saved links.
+// Use only known equivalents. Removed content must not redirect to the home page.
+const legacyPaths = new Map([
+  ['/главная', '/'],
+  ['/прайс-лист', '/services'],
+  ['/акции', '/promotions'],
+  ['/вакансии', '/vacancies'],
+]);
+
+function legacyTarget(path: string) {
+  if (!path.includes('%')) return;
+  try {
+    return legacyPaths.get(decodeURI(path).replace(/\/$/, '').toLowerCase());
+  } catch {
+    return;
+  }
+}
+
 const initialStyles =
   '<style>.initial-page{padding-block:2rem;overflow-wrap:anywhere}.initial-page nav{display:flex;gap:1rem;flex-wrap:wrap}.initial-page a{text-decoration:underline;text-underline-offset:.2em}.initial-page h1,.initial-page h2{font:500 clamp(2rem,5vw,4rem)/1.1 var(--display);margin:1em 0 .5em}.initial-page h2{font-size:1.8rem}.initial-page img{margin-block:1rem;max-height:55vh;object-fit:cover}.initial-page p{margin:.65em 0;white-space:pre-line}.initial-page footer{margin-top:2rem}</style>';
 
@@ -80,6 +98,9 @@ export default {
     if (canonical !== pathname) return Response.redirect(origin + canonical + url.search, 301);
     if (pathname === '/index.html') return Response.redirect(origin + '/' + url.search, 301);
     try {
+      const legacy = legacyTarget(pathname);
+      if (legacy && (legacy === '/' || (await pageInfo(env, origin, legacy)).status === 200))
+        return Response.redirect(origin + legacy + url.search, 301);
       if (pathname === '/sitemap.xml') {
         if (!indexing) return reply(null, 'text/plain; charset=utf-8', 404);
         return reply(get ? await sitemap(env, origin) : null, 'application/xml; charset=utf-8');

@@ -63,6 +63,7 @@ async function checkSeoVisibility({ fetchSite, get, owner, env }, settings) {
     assert.match(hidden.headers.get('x-robots-tag'), /noindex/);
     await update('site/visibility', { servicesPageEnabled: false });
     assert.ok(!(await sitemap()).includes('/services'));
+    assert.equal((await fetchSite('/прайс-лист')).status, 404);
   } finally {
     await sql('ROLLBACK TO seo_visibility');
     await sql('RELEASE seo_visibility');
@@ -77,6 +78,21 @@ export async function checkSeoStorage(context) {
   const redirect = await fetchSite('/Services?utm_source=test');
   assert.equal(redirect.status, 301);
   assert.equal(redirect.headers.get('location'), origin + '/services?utm_source=test');
+  for (const [path, target] of [
+    ['/главная', '/'],
+    ['/Прайс-лист/', '/services'],
+    [encodeURI('/прайс-лист'), '/services'],
+    ['/SERVICES/Nogtevoy-Servis/', '/services/nogtevoy-servis'],
+  ]) {
+    for (const method of ['GET', 'HEAD']) {
+      const old = await fetchSite(path + '?utm_source=map', { method });
+      assert.equal(old.status, 301);
+      assert.equal(old.headers.get('location'), origin + target + '?utm_source=map');
+    }
+  }
+  for (const path of ['/акции', '/вакансии', '/отзывы', '/%FF', '/прайс-лист%2Fчужая']) {
+    assert.equal((await fetchSite(path)).status, 404);
+  }
   const snapshot = async (headers) => {
     const document = await fetchSite('/services', { headers });
     const json = (await document.text()).match(/id="initial-page">([\s\S]+?)<\/script>/)[1];
