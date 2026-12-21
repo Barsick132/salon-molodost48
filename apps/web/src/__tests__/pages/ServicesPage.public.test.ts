@@ -22,14 +22,19 @@ import { api } from '../../api/client.js';
 import ServicesPage from '../../pages/public/ServicesPage.vue';
 import { useSiteStore, type SiteSettings } from '../../stores/site.js';
 import { makeEmptyTestSiteSettings } from '../fixtures/site-settings';
+import { initialPageKey } from '@/utils/initialPage';
 
 const mockedApi = vi.mocked(api);
 
-async function mountServicesPage(opts: { servicesEnabled: boolean }) {
+async function mountServicesPage(opts: {
+  servicesEnabled: boolean;
+  path?: string;
+  initial?: unknown[];
+}) {
   const router: Router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/services', name: 'services', component: ServicesPage },
+      { path: '/services/:slug([a-z0-9-]+)?', name: 'services', component: ServicesPage },
       {
         path: '/:catchAll(.*)*',
         name: 'not-found',
@@ -52,10 +57,16 @@ async function mountServicesPage(opts: { servicesEnabled: boolean }) {
   site.settings = partial as SiteSettings;
 
   // Now mount and navigate.
-  const w = mount(ServicesPage, { global: { plugins: [router] } });
-  await router.push({ name: 'services' });
+  if (opts.path) await router.push(opts.path);
+  const w = mount(ServicesPage, {
+    global: {
+      plugins: [router],
+      provide: { [initialPageKey]: () => ({ categories: opts.initial }) },
+    },
+  });
+  if (!opts.path) await router.push({ name: 'services' });
   await flushPromises();
-  return Object.assign(w, { __replace: replaceSpy });
+  return Object.assign(w, { __replace: replaceSpy, router });
 }
 
 describe('web/pages/public/ServicesPage \u2014 module gate', () => {
@@ -163,6 +174,67 @@ describe('web/pages/public/ServicesPage \u2014 module gate', () => {
     expect(observed.has(w.get('#cat-nails').element)).toBe(true);
     w.unmount();
     expect(observed.size).toBe(0);
+  });
+
+  it('shows just the requested category from the initial document, keeping the full catalogue available', async () => {
+    const initial = [
+      { id: 'hair', slug: 'hair', name: 'Стрижки', services: [{ id: '1', name: 'Каре' }] },
+      {
+        id: 'nails',
+        slug: 'nails',
+        name: 'Маникюр',
+        description: 'Описание мастера',
+        imageUrl: '/images/nails.webp',
+        services: [{ id: '2', name: 'Гель', durationMinutes: 45, priceFrom: 950 }],
+      },
+    ];
+    const w = await mountServicesPage({ servicesEnabled: true, path: '/services/nails', initial });
+    expect(w.findAll('h1')).toHaveLength(1);
+    expect(w.get('h1').text()).toContain('Маникюр');
+    expect(w.get('.category-art img').attributes('src')).toBe('/images/nails.webp');
+    expect(w.get('.category-desc').text()).toContain('Описание мастера');
+    expect(w.text()).toContain('45 мин');
+    expect(w.text()).toContain('950 ₽');
+    expect(w.text()).not.toContain('Каре');
+    expect(w.find('.search-input').exists()).toBe(false);
+    expect(w.get('a[href="/services"]').text()).toBe('Все услуги');
+    await w.get('a[href="/services"]').trigger('click');
+    await flushPromises();
+    expect(w.findAll('.service-row')).toHaveLength(2);
+    await w.get('.search-input').setValue('гель');
+    await w.get('h2 a[href="/services/nails"]').trigger('click');
+    await flushPromises();
+    expect(w.router.currentRoute.value.path).toBe('/services/nails');
+    await w.router.push('/services/hair');
+    expect(w.get('.service-row__name').text()).toBe('Каре');
+    await w.router.push('/services');
+    expect(w.findAll('.service-row')).toHaveLength(2);
+    expect(mockedApi).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it('shows a local 404 when the module is disabled for a category link', async () => {
+    const path = '/services/nails';
+    const w = await mountServicesPage({ servicesEnabled: false, path });
+    expect(w.get('.nf__code').text()).toBe('404');
+    expect(w.router.currentRoute.value.path).toBe(path);
+    expect(mockedApi).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it('keeps an unknown category URL on a 404 and never displays other services', async () => {
+    mockedApi.mockResolvedValueOnce({
+      categories: [
+        { id: 'hair', slug: 'hair', name: 'Стрижки', services: [{ id: '1', name: 'Каре' }] },
+      ],
+    });
+    const path = '/services/deleted-category';
+    const w = await mountServicesPage({ servicesEnabled: true, path });
+    expect(w.get('.nf__code').text()).toBe('404');
+    expect(w.router.currentRoute.value.path).toBe(path);
+    expect(w.find('.services-page').exists()).toBe(false);
+    expect(w.__replace).not.toHaveBeenCalled();
+    w.unmount();
   });
 
   it('redirects reactively if servicesEnabled flips to false at runtime', async () => {

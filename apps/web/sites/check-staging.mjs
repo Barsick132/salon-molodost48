@@ -26,7 +26,12 @@ export async function checkStaging({ worker, env, db, origin }) {
   const initial = JSON.parse(html.match(/id="initial-page">([\s\S]+?)<\/script>/)[1]);
   assert.equal(initial.settings.analyticsExcluded, true);
   assert.equal(initial.settings.googleAnalyticsId, undefined);
-  for (const path of ['/contacts', '/images/cover.webp', '/api/settings']) {
+  for (const path of [
+    '/contacts',
+    '/services/nogtevoy-servis',
+    '/images/cover.webp',
+    '/api/settings',
+  ]) {
     const result = await load(path, { method: path.startsWith('/api/') ? 'GET' : 'HEAD' });
     assert.equal(result.status, 200);
     assert.match(result.headers.get('x-robots-tag') ?? '', /noindex/);

@@ -5,8 +5,11 @@ import { computed, inject, onMounted, onBeforeUnmount, ref, watch, watchEffect }
 import { useRoute, useRouter } from 'vue-router';
 import type { PublicCategory as CategoryWithServices } from '@molodost/shared';
 import { availableLink } from '@/utils/publicRoutes';
+import { categoryCopy } from '@/utils/categoryCopy';
 import { api } from '@/api/client';
 import BookingLink from '@/components/public/BookingLink.vue';
+import ListingLinks from '@/components/public/ListingLinks.vue';
+import NotFoundPage from '@/pages/NotFoundPage.vue';
 import { useSiteStore } from '@/stores/site';
 import { pickBookingPhone, phoneToTel } from '@/utils/phone';
 import { formatPrice, formatDuration, countServices } from '@/types/services';
@@ -16,6 +19,7 @@ import { usePageMeasurement } from '@/composables/useMeasurement';
 const site = useSiteStore();
 const router = useRouter();
 const route = useRoute();
+const slug = computed(() => route.params.slug);
 
 const servicesBookingDisplay = computed(() =>
   pickBookingPhone(site.settings.contact.servicesPhone, site.settings.contact.phones),
@@ -32,7 +36,7 @@ const onlineBooking = computed(() => {
 });
 
 watchEffect(() => {
-  if (site.settings.loaded && !site.settings.pages.servicesEnabled) {
+  if (!slug.value && site.settings.loaded && !site.settings.pages.servicesEnabled) {
     router.replace({ name: 'not-found', params: { catchAll: ['services'] } });
   }
 });
@@ -45,21 +49,34 @@ const loading = ref(!initial);
 const error = ref('');
 const query = ref('');
 const tabs = ref<HTMLElement>();
-const measure = usePageMeasurement(
+const selected = computed(() =>
+  slug.value ? categories.value.find((category) => category.slug === slug.value) : undefined,
+);
+const detail = computed(() =>
+  selected.value ? categoryCopy(selected.value, site.settings.contact.address) : undefined,
+);
+const missing = computed(
   () =>
-    site.settings.pages.servicesEnabled && !loading.value && !error.value
-      ? { page: 'services' }
-      : null,
-  () => (site.settings.pages.servicesEnabled && loading.value ? { page: 'services' } : null),
+    !site.settings.pages.servicesEnabled ||
+    (!!slug.value && !loading.value && !error.value && !selected.value),
+);
+const measure = usePageMeasurement(
+  () => (!missing.value && !loading.value && !error.value ? { page: 'services' } : null),
+  () => (!missing.value && !slug.value && loading.value ? { page: 'services' } : null),
 );
 watch(query, (value, previous) => {
   if (value.trim() && !previous.trim()) measure('search', 'services');
+});
+// Returning via «Все услуги» or a #cat- link must expose the complete price list.
+watch(slug, () => {
+  query.value = '';
 });
 
 function normalize(text: string) {
   return text.trim().toLowerCase().replaceAll('ё', 'е');
 }
 const filtered = computed(() => {
+  if (slug.value) return selected.value ? [selected.value] : [];
   const q = normalize(query.value);
   if (!q) return categories.value;
   return categories.value
@@ -104,14 +121,14 @@ async function load() {
 }
 onMounted(() => {
   if (!initial) void load();
-  else if (route.hash.startsWith('#cat-')) setActive(route.hash.slice(5));
+  else if (!slug.value && route.hash.startsWith('#cat-')) setActive(route.hash.slice(5));
 });
 
 // Home links resolve only after Vue has mounted the asynchronous list.
 watch(
-  [() => route.hash, loading],
-  ([hash, busy]) => {
-    if (!busy && hash.startsWith('#cat-')) setActive(hash.slice(5));
+  [() => route.hash, loading, slug],
+  ([hash, busy, category]) => {
+    if (!busy && !category && hash.startsWith('#cat-')) setActive(hash.slice(5));
   },
   { flush: 'post' },
 );
@@ -129,6 +146,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateHeight));
 watch(
   [filtered, viewportHeight],
   ([visible, height], _, onCleanup) => {
+    if (slug.value) return;
     if (!visible.some((cat) => cat.slug === activeSlug.value)) {
       activeSlug.value = visible[0]?.slug ?? '';
     }
@@ -164,8 +182,12 @@ watch(
 </script>
 
 <template>
-  <div class="services-page">
-    <section class="hero">
+  <NotFoundPage v-if="missing" />
+  <div v-else class="services-page" :class="{ 'services-page--detail': slug }">
+    <div v-if="slug" class="container detail-tools">
+      <ListingLinks to="/services" label="Все услуги" link-label="Ссылка на направление" />
+    </div>
+    <section v-else class="hero">
       <div class="container hero-inner">
         <div class="hero-heading">
           <h1 class="hero-title">{{ site.settings.servicesSection.title || 'Услуги и цены' }}</h1>
@@ -199,7 +221,7 @@ watch(
       <button class="reset-btn" @click="query = ''">Показать все услуги</button>
     </div>
     <template v-else>
-      <nav class="cat-tabs" aria-label="Категории услуг">
+      <nav v-if="!slug" class="cat-tabs" aria-label="Категории услуг">
         <div class="container">
           <div class="tabs-inner" ref="tabs">
             <button
@@ -240,14 +262,31 @@ watch(
       >
         <header class="category-head">
           <div class="category-art" :class="{ 'category-art--photo': cat.imageUrl }">
-            <img v-if="cat.imageUrl" :src="cat.imageUrl" alt="" loading="lazy" />
-            <h2 class="category-title">
-              <ContentIcon v-if="cat.icon" :name="cat.icon" size="0.92em" class="category-icon" />{{
-                cat.name
-              }}
+            <img
+              v-if="cat.imageUrl"
+              :src="cat.imageUrl"
+              alt=""
+              :loading="detail ? 'eager' : 'lazy'"
+            />
+            <h1 v-if="detail" class="category-title">{{ detail.heading }}</h1>
+            <h2 v-else class="category-title">
+              <RouterLink
+                class="category-link"
+                :to="'/services/' + cat.slug"
+                @click.capture="measure('category', 'services', cat.id)"
+              >
+                <ContentIcon
+                  v-if="cat.icon"
+                  :name="cat.icon"
+                  size="0.92em"
+                  class="category-icon"
+                />{{ cat.name }}
+              </RouterLink>
             </h2>
           </div>
-          <p v-if="cat.description" class="category-desc">{{ cat.description }}</p>
+          <p v-if="detail?.intro || cat.description" class="category-desc">
+            {{ detail?.intro || cat.description }}
+          </p>
         </header>
         <div class="service-list">
           <article v-for="svc in cat.services" :key="svc.id" class="service-row">
@@ -465,6 +504,32 @@ watch(
 }
 .category-icon {
   margin-inline-end: 0.24em;
+}
+.services-page--detail {
+  --sticky-top: var(--header-height);
+}
+.detail-tools {
+  padding-top: clamp(1.5rem, 3vw, 3.5rem);
+}
+.services-page--detail .category {
+  padding-top: 0;
+}
+.category-link {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  text-underline-offset: 0.12em;
+}
+.category-link:hover,
+.category-link:focus-visible {
+  color: inherit;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 0.075em;
+}
+.category-art--photo .category-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
 }
 .category-title {
   font-size: clamp(1.65rem, 9.7cqi, 3rem);
